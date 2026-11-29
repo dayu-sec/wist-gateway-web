@@ -16,7 +16,6 @@ import { SubsystemAgentHostMetricsPage } from "./components/SubsystemAgentHostMe
 import { SubsystemAgentMetricsLabelsPage } from "./components/SubsystemAgentMetricsLabelsPage";
 import { SubsystemAgentPurposePage } from "./components/SubsystemAgentPurposePage";
 import { SubsystemAgentHostPage } from "./components/SubsystemAgentHostPage";
-import { SubsystemSoftwareInventoryPage } from "./components/SubsystemSoftwareInventoryPage";
 import { SubsystemPipelinePage } from "./components/SubsystemPipelinePage";
 import { SubsystemAgentWorkPage } from "./components/SubsystemAgentWorkPage";
 import { SubsystemAgentInvestigationsPage } from "./components/SubsystemAgentInvestigationsPage";
@@ -68,7 +67,9 @@ export function App() {
             「初始化 Gateway / /init」已改名「链接上级 / /link-upstream」。
             （安装包已从该页拆回独立页 /install-package，见上。）
             （知识库内容是独立页 /knowledge —— 它像安装包一样是「录入 + 切生效」的管理对象。）
-            （已去掉的 /control 页落到下方的 `*` → 回首页。） */}
+            （已去掉的 /control 页落到下方的 `*` → 回首页。）
+            （资产清单（/software）已下线：软件资产统一在计算区 field 看，网关不再保留副本。
+             书签 / 深链落到下方的 `*` → 回首页。） */}
         <Route
           path="/gateway-init"
           element={<Navigate to="/gateway-info" replace />}
@@ -86,7 +87,6 @@ export function App() {
           element={<Navigate to="/link-upstream" replace />}
         />
         <Route path="/hosts" element={<SubsystemAgentHostPage />} />
-        <Route path="/software" element={<SubsystemSoftwareInventoryPage />} />
         <Route path="/pipeline" element={<SubsystemPipelinePage />} />
         <Route path="/logs" element={<SubsystemAgentLogsPage />} />
         <Route path="/work" element={<SubsystemWorkListPage />} />

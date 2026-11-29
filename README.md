@@ -123,7 +123,6 @@ React Query 缓存里，不会重新拉。
 | `/init` | 已改名 `/link-upstream`，保留重定向 |
 | `/gateway-init`、`/uplink`、`/agent-init` | 已改名 `/gateway-info`，保留重定向 |
 | `/hosts` | 主机列表 |
-| `/software` | 资产清单 |
 | `/pipeline` | 数据链路（吞吐 / 配置与规则） |
 | `/logs` | 日志观测（下拉选文件 + tail 数据面输出；支持 `grep` 式行过滤） |
 | `/work` | 采集工作（按主机查看在采什么、授权/暂停/撤回） |

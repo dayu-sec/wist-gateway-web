@@ -60,7 +60,6 @@ export { SubsystemAgentMetricsLabelsPage } from "./SubsystemAgentMetricsLabelsPa
 export { SubsystemMetricsLabelsForm } from "./SubsystemMetricsLabelsForm";
 export { SubsystemMetricsLabelsResult } from "./SubsystemMetricsLabelsResult";
 export { SubsystemAgentHostListPage } from "./SubsystemAgentHostListPage";
-export { SubsystemSoftwareInventoryPage } from "./SubsystemSoftwareInventoryPage";
 export { SubsystemAgentPurposeView } from "./SubsystemAgentPurposeView";
 export { SubsystemAgentPurposePage } from "./SubsystemAgentPurposePage";
 export { SubsystemAgentLogsPage } from "./SubsystemAgentLogsPage";

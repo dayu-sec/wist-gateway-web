@@ -255,38 +255,6 @@ function IconPackage() {
   );
 }
 
-/** 资产清单：归档箱外形 —— 「这台机器上有什么」的机械归并结果。 */
-function IconSoftware() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      <rect
-        x="1.8"
-        y="2.2"
-        width="12.4"
-        height="3.2"
-        rx="1.2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M3.2 5.4v7.2a1.2 1.2 0 0 0 1.2 1.2h7.2a1.2 1.2 0 0 0 1.2-1.2V5.4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M6.2 8.6h3.6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 /** 采集日志：日志文件外形 —— 数据面（wparse）输出文件的 tail -f。 */
 function IconLogs() {
   return (
@@ -620,11 +588,8 @@ function navGroups(): { label: string; items: NavItem[] }[] {
           label: t("主机指标", "Host metrics"),
           icon: <IconHost />,
         },
-        {
-          to: "/software",
-          label: t("资产清单", "Software inventory"),
-          icon: <IconSoftware />,
-        },
+        // 资产清单（/software）已下线：软件资产统一在计算区 field 看，
+        // 网关不再保留「按机器/按软件」的副本（两套口径迟早漂）。
         // 数据面（wparse）的吞吐与规则；不叫「数据采集」，免得和「采集」组撞词。
         {
           to: "/pipeline",

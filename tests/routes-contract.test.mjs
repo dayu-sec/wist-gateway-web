@@ -159,11 +159,12 @@ for (const route of navRoutes) {
 // 分组也要对：面包屑的首段来自 section，写错分组时页面标题对、归属却错了。
 //
 // 2026-11-08 的菜单重排：按**任务阶段**分四组 ——
-//   观测（总览/主机指标/资产清单/数据面链路）、采集（知识库/指南/授权/工作/日志）、
+//   观测（总览/主机指标/数据面链路）、采集（知识库/指南/授权/工作/日志）、
 //   Agent管理（机队/安装/安装包/升级/吊销）、网关（状态/信息/链接上级）。
 // 采集链路不再被劈成两半，网关自身也不再散在「监控」和「设置」里。
+// 2026-11-29：「资产清单」（/software）下线 —— 软件资产统一在计算区 field 看。
 const NAV_GROUPS = [
-  { section: "monitoring", routes: ["/", "/hosts", "/software", "/pipeline", "/logs"] },
+  { section: "monitoring", routes: ["/", "/hosts", "/pipeline", "/logs"] },
   {
     section: "collection",
     routes: [
