@@ -50,6 +50,11 @@ jobs:
       - name: Test (agent uplink form)
         run: npm run test:uplink-form
 
+      # 自定义采集目录（`ApplicationLog` 面）：表单解析 + 与网关同口径的预校验 +
+      # 请求形状（路径编码 / snake_case 报文 / DELETE）+ 归一化（空数组缺席 = 空）。
+      - name: Test (custom log sources contract)
+        run: npm run test:custom-log-sources
+
       - name: Test (agent purpose contract)
         run: npm run test:agent-purpose
 

@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import styles from "./AgentFeatureNav.module.css";
 
 /**
- * 同一台主机下的几个页面（指标 / 采集工作 / 用途 / 标签 / 调查 / 处置）。
+ * 同一台主机下的几个页面（指标 / 采集工作 / 采集目录 / 用途 / 标签 / 调查 / 处置）。
  *
  * 为什么抽成一个组件：这五页以前各自在标题行里挂三四个「采集工作 →」「用途 →」纯文字
  * 链接，条目越加越多、位置各不相同 —— 现场反馈「不成体系、认不出当前在哪一页」
@@ -14,7 +14,13 @@ import styles from "./AgentFeatureNav.module.css";
  * 读屏也应该读成「当前位置」。
  */
 export type AgentFeatureKey =
-  "metrics" | "work" | "purpose" | "labels" | "investigations" | "response";
+  | "metrics"
+  | "work"
+  | "log-sources"
+  | "purpose"
+  | "labels"
+  | "investigations"
+  | "response";
 
 /** 顺序 = 从「机器怎么样」到「出事了去查」，与机队列表、Agent 卡片的用词保持同一套短标签。
  *  必须是函数：`t()` 在模块顶层求值一次的话，切语言不会变。 */
@@ -22,6 +28,9 @@ function features(): { key: AgentFeatureKey; label: string }[] {
   return [
     { key: "metrics", label: t("主机指标", "Host metrics") },
     { key: "work", label: t("采集工作", "Collection work") },
+    // 采集目录紧跟在采集工作后面：它是「这台机器额外采什么」的配置面，
+    // 与工作清单（平台派了什么）是同一件事的两个人手。
+    { key: "log-sources", label: t("采集目录", "Log directories") },
     { key: "purpose", label: t("用途", "Purpose") },
     { key: "labels", label: t("指标标签", "Metric labels") },
     { key: "investigations", label: t("调查", "Investigation") },

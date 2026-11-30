@@ -1131,6 +1131,42 @@ assert(
   "没有排除项时不写这一段",
 );
 
+// 自定义采集目录：`suffixes` 要能读出来（缺失 = 空数组），并且要出现在来源文案里 ——
+// 否则页面上 `/data/logs/myproj` 看起来像“整个目录都采”。
+const withSuffixes = parseWorkSpec(
+  JSON.stringify({
+    units: [
+      {
+        unit_id: "application-log",
+        capability: "collect_logs",
+        rule_ref: "agent_uplink",
+        requires_privilege: "none",
+        sources: [
+          { kind: "FileGlob", target: "/data/logs/myproj", suffixes: ["log"] },
+          { kind: "FileGlob", target: "/data/logs/plain" },
+        ],
+      },
+    ],
+  }),
+);
+assert(
+  withSuffixes.units[0].sources[0].suffixes?.length === 1 &&
+    withSuffixes.units[0].sources[0].suffixes?.[0] === "log",
+  "suffixes 要解析出来",
+);
+assert(
+  withSuffixes.units[0].sources[1].suffixes?.length === 0,
+  "没写 suffixes = 空数组",
+);
+assert(
+  sourceText(withSuffixes.units[0].sources[0]).includes("suffixes: .log"),
+  "来源文案要带后缀（带点显示）",
+);
+assert(
+  !sourceText(withSuffixes.units[0].sources[1]).includes("suffixes:"),
+  "没有后缀时不写这一段",
+);
+
 // W2：容器选源的结构化过滤器（空则不输出，缺失 = 空过滤器）。
 const withFilters = parseWorkSpec(
   JSON.stringify({

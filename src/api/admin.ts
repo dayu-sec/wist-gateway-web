@@ -3617,6 +3617,11 @@ export function parseWorkSpec(raw: string): WorkSpec {
                       entry.multiline ?? "none",
                       `workSpec.units[${index}].sources[${sourceIndex}].multiline`,
                     ),
+                    suffixes: optionalStringArray(
+                      entry,
+                      ["suffixes"],
+                      `workSpec.units[${index}].sources[${sourceIndex}].suffixes`,
+                    ),
                     excludeGlobs: optionalStringArray(
                       entry,
                       ["exclude_globs", "excludeGlobs"],
@@ -4329,6 +4334,7 @@ function normalizeContentUnitSource(
     kind: requiredString(record.kind, `${field}.kind`),
     target: requiredString(record.target, `${field}.target`),
     multiline: requiredString(record.multiline ?? "none", `${field}.multiline`),
+    suffixes: optionalStringArray(record, ["suffixes"], `${field}.suffixes`),
     excludeGlobs: optionalStringArray(
       record,
       ["exclude_globs", "excludeGlobs"],
@@ -7100,4 +7106,157 @@ export async function removeApproverPackage(
   );
   const record = requiredRecord(payload, "approverPackageRemoval");
   return record.removed === true;
+}
+
+// ── 自定义采集目录（`ApplicationLog` 面）──────────────────────────────────────
+//
+// 后端 `custom_log_sources.rs`：`GET / PUT / DELETE
+// /api/v1/admin/agents/{agent_id}/custom-log-sources[/{source_id}]`。
+// 配置即授权 —— 写入/删除会同步物化该面的常驻工作，`work_status` 是同步后的状态。
+
+/** 一条自定义采集目录（`CustomLogSourceView`）。 */
+export interface CustomLogSourceView {
+  agentId: string;
+  sourceId: string;
+  /** 绝对路径目录（网关已限定在 `allowed_source_roots` 内）。 */
+  dir: string;
+  /** 只采文件名命中这些后缀的文件；空 = 不按后缀筛。 */
+  suffixes: string[];
+  multiline: string;
+  excludeGlobs: string[];
+  dropIfContains: string[];
+  detail: string;
+  updatedBy: string;
+  updatedAt: string;
+  /**
+   * 这台 agent 现在**承接不了**的能力（空 = 能承接）。
+   * 未上报能力的旧 agentd 给空表 ——「不知道」不等于「不会」，与网关派活同一条口径。
+   */
+  missingCapabilities: string[];
+}
+
+/** 一台机器的全部自定义采集目录 + roots + 该面工作状态（`CustomLogSourceList`）。 */
+export interface CustomLogSourcesView {
+  agentId: string;
+  /** 网关当前允许落地的目录 roots —— 表单直接拿它做提示与校验。 */
+  allowedSourceRoots: string[];
+  /** `ApplicationLog` 面的常驻工作状态：`none` / `active` / `revoked`。 */
+  workStatus: string;
+  sources: CustomLogSourceView[];
+}
+
+/** `PUT` 的响应：写入后的那一条 + 同步后的工作状态。 */
+export interface CustomLogSourceUpsertResult {
+  source: CustomLogSourceView;
+  workStatus: string;
+}
+
+function normalizeCustomLogSource(value: unknown): CustomLogSourceView {
+  const record = requiredRecord(value, "customLogSource");
+  return {
+    agentId: requiredString(record.agent_id, "customLogSource.agent_id"),
+    sourceId: requiredString(record.source_id, "customLogSource.source_id"),
+    dir: requiredString(record.dir, "customLogSource.dir"),
+    suffixes: optionalStringArray(record, ["suffixes"], "customLogSource.suffixes"),
+    multiline:
+      typeof record.multiline === "string" ? record.multiline : "none",
+    excludeGlobs: optionalStringArray(
+      record,
+      ["exclude_globs", "excludeGlobs"],
+      "customLogSource.excludeGlobs",
+    ),
+    dropIfContains: optionalStringArray(
+      record,
+      ["drop_if_contains", "dropIfContains"],
+      "customLogSource.dropIfContains",
+    ),
+    detail: typeof record.detail === "string" ? record.detail : "",
+    updatedBy: typeof record.updated_by === "string" ? record.updated_by : "",
+    updatedAt: typeof record.updated_at === "string" ? record.updated_at : "",
+    missingCapabilities: optionalStringArray(
+      record,
+      ["missing_capabilities", "missingCapabilities"],
+      "customLogSource.missingCapabilities",
+    ),
+  };
+}
+
+export function normalizeCustomLogSources(
+  payload: unknown,
+): CustomLogSourcesView {
+  const record = requiredRecord(payload, "customLogSources");
+  return {
+    agentId: requiredString(record.agent_id, "customLogSources.agent_id"),
+    allowedSourceRoots: optionalStringArray(
+      record,
+      ["allowed_source_roots", "allowedSourceRoots"],
+      "customLogSources.allowedSourceRoots",
+    ),
+    workStatus:
+      typeof record.work_status === "string" ? record.work_status : "none",
+    sources: requiredArray(record.sources, "customLogSources.sources").map(
+      normalizeCustomLogSource,
+    ),
+  };
+}
+
+function customLogSourcesPath(agentId: string, sourceId?: string): string {
+  const base = `/api/v1/admin/agents/${encodeURIComponent(agentId)}/custom-log-sources`;
+  return sourceId === undefined
+    ? base
+    : `${base}/${encodeURIComponent(sourceId)}`;
+}
+
+/** 读这台机器的自定义采集目录 + 允许的 roots + 该面工作状态。 */
+export async function fetchCustomLogSources(
+  agentId: string,
+): Promise<CustomLogSourcesView> {
+  const payload = await requestJson<unknown>(customLogSourcesPath(agentId));
+  return normalizeCustomLogSources(payload);
+}
+
+/**
+ * 写入/覆盖一条（`source_id` 幂等）。
+ *
+ * 网关的拒收都是**可照着改**的：400 = 目录越界 / 后缀形状 / 读法不在词表，
+ * 409 = 这台 agent 没声明所需能力（`code = custom_log_source_unsupported`）。
+ */
+export async function putCustomLogSource(
+  agentId: string,
+  sourceId: string,
+  body: {
+    dir: string;
+    suffixes: string[];
+    multiline: string;
+    exclude_globs: string[];
+    drop_if_contains: string[];
+    detail: string;
+  },
+): Promise<CustomLogSourceUpsertResult> {
+  const payload = await requestJson<unknown>(
+    customLogSourcesPath(agentId, sourceId),
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+  const record = requiredRecord(payload, "customLogSourceUpsert");
+  return {
+    source: normalizeCustomLogSource(record.source),
+    workStatus:
+      typeof record.work_status === "string" ? record.work_status : "none",
+  };
+}
+
+/** 删一条。最后一条删完，该面工作会转 `revoked`。 */
+export async function deleteCustomLogSource(
+  agentId: string,
+  sourceId: string,
+): Promise<{ workStatus: string }> {
+  const payload = await requestJson<unknown>(
+    customLogSourcesPath(agentId, sourceId),
+    { method: "DELETE" },
+  );
+  const record = requiredRecord(payload, "customLogSourceRemoval");
+  return {
+    workStatus:
+      typeof record.work_status === "string" ? record.work_status : "none",
+  };
 }

@@ -19,6 +19,7 @@ import {
   clearDiscoverySnapshotGlobal,
   createRolloutPlan,
   deleteAgent,
+  deleteCustomLogSource,
   dispatchAgentRefresh,
   fetchAgentAdvertiseUrl,
   fetchAgentCollectionPreflight,
@@ -35,6 +36,8 @@ import {
   fetchAgentInvestigationReport,
   fetchAgentInvestigations,
   fetchAgentMetricsLabels,
+  fetchCustomLogSources,
+  putCustomLogSource,
   launchAgentInvestigation,
   resetAgentInvestigationGrant,
   setAgentInvestigationGrant,
@@ -124,6 +127,7 @@ import {
   type SetGatewayLinkRequestCommand,
 } from "../api";
 import type { WorkReceipt } from "../types";
+import type { CustomLogSourcePayload } from "../lib/customLogSources";
 import { preflightRefetchInterval } from "../components/collectionPreflightState";
 
 export function useAgentOverview() {
@@ -2190,6 +2194,74 @@ export function useRemoveApproverPackage() {
     mutationFn: (platform: string) => removeApproverPackage(platform),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["approver-packages"] });
+    },
+  });
+}
+
+/**
+ * 一台机器的自定义采集目录（`ApplicationLog` 面）。
+ *
+ * 不轮询：配置只在管理面写入时变，写成功后由 `useUpsert/useDelete` 让缓存失效重取。
+ * 401 / 404 不重试（token 无效、Agent 不存在都是确定性错误）。
+ */
+export function useCustomLogSources(agentId: string) {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = Boolean(getAdminApiToken()) && Boolean(agentId);
+  return useQuery({
+    queryKey: ["custom-log-sources", agentId],
+    queryFn: () => fetchCustomLogSources(agentId),
+    enabled,
+    retry: (failureCount, error) => {
+      if (
+        error instanceof ApiError &&
+        (error.status === 401 || error.status === 404)
+      ) {
+        return false;
+      }
+      return failureCount < 3;
+    },
+  });
+}
+
+/**
+ * 写入/覆盖一条自定义采集目录。
+ *
+ * 成功后**失效整张表**（而不是把响应里那一条塞进缓存）：`work_status` 与
+ * `missing_capabilities` 是整机属性，只更新一条会让页面上的状态半新半旧。
+ */
+export function useUpsertCustomLogSource(agentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sourceId,
+      payload,
+    }: {
+      sourceId: string;
+      payload: CustomLogSourcePayload;
+    }) => putCustomLogSource(agentId, sourceId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["custom-log-sources", agentId],
+      });
+    },
+  });
+}
+
+/** 删一条（最后一条删完该面工作转 `revoked`）。 */
+export function useDeleteCustomLogSource(agentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sourceId: string) => deleteCustomLogSource(agentId, sourceId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["custom-log-sources", agentId],
+      });
     },
   });
 }

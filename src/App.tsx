@@ -22,6 +22,7 @@ import { SubsystemAgentInvestigationsPage } from "./components/SubsystemAgentInv
 import { SubsystemAgentResponsePage } from "./components/SubsystemAgentResponsePage";
 import { SubsystemAuthorizationPage } from "./components/SubsystemAuthorizationPage";
 import { SubsystemAgentLogsPage } from "./components/SubsystemAgentLogsPage";
+import { SubsystemAgentLogSourcesPage } from "./components/SubsystemAgentLogSourcesPage";
 import { SubsystemAgentUpgradePage } from "./components/SubsystemAgentUpgradePage";
 import { SubsystemAgentFleetPage } from "./components/SubsystemAgentFleetPage";
 import { SubsystemAgentCommandQueuePage } from "./components/SubsystemAgentCommandQueuePage";
@@ -128,6 +129,11 @@ export function App() {
         <Route
           path="/agents/:agentId/work"
           element={<SubsystemAgentWorkPage />}
+        />
+        {/* 自定义采集目录（`ApplicationLog` 面）：目录 + 可选后缀，配置即授权。 */}
+        <Route
+          path="/agents/:agentId/log-sources"
+          element={<SubsystemAgentLogSourcesPage />}
         />
         <Route
           path="/agents/:agentId/investigations"

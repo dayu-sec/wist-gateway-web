@@ -51,6 +51,15 @@ function describeRoute(pathname: string): RouteMeta {
       crumbs: [t("采集工作", "Collection work"), t("工作清单", "Work list")],
     };
   }
+  if (matchPath("/agents/:agentId/log-sources", pathname)) {
+    return {
+      section: "collection",
+      crumbs: [
+        t("采集工作", "Collection work"),
+        t("采集目录", "Log directories"),
+      ],
+    };
+  }
   if (matchPath("/agents/:agentId/response", pathname)) {
     return {
       section: "monitoring",

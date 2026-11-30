@@ -143,6 +143,35 @@ check(
   "授权页没有挂上调查授权 tab（两个授权轴要能在一页里找到）",
 );
 
+// ── ⑤c 自定义采集目录（`ApplicationLog` 面）：路由 / tab / 面包屑 / README 一致 ──
+//
+// 这一页是按**机器**配的（不是侧边栏项），所以只看四处：App 路由、AgentFeatureNav 的 tab、
+// 状态条的面包屑、README；漏一处就是“有接口没入口”或“当前页认不出来”。
+const featureNav = read("src/components/AgentFeatureNav.tsx");
+check(
+  app.includes('path="/agents/:agentId/log-sources"') &&
+    app.includes("<SubsystemAgentLogSourcesPage />"),
+  "App.tsx 未把 /agents/:agentId/log-sources 挂到 SubsystemAgentLogSourcesPage",
+);
+check(
+  featureNav.includes('"log-sources"'),
+  "AgentFeatureNav 缺少 log-sources tab（采集目录没有入口）",
+);
+check(
+  statusBar.includes('matchPath("/agents/:agentId/log-sources"'),
+  "面包屑缺少 /agents/:agentId/log-sources（会显示「未知页面」）",
+);
+check(
+  readme.includes("`/agents/:agentId/log-sources`"),
+  "README 路由表缺少 /agents/:agentId/log-sources",
+);
+check(
+  read("src/components/SubsystemAgentLogSourcesPage.tsx").includes(
+    "useCustomLogSources",
+  ),
+  "自定义采集目录页未接上 useCustomLogSources（页面会恒空）",
+);
+
 // ── ⑥ 侧边栏每一项都要有面包屑：漏一条就落到 default 的「未知页面」 ─────────────
 // 之前是逐条手写 check（/gateway-info、/knowledge 各一条），新加页面时照样会漏 ——
 // /gwlinkd、/revocations 就是这样在状态条上写着「监控 / 未知页面」的。这里改成从导航

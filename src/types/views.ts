@@ -136,6 +136,12 @@ export interface WorkSpecSource {
    */
   multiline?: string;
   /**
+   * 只采文件名命中这些**字面后缀**的文件（空 = 不按后缀筛）。
+   *
+   * 旧网关的 spec 里没有这个字段 → 可选；只对目录 / glob 目标有意义。
+   */
+  suffixes?: string[];
+  /**
    * 文件族里不该采的绝对路径 glob（空 = 不排除）。
    *
    * 容器日志的选源就靠它：`/var/log/containers/*.log` 里同时有 init / sidecar /
@@ -465,8 +471,12 @@ export interface ContentUnitSourceView {
   kind: string;
   target: string;
   multiline: string;
-  /** 选源排除项（空 = 不排除）。 */
+  /**
+   * 选源排除项（空 = 不排除）。
+   */
   excludeGlobs: string[];
+  /** 只采文件名命中这些后缀的文件（空 = 不按后缀筛；只对目录 / glob 目标有意义）。 */
+  suffixes?: string[];
   /** 容器选源过滤器（空 = 不过滤）；只对容器选源根下的来源有意义。 */
   filters: ContainerFilters;
   /** 含这些子串的记录整条丢弃（空 = 不丢）。 */

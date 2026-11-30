@@ -374,11 +374,23 @@ export function sourceText(source: WorkSpecSource): string {
  */
 export function selectionText(source: {
   excludeGlobs: string[];
+  /**
+   * 文件名后缀白名单（自定义采集目录 / 策展目录）。旧数据里可能没有这个字段，所以是可选的。
+   * 显示时补上点（`log` → `.log`）：与目录里的文件名形态一致，不会被误读成目录名。
+   */
+  suffixes?: string[];
   filters: ContainerFilters;
   /** 噪音行丢弃子串（W4）。旧数据里可能没有这个字段，所以是可选的。 */
   dropIfContains?: string[];
 }): string {
   const parts: string[] = [];
+  if (source.suffixes && source.suffixes.length > 0) {
+    parts.push(
+      `suffixes: ${source.suffixes
+        .map((suffix) => (suffix.startsWith(".") ? suffix : `.${suffix}`))
+        .join(", ")}`,
+    );
+  }
   if (source.excludeGlobs.length > 0) {
     parts.push(`exclude: ${source.excludeGlobs.join(", ")}`);
   }
