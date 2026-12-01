@@ -5,7 +5,7 @@
 // `active` 了，页面还写着「draft、配了也不会采」）。抽出来是为了让
 // `tests/collection-guide-contract.test.ts` 能直接钉住这些事实。
 
-export const KAFKA_SECRET_LAYOUT = `# Kafka 侧**不需要写端点 / 协议**：agentd 从 /proc 认出本机的 Kafka 进程与
+export const KAFKA_SECRET_LAYOUT = `# Kafka 侧不需要写端点 / 协议：agentd 从 /proc 认出本机的 Kafka 进程与
 # 监听端口（容器 / K8s 里同样认），再按这两个固定路径取凭据。
 # 用户名固定 wist-probe，不读配置里的 username。
 
@@ -62,12 +62,12 @@ export const DB_KEY_RULES: readonly DbKeyRule[] = [
   },
 ];
 
-export const DB_SECRET_LAYOUT = `# 宿主机上的库：按**端口**分目录（一台机器一个 5432 / 3306）
+export const DB_SECRET_LAYOUT = `# 宿主机上的库：按端口分目录（一台机器一个 5432 / 3306）
 /etc/wist-agentd/secrets/postgres/port-5432/password
 /etc/wist-agentd/secrets/mysql/port-3306/password
 /etc/wist-agentd/secrets/doris/port-9030/password
 
-# 容器里的库（Docker / OrbStack / k8s）：按**容器名**分目录
+# 容器里的库（Docker / OrbStack / k8s）：按容器名分目录
 # 同一个节点上多个 3306 只有名字分得开；容器重建换了发布端口也不影响
 /etc/wist-agentd/secrets/postgres/container-pg-probe-test/password
 
@@ -147,9 +147,106 @@ GRANT PROCESS, REPLICATION CLIENT ON *.* TO 'wist-probe'@'%';`;
 
 export const DORIS_SQL = `CREATE USER 'wist-probe'@'%' IDENTIFIED BY '<password>';
 -- 探针只执行 SHOW BACKENDS，不需要写入权限。
--- Doris 4.x（4.1 实测）：默认账号权限即可，**不需要额外 GRANT**。
+-- Doris 4.x（4.1 实测）：默认账号权限即可，不需要额外 GRANT。
 -- 2.x / 3.x 若报权限不足，再按版本补实例级特权：
 -- GRANT ADMIN_PRIV ON *.* TO 'wist-probe'@'%';`;
+
+// ── 云账号（云资产采集的只读子账号）────────────────────────────────────────
+//
+// 云资产不是 agentd 采的，是网关侧的 `harvest` 采（ECS / VPC / EIP / 交换机，外加
+// 可选账单）。但「先给采集器开一个只读账号」与数据库那一栏的「建只读账号」是同一类
+// 动作 —— 都在目标系统侧、都要只读、都最容易少授一项，所以放在同一页的第三个面。
+//
+// 与 `wist-harvest/docs/aliyun-account.md` 同口径：改这里的同时要改那份文档。
+
+export interface CloudErrorRow {
+  code: string;
+  domainZh: string;
+  domainEn: string;
+  symptomZh: string;
+  symptomEn: string;
+}
+
+/**
+ * 两个域的错误码别混：资源域与财务域是**分开授权**的，只挂一半的典型症状是
+ * 「资产有数据、账单一直空」。
+ */
+export const CLOUD_ERROR_ROWS: readonly CloudErrorRow[] = [
+  {
+    code: "Forbidden.RAM",
+    domainZh: "资源域（ECS / VPC）",
+    domainEn: "Resource domain (ECS / VPC)",
+    symptomZh: "资产采不到：每轮 Aborted（零帧），容器仍然 healthy",
+    symptomEn: "No assets: every round Aborts with zero frames while the container stays healthy",
+  },
+  {
+    code: "NotAuthorized",
+    domainZh: "财务域（BSS）",
+    domainEn: "Finance domain (BSS)",
+    symptomZh: "资产有数据、账单一直空（账单走独立的 bssopenapi 域）",
+    symptomEn: "Assets arrive but the bill stays empty (billing uses the separate bssopenapi domain)",
+  },
+];
+
+/** 子账号 / 子用户名：两端都固定这一个。 */
+export const CLOUD_SUBACCOUNT_NAME = "wist-harvest-readonly";
+
+/**
+ * 阿里云：三条系统策略（控制台「添加权限 → 系统策略」里勾）。
+ * 资源域（采资产）与财务域（拉账单）是分开授权。
+ */
+export const CLOUD_ALIYUN_POLICIES = `# 资产读取（云主机 / 地域 / 网络）
+AliyunECSReadOnlyAccess
+AliyunVPCReadOnlyAccess
+# 成本费用读取（账单与成本明细）
+AliyunBSSReadOnlyAccess`;
+
+/**
+ * 腾讯云：CAM 自定义策略（按采集器实际调用的 action 给最小权限）。
+ *
+ * 为什么不用系统策略：腾讯云的预设策略按产品打包，读权限常夹带写权限；而采集器只需要
+ * 下面这几个 Describe（来源：`wist-harvest` 的 `harvest-tencent` crate，service 即前缀）。
+ * `billing:` 两条是成本费用（月汇总 / 按日明细），不采账单可以删。
+ */
+export const CLOUD_TENCENT_POLICY = `{
+  "version": "2.0",
+  "statement": [
+    {
+      "effect": "allow",
+      "action": [
+        "cvm:DescribeInstances",
+        "cvm:DescribeRegions",
+        "vpc:DescribeAddresses",
+        "vpc:DescribeVpcs",
+        "vpc:DescribeSubnets",
+        "tag:DescribeProjects",
+        "billing:DescribeBillResourceSummary",
+        "billing:DescribeBillDetail"
+      ],
+      "resource": ["*"]
+    }
+  ]
+}`;
+
+export const CLOUD_HARVEST_CONFIG_ALIYUN = `# 1) 凭据：写进网关栈的密钥文件（0640，与网关共用；不进 .env / 不进 compose 环境）
+#    .wist/sec-value.yml
+ali_secretid:  <AccessKeyId>
+ali_secretkey: <AccessKeySecret>
+
+# 2) 站点值：values/<system>/sys_value.yml
+HARVEST_VENDOR: ALIYUN
+HARVEST_SOURCE_CODE: aliyun-prod          # 下游按它做资源匹配；换厂商必须换它
+HARVEST_BILLING_ACCOUNT: "<阿里云 AccountId>"   # 只有成本用，不是 AccessKey`;
+
+export const CLOUD_HARVEST_CONFIG_TENCENT = `# 1) 凭据：写进网关栈的密钥文件（0640，与网关共用；不进 .env / 不进 compose 环境）
+#    .wist/sec-value.yml
+toc_secretid:  <SecretId>
+toc_secretkey: <SecretKey>
+
+# 2) 站点值：values/<system>/sys_value.yml
+HARVEST_VENDOR: TENCENT_CLOUD
+HARVEST_SOURCE_CODE: tencent-cloud-prod   # 下游按它做资源匹配；换厂商必须换它
+HARVEST_BILLING_ACCOUNT: "<腾讯云 UIN>"         # 只有成本用，不是密钥`;
 
 /** 采集结果的五个状态（与契约 `AgentLocalCollection.status` 同一闭集）。 */
 export interface CollectionStatusDoc {

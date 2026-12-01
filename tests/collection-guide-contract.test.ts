@@ -1,5 +1,11 @@
 import { strict as assert } from "node:assert";
 import {
+  CLOUD_ALIYUN_POLICIES,
+  CLOUD_ERROR_ROWS,
+  CLOUD_HARVEST_CONFIG_ALIYUN,
+  CLOUD_HARVEST_CONFIG_TENCENT,
+  CLOUD_SUBACCOUNT_NAME,
+  CLOUD_TENCENT_POLICY,
   COLLECTION_STATUS_DOCS,
   DB_GATING_ROWS,
   DB_KEY_RULES,
@@ -113,9 +119,137 @@ for (const doc of COLLECTION_STATUS_DOCS) {
   assert.ok(doc.zh.trim().length > 0 && doc.en.trim().length > 0);
 }
 
+// ── 云账号：两端子账号名固定 / 阿里云三条策略 / 腾讯云自定义策略 ───────────
+//
+// 开通走控制台（不靠 CLI），所以页面上钉的不是命令，而是「名字固定」与「到底要哪些权限」。
+assert.equal(
+  CLOUD_SUBACCOUNT_NAME,
+  "wist-harvest-readonly",
+  "云账号：子账号名已与开通约定对齐（改这里等于改所有站点的命名）",
+);
+for (const policy of [
+  "AliyunECSReadOnlyAccess",
+  "AliyunVPCReadOnlyAccess",
+  "AliyunBSSReadOnlyAccess",
+]) {
+  assert.ok(
+    CLOUD_ALIYUN_POLICIES.includes(policy),
+    `云账号：要给出系统策略 ${policy}`,
+  );
+}
+assert.equal(
+  CLOUD_ALIYUN_POLICIES.split("\n").filter((line) => /^Aliyun/.test(line.trim()))
+    .length,
+  3,
+  "云账号：正好三条系统策略（多出来的会让人以为是必需的）",
+);
+assert.ok(
+  /成本费用读取[\s\S]*AliyunBSSReadOnlyAccess/.test(CLOUD_ALIYUN_POLICIES),
+  "云账号：成本费用读取要单独标注，不能混在三条里看不出哪条是它",
+);
+assert.ok(
+  !/\baliyun\b/.test(CLOUD_ALIYUN_POLICIES),
+  "云账号：策略清单只列名字，不要夹 CLI 命令（开通在控制台完成）",
+);
+
+// 腾讯云：策略是**自定义 JSON**，必须是合法 JSON 且 action 与采集器一致。
+const tencentPolicy = JSON.parse(CLOUD_TENCENT_POLICY) as {
+  version: string;
+  statement: Array<{ effect: string; action: string[]; resource: string[] }>;
+};
+assert.equal(tencentPolicy.version, "2.0", "腾讯云策略要用 CAM 语法 version 2.0");
+assert.equal(tencentPolicy.statement.length, 1, "一条 statement 就够了");
+assert.equal(tencentPolicy.statement[0].effect, "allow");
+assert.deepEqual(tencentPolicy.statement[0].resource, ["*"]);
+assert.deepEqual(
+  [...tencentPolicy.statement[0].action].sort(),
+  [
+    "billing:DescribeBillDetail",
+    "billing:DescribeBillResourceSummary",
+    "cvm:DescribeInstances",
+    "cvm:DescribeRegions",
+    "tag:DescribeProjects",
+    "vpc:DescribeAddresses",
+    "vpc:DescribeSubnets",
+    "vpc:DescribeVpcs",
+  ],
+  "腾讯云：action 必须与 harvest-tencent 实际调用的一致（多写等于多授权，少写就是缺数据）",
+);
+assert.ok(
+  tencentPolicy.statement[0].action.every((a) => a.includes(":Describe")),
+  "腾讯云：只授 Describe（只读），不要混进写权限",
+);
+
+assert.deepEqual(
+  CLOUD_ERROR_ROWS.map((row) => row.code).sort(),
+  ["Forbidden.RAM", "NotAuthorized"],
+  "云账号：阿里云资源域与财务域的错误码都要写（少一个就会把「账单空」当成采不到）",
+);
+for (const row of CLOUD_ERROR_ROWS) {
+  assert.ok(
+    row.domainZh.trim().length > 0 && row.domainEn.trim().length > 0,
+    `${row.code}: 两种语言都不能留空`,
+  );
+  assert.ok(
+    row.symptomZh.trim().length > 0 && row.symptomEn.trim().length > 0,
+    `${row.code}: 要写现场表现，否则看不出「healthy 但不干活」`,
+  );
+}
+assert.ok(
+  CLOUD_ERROR_ROWS.find((row) => row.code === "Forbidden.RAM")?.domainZh.includes(
+    "资源域",
+  ),
+  "Forbidden.RAM 属于资源域（ECS / VPC）",
+);
+assert.ok(
+  CLOUD_ERROR_ROWS.find((row) => row.code === "NotAuthorized")?.domainZh.includes(
+    "财务域",
+  ),
+  "NotAuthorized 属于财务域（BSS）—— 不是 Forbidden.RAM",
+);
+
+// 两端的凭据字段名不同：错一个，harvest 就报「secret not found」。
+assert.ok(
+  CLOUD_HARVEST_CONFIG_ALIYUN.includes("ali_secretid") &&
+    CLOUD_HARVEST_CONFIG_ALIYUN.includes("ali_secretkey"),
+  "阿里云：凭据字段要与 harvest 的 [credential] 一致（ali_secretid / ali_secretkey）",
+);
+assert.ok(
+  CLOUD_HARVEST_CONFIG_TENCENT.includes("toc_secretid") &&
+    CLOUD_HARVEST_CONFIG_TENCENT.includes("toc_secretkey"),
+  "腾讯云：凭据字段是 toc_secretid / toc_secretkey（与网关栈现场一致）",
+);
+for (const block of [CLOUD_HARVEST_CONFIG_ALIYUN, CLOUD_HARVEST_CONFIG_TENCENT]) {
+  assert.ok(
+    !block.includes("LTAI") && !block.includes("AKID"),
+    "云账号：页面里不要出现真实密钥的前缀示例（占位符就够）",
+  );
+  assert.ok(
+    block.includes("HARVEST_SOURCE_CODE") &&
+      block.includes("HARVEST_BILLING_ACCOUNT"),
+    "云账号：站点值要写 source_code（下游匹配键）与 billing_account（只有成本用）",
+  );
+}
+assert.ok(
+  CLOUD_HARVEST_CONFIG_ALIYUN.includes("ALIYUN") &&
+    CLOUD_HARVEST_CONFIG_TENCENT.includes("TENCENT_CLOUD"),
+  "云账号：HARVEST_VENDOR 取值必须是枚举里的 ALIYUN / TENCENT_CLOUD",
+);
+assert.notEqual(
+  CLOUD_HARVEST_CONFIG_ALIYUN
+    .split("\n")
+    .find((line) => line.startsWith("HARVEST_SOURCE_CODE")),
+  CLOUD_HARVEST_CONFIG_TENCENT
+    .split("\n")
+    .find((line) => line.startsWith("HARVEST_SOURCE_CODE")),
+  "云账号：两端 source_code 不能相同（它是下游的资源匹配键）",
+);
+
 // ── Kafka 侧没被这次改动带坏 ───────────────────────────────────────────────
 assert.ok(KAFKA_SECRET_LAYOUT.includes("/etc/wist-agentd/secrets/kafka/probe"));
 assert.ok(KAFKA_SECRET_LAYOUT.includes("/etc/wist-agentd/secrets/kafka/ca.pem"));
 assert.ok(KAFKA_TUNING.includes("[kafka]"), "Kafka 调优段仍在");
 
-console.log("collection guide content: OK（key 口径 / 凭据路径 / 门控 / SQL / 状态闭集）");
+console.log(
+  "collection guide content: OK（key 口径 / 凭据路径 / 门控 / SQL / 状态闭集 / 云账号）",
+);

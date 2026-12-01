@@ -1,7 +1,14 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
 import styles from "./SubsystemRecentOnlineRegisteredAgentPanel.module.css";
 import { SubsystemRecentOnlineRegisteredAgentCardGrid } from "./SubsystemRecentOnlineRegisteredAgentCardGrid";
+import { splitByOnline } from "../lib/agentOnline";
+import {
+  bucketVersions,
+  UNKNOWN_VERSION,
+  versionKey,
+} from "../lib/agentVersions";
 import type { RecentOnlineRegisteredAgent } from "../api";
 
 interface SubsystemRecentOnlineRegisteredAgentPanelProps {
@@ -12,6 +19,120 @@ interface SubsystemRecentOnlineRegisteredAgentPanelProps {
   children?: React.ReactNode;
 }
 
+type OnlineTab = "online" | "offline";
+
+/**
+ * 版本筛选（chip 形态）。
+ *
+ * 为什么要有：机队升版本是逐台灰度，中间态就是「同一个列表里好几个版本」，
+ * 而「还有哪几台没升」只能靠逐张卡扫「版本」那一格。有了这个筛选，
+ * 选旧版本剩下的就是待升级名单。
+ *
+ * 数量跟着当前「在线 / 离线」那一组算，所以 chip 上的数字永远等于点进去看到的张数。
+ * **只有一个版本时也渲染** —— 那个时点它就是「全机队都在同一档」的证据；藏起来反而
+ * 让人以为筛选没生效、或者根本没做这个功能。
+ */
+function VersionTabs({
+  options,
+  value,
+  onChange,
+}: {
+  options: { key: string; count: number }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  // 一个 Agent 都没有时不渲染（加载中 / 空机队）。
+  if (options.length === 0) return null;
+  const total = options.reduce((sum, option) => sum + option.count, 0);
+  const entries = [
+    { key: "", label: t("全部版本", "All versions"), count: total },
+    ...options.map((option) => ({
+      key: option.key,
+      label:
+        option.key === UNKNOWN_VERSION ? t("未知", "Unknown") : option.key,
+      count: option.count,
+    })),
+  ];
+  return (
+    <div
+      className={styles.versionTabs}
+      role="tablist"
+      aria-label={t("按版本筛选", "Filter by version")}
+    >
+      {entries.map((entry) => {
+        const selected = entry.key === value;
+        return (
+          <button
+            key={entry.key || "all"}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            className={selected ? styles.versionTabActive : styles.versionTab}
+            onClick={() => onChange(entry.key)}
+          >
+            {entry.label}
+            <span className={styles.versionTabCount}>{entry.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * 在线 / 离线 切换（tab 形态，一次只列一组）。
+ *
+ * 为什么离线要单独一页：「最近上线注册 Agent」会一直留着已经掉线的机器，
+ * 而它们和在线机器长得几乎一样（只有右上角那个胶囊不同），十几张卡里混进一台
+ * 24 小时没上报的，扫视时会被当成健康的；离线机器的「离线多久」那条胶囊又最长，
+ * 会把同一行的机器名 / ID 挤窄。分页之后「在线」这一页就是纯粹的当前机队。
+ *
+ * 数量为 0 的一侧保留但禁用 —— 「离线 0」本身就是一条有用的健康信息，
+ * 直接不渲染会让控件在「全在线 / 有离线」两种状态下长得不一样。
+ */
+function OnlineTabs({
+  onlineCount,
+  offlineCount,
+  value,
+  onChange,
+}: {
+  onlineCount: number;
+  offlineCount: number;
+  value: OnlineTab;
+  onChange: (value: OnlineTab) => void;
+}) {
+  const entries: { key: OnlineTab; label: string; count: number }[] = [
+    { key: "online", label: t("在线", "Online"), count: onlineCount },
+    { key: "offline", label: t("离线", "Offline"), count: offlineCount },
+  ];
+  return (
+    <div
+      className={styles.tabs}
+      role="tablist"
+      aria-label={t("在线 / 离线", "Online / Offline")}
+    >
+      {entries.map((entry) => {
+        const disabled = entry.count === 0;
+        const selected = !disabled && entry.key === value;
+        return (
+          <button
+            key={entry.key}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            disabled={disabled}
+            className={selected ? styles.tabActive : styles.tab}
+            onClick={() => onChange(entry.key)}
+          >
+            {entry.label}
+            <span className={styles.tabCount}>{entry.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SubsystemRecentOnlineRegisteredAgentPanel({
   agents = [],
   total,
@@ -20,17 +141,75 @@ export function SubsystemRecentOnlineRegisteredAgentPanel({
   // 只列出一部分时必须说清楚（以前截断到 6 张且一声不响，7 台的网关看起来就像少了一台）。
   const truncated = typeof total === "number" && total > agents.length;
 
+  const [tab, setTab] = useState<OnlineTab>("online");
+  const [versionTab, setVersionTab] = useState<string>("");
+  // 一次渲染只取一次「现在」：分组与卡片上的胶囊必须基于同一个时刻，
+  // 否则正好卡在 5 分钟边界的机器会同时出现在两页的说法里。
+  const nowMs = Date.now();
+  const { online, offline } = splitByOnline(agents, nowMs);
+  // 当前这一页空了、另一页还有内容就跳过去：页面每 5 秒刷新，机器随时会掉线 / 回来，
+  // 坐在「离线」页看它恢复之后，不该留一个空白列表 + 两个都不高亮的 tab。
+  const current = tab === "online" ? online : offline;
+  const other = tab === "online" ? offline : online;
+  const effectiveTab: OnlineTab =
+    current.length === 0 && other.length > 0
+      ? tab === "online"
+        ? "offline"
+        : "online"
+      : tab;
+  const visible = effectiveTab === "online" ? online : offline;
+
+  // 版本分桶：只统计当前这一组（在线 / 离线），与列表同步。
+  const versionOptions = bucketVersions(visible.map((agent) => agent.version));
+  // 选中的版本不在当前组里了（切了在线/离线，或机器升级了）→ 回到「全部」，
+  // 免得停在一个永远空的列表上。
+  const activeVersion = versionOptions.some((o) => o.key === versionTab)
+    ? versionTab
+    : "";
+  const shown = activeVersion
+    ? visible.filter((agent) => versionKey(agent.version) === activeVersion)
+    : visible;
+
   return (
     <section className={styles.container}>
       <div className={styles.header}>
-        <div>
-          <h2 className={styles.title}>{t("最近上线注册 Agent", "Recently online registered agents")}</h2>
+        <div className={styles.headerMain}>
+          <h2 className={styles.title}>
+            {t("最近上线注册 Agent", "Recently online registered agents")}
+          </h2>
+          {agents.length > 0 ? (
+            <OnlineTabs
+              onlineCount={online.length}
+              offlineCount={offline.length}
+              value={effectiveTab}
+              onChange={setTab}
+            />
+          ) : null}
         </div>
         <span className={styles.count}>
-          {loading ? t("加载中", "Loading") : t("{n} 个", "{n} items", { n: agents.length })}
+          {loading
+            ? t("加载中", "Loading")
+            : t("{n} 个", "{n} items", { n: shown.length })}
         </span>
       </div>
-      <SubsystemRecentOnlineRegisteredAgentCardGrid items={agents} loading={loading} />
+      <VersionTabs
+        options={versionOptions}
+        value={activeVersion}
+        onChange={setVersionTab}
+      />
+      <SubsystemRecentOnlineRegisteredAgentCardGrid
+        items={shown}
+        loading={loading}
+        nowMs={nowMs}
+        emptyText={
+          effectiveTab === "offline"
+            ? t(
+                "没有离线的 Agent：最近上线过的机器现在都还在上报",
+                "No offline agent: every recently online machine is still reporting",
+              )
+            : t("现在没有在线的 Agent", "No agent is online right now")
+        }
+      />
       {!loading && truncated ? (
         <p className={styles.truncatedNote}>
           {t(

@@ -637,7 +637,7 @@ export function SubsystemAgentUpgradePage() {
               </div>
             ) : null}
 
-            {versionOptions.length > 0 ? (
+            {packages.isLoading || versionOptions.length > 0 ? (
               <div className={styles.fieldColumn}>
                 <label className={styles.field}>
                   <span>{t("目标版本", "Target version")}</span>
@@ -645,11 +645,16 @@ export function SubsystemAgentUpgradePage() {
                     value={selectedVersion}
                     onChange={(event) => setSelectedVersion(event.target.value)}
                     required
+                    // 数据还在路上时把字段**先画出来**（只禁用）：以前整块要等
+                    // `/install-packages` 回来才出现，而那个接口在包历史多时要几秒。
+                    disabled={packages.isLoading}
                   >
                     <option value="">
-                      {versionOptions.length === 0
-                        ? t("当前没有在用版本", "No version in use")
-                        : t("选择一个在用版本…", "Pick a version in use…")}
+                      {packages.isLoading
+                        ? t("正在读取在用版本…", "Loading versions in use…")
+                        : versionOptions.length === 0
+                          ? t("当前没有在用版本", "No version in use")
+                          : t("选择一个在用版本…", "Pick a version in use…")}
                     </option>
                     {versionOptions.map((option) => (
                       <option
@@ -664,15 +669,20 @@ export function SubsystemAgentUpgradePage() {
                     ))}
                   </select>
                   <small>
-                    {versionOptions.length === 0
+                    {packages.isLoading
                       ? t(
-                          "包目录里没有「在用」版本：旧版本已归档，不能作为升级目标。先到「安装包录入」把要升级到的版本录成当前分发版本，再回来建计划。",
-                          "No version in use in the package catalog: older versions are archived and cannot be a rollout target. Record the version you want to roll out under Install package entry first, then come back.",
+                          "正在读取已录入的安装包…",
+                          "Reading recorded install packages…",
                         )
-                      : t(
-                          "只选版本，且只列在用版本；每个 Agent 对应平台的制品由网关在派活时自动挑好（与 gops 计划同一思路）。",
-                          "Version only, and only versions in use; the gateway automatically picks the artifact for each agent's platform when dispatching (same idea as gops plans).",
-                        )}
+                      : versionOptions.length === 0
+                        ? t(
+                            "包目录里没有「在用」版本：旧版本已归档，不能作为升级目标。先到「安装包录入」把要升级到的版本录成当前分发版本，再回来建计划。",
+                            "No version in use in the package catalog: older versions are archived and cannot be a rollout target. Record the version you want to roll out under Install package entry first, then come back.",
+                          )
+                        : t(
+                            "只选版本，且只列在用版本；每个 Agent 对应平台的制品由网关在派活时自动挑好（与 gops 计划同一思路）。",
+                            "Version only, and only versions in use; the gateway automatically picks the artifact for each agent's platform when dispatching (same idea as gops plans).",
+                          )}
                   </small>
                 </label>
 

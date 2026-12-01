@@ -4,6 +4,12 @@ import { CopyButton } from "./CopyButton";
 import { SubsystemKafkaAclHelp } from "./SubsystemKafkaAclHelp";
 import { t } from "../i18n";
 import {
+  CLOUD_ALIYUN_POLICIES,
+  CLOUD_ERROR_ROWS,
+  CLOUD_HARVEST_CONFIG_ALIYUN,
+  CLOUD_HARVEST_CONFIG_TENCENT,
+  CLOUD_SUBACCOUNT_NAME,
+  CLOUD_TENCENT_POLICY,
   COLLECTION_STATUS_DOCS,
   DB_GATING_ROWS,
   DB_KEY_RULES,
@@ -21,8 +27,11 @@ import {
  * 为什么单独一页：这是**跨两个权限域**的事（agentd 配置 / 目标系统授权），
  * 塞在任何一方的页面底部都会被那一页的读者当成附录跳过。
  *
- * 分组按**采集面**（Kafka / 数据库 …），而不是按产品：同一个面下的产品共享一套
+ * 分组按**采集面**（Kafka / 数据库 / 云账号），而不是按产品：同一个面下的产品共享一套
  * agentd 侧动作，只有"目标系统侧授权"这一步按产品不同。
+ *
+ * 「云账号」面有点特殊：它没有 agentd 侧动作 —— 云资产与账单由网关侧的 harvest 直调
+ * 云 OpenAPI，所以那一栏通篇都是「目标系统（云账号）侧怎么授权」。
  *
  * 数据库那一栏刻意分成「先让它被选中（门控）→ 投凭据 → 授只读 → 验证」四步：
  * 门控是 macOS 特有的坑（开发机大包 + 容器里的库），不写清楚人会在授权页
@@ -32,13 +41,27 @@ import {
 export function SubsystemKafkaAccessPage() {
   // tab 落在 URL 上（`?face=database`）：可直接分享 / 收藏到某个面，刷新不跳回去。
   const [searchParams, setSearchParams] = useSearchParams();
-  const face: "kafka" | "database" =
-    searchParams.get("face") === "database" ? "database" : "kafka";
-  function selectFace(next: "kafka" | "database") {
+  type Face = "kafka" | "database" | "cloud";
+  const rawFace = searchParams.get("face");
+  const face: Face =
+    rawFace === "database" || rawFace === "cloud" ? rawFace : "kafka";
+  function selectFace(next: Face) {
     const params = new URLSearchParams(searchParams);
     // 默认视图不写进 URL：`/collection-guide` 就是 Kafka，链接保持短。
-    if (next === "database") params.set("face", "database");
-    else params.delete("face");
+    if (next === "kafka") params.delete("face");
+    else params.set("face", next);
+    setSearchParams(params, { replace: true });
+  }
+
+  // 云账号面里的厂商（`?vendor=tencent`）：两家开通路径与策略体系完全不同，
+  // 不写成两份页面，而是同一个 TAB 内的二级切换；默认阿里云也不写进 URL。
+  type Vendor = "aliyun" | "tencent";
+  const vendor: Vendor =
+    searchParams.get("vendor") === "tencent" ? "tencent" : "aliyun";
+  function selectVendor(next: Vendor) {
+    const params = new URLSearchParams(searchParams);
+    if (next === "aliyun") params.delete("vendor");
+    else params.set("vendor", next);
     setSearchParams(params, { replace: true });
   }
 
@@ -74,6 +97,15 @@ export function SubsystemKafkaAccessPage() {
           >
             {t("数据库", "Databases")}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={face === "cloud"}
+            className={`${styles.tab} ${face === "cloud" ? styles.tabActive : ""}`}
+            onClick={() => selectFace("cloud")}
+          >
+            {t("云账号", "Cloud accounts")}
+          </button>
         </div>
 
         {face === "kafka" ? (
@@ -93,8 +125,8 @@ export function SubsystemKafkaAccessPage() {
             </div>
             <p className={styles.cardNote}>
               {t(
-                "端点、协议与 SASL 机制都由 agentd 自探（从 /proc 认出本机 Kafka 进程与监听端口），不需要在配置里写 bootstrap_servers / security_protocol —— 写了也不会生效。用户名固定 wist-probe，密码只放文件、不进配置、不进日志、也不进诊断包。",
-                "Endpoint, protocol and SASL mechanism are all discovered by agentd itself (it identifies the local Kafka process and listening port from /proc) — there is nothing to put in bootstrap_servers / security_protocol, and setting them has no effect. The username is fixed to wist-probe; the password lives only in a file — never in the config, logs, or diagnostics.",
+                "用户名固定 wist-probe，密码只放文件。",
+                "The username is fixed to wist-probe; the password lives only in a file.",
               )}
             </p>
             <pre className={styles.code}>
@@ -167,115 +199,39 @@ export function SubsystemKafkaAccessPage() {
 
         </section>
           </>
-        ) : (
+        ) : face === "database" ? (
           <>
-          <section className={styles.card} aria-labelledby="db-faces">
-            <h3 className={styles.cardTitle} id="db-faces">
-              {t("两个面别混", "Two different faces")}
-            </h3>
-            <p className={styles.cardNote}>
-              {t(
-                "数据库相关的采集面有两个，授权与凭据都不一样：指标看运行状态（连库跑 SQL），日志采数据库自己的文件（不连库）。同一台机器可以只开其中一个。",
-                "Two database-related families exist, with different grants and credentials: metrics read runtime state by connecting to the database; logs collect the database's own files without connecting. A host may have only one of them.",
-              )}
-            </p>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>{t("面", "Family")}</th>
-                  <th>{t("采什么", "What is collected")}</th>
-                  <th>{t("怎么判定有东西可采", "How we know there is something")}</th>
-                  <th>{t("来源类型", "Source kind")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>
-                    <code>DatabaseMetrics</code>
-                  </td>
-                  <td>
-                    {t(
-                      "连接、事务、死锁、IO、容量、复制…",
-                      "Connections, transactions, deadlocks, IO, capacity, replication…",
-                    )}
-                  </td>
-                  <td>
-                    {t(
-                      "agentd 自探端点（进程 / 监听端口 / 容器发布端口），再协议握手",
-                      "agentd self-discovers the endpoint (process / listener / container-published port) and then handshakes the protocol",
-                    )}
-                  </td>
-                  <td>
-                    <code>PostgresInstance</code> / <code>MysqlInstance</code> /{" "}
-                    <code>DorisCluster</code>
-                  </td>
-                </tr>
-                <tr>
-                  <td>
-                    <code>DatabaseService</code>
-                  </td>
-                  <td>
-                    {t(
-                      "数据库自己的日志（csvlog / slow log / error log）",
-                      "The database's own logs (csvlog / slow log / error log)",
-                    )}
-                  </td>
-                  <td>
-                    {t(
-                      "日志目录存在（path_exists），按白名单 FileGlob 采",
-                      "The log directory exists (path_exists); files are collected via an allow-listed FileGlob",
-                    )}
-                  </td>
-                  <td>
-                    <code>FileGlob</code>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <p className={styles.cardNote}>
-              {t(
-                "指标的 source 只认 auto：工作里写具体地址会被判 unsupported（不把 agentd 变成任意地址的探针）。要采远端库需要显式端点覆盖，属于单独评审的能力。",
-                "Metric sources only accept auto: an explicit address in the work spec is rejected as unsupported (agentd must not become a probe for arbitrary addresses). Collecting a remote database needs an explicit endpoint override — a separately reviewed capability.",
-              )}
-            </p>
-          </section>
-
           <section className={styles.card} aria-labelledby="db-gating">
             <h3 className={styles.cardTitle} id="db-gating">
               {t("1. 先让它被选中（门控）", "1. Get the unit selected (gating)")}
             </h3>
             <p className={styles.cardNote}>
               {t(
-                "采集授权页只能看到「这台机器上被选中」的单元。Linux 的指标单元随 linux-datastore 包走；macOS 的 macos-dev 是开发机大包，所以三个 mac 单元各自带门控 —— 没装库的机器不会被派上活。不满足时行会显示「不可授权」并给出具体原因。",
-                "The grants page only lists units selected for that host. On Linux the metric units ship with the linux-datastore pack; on macOS macos-dev is a broad developer pack, so each mac unit carries its own gate — machines without a database never receive the work. When the gate is not met the row shows “not grantable” with the concrete reason.",
+                "采集授权页只列「这台机器上被选中」的单元。Linux 的三个指标单元随 linux-datastore 包派发，没有门控；macOS 用开发机大包，所以三个 mac 单元各自带条件：",
+                "The grants page only lists units selected for that host. The three Linux metric units ship with the linux-datastore pack and have no gate; macOS uses a broad developer pack, so each mac unit carries its own condition:",
               )}
             </p>
             <table className={styles.table}>
               <thead>
                 <tr>
                   <th>{t("单元", "Unit")}</th>
-                  <th>{t("平台", "Platform")}</th>
                   <th>{t("被选中的条件", "Selected when")}</th>
                 </tr>
               </thead>
               <tbody>
-                {DB_GATING_ROWS.map((row) => (
-                  <tr key={row.unit}>
-                    <td>
-                      <code>{row.unit}</code>
-                    </td>
-                    <td>{row.platform}</td>
-                    <td>
-                      {t(row.summaryZh, row.summaryEn)}
-                      {row.condition ? (
-                        <>
-                          {" "}
-                          <code>{row.condition}</code>
-                        </>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
+                {DB_GATING_ROWS.filter((row) => row.platform === "macos").map(
+                  (row) => (
+                    <tr key={row.unit}>
+                      <td>
+                        <code>{row.unit}</code>
+                      </td>
+                      <td>
+                        {t(row.summaryZh, row.summaryEn)}{" "}
+                        <code>{row.condition}</code>
+                      </td>
+                    </tr>
+                  ),
+                )}
               </tbody>
             </table>
             <p className={styles.cardNote}>
@@ -301,8 +257,8 @@ export function SubsystemKafkaAccessPage() {
             </div>
             <p className={styles.cardNote}>
               {t(
-                "库的地址与端口不需要写进配置：Linux 读 /proc（容器 netns 也看得到），macOS 读 libproc + Docker API（取容器发布到宿主的端口），两边都是握手确认后才算发现。凭据按**实例范围**分目录，用户名固定 wist-probe，密码只放文件。",
-                "No host or port goes into the config: Linux reads /proc (container netns included), macOS uses libproc plus the Docker API (published host ports), and discovery only counts after a protocol handshake. Credentials are filed by instance scope; the username is fixed to wist-probe and the password lives only in a file.",
+                "凭据按实例范围分目录，用户名固定 wist-probe，密码只放文件。",
+                "Credentials are filed by instance scope; the username is fixed to wist-probe and the password lives only in a file.",
               )}
             </p>
             <table className={styles.table}>
@@ -502,6 +458,221 @@ export function SubsystemKafkaAccessPage() {
                 </dd>
               </div>
             </dl>
+          </section>
+          </>
+        ) : (
+          <>
+          <div
+            className={styles.subtabs}
+            role="tablist"
+            aria-label={t("云厂商", "Cloud vendor")}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={vendor === "aliyun"}
+              className={`${styles.subtab} ${vendor === "aliyun" ? styles.subtabActive : ""}`}
+              onClick={() => selectVendor("aliyun")}
+            >
+              {t("阿里云", "Alibaba Cloud")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={vendor === "tencent"}
+              className={`${styles.subtab} ${vendor === "tencent" ? styles.subtabActive : ""}`}
+              onClick={() => selectVendor("tencent")}
+            >
+              {t("腾讯云", "Tencent Cloud")}
+            </button>
+          </div>
+
+          <section className={styles.card} aria-labelledby="cloud-scope">
+            <h3 className={styles.cardTitle} id="cloud-scope">
+              {t("云资产是谁在采", "Who collects cloud assets")}
+            </h3>
+            <p className={styles.cardNote}>
+              {t(
+                "云资产（云主机 / 公网 IP / 专有网络 / 交换机）与账单，由网关侧的 harvest 直调云 OpenAPI 采集。",
+                "Cloud assets (hosts, elastic IPs, VPCs, vSwitches) and bills are collected by the gateway-side harvest calling the cloud OpenAPI directly.",
+              )}
+            </p>
+          </section>
+
+          {vendor === "aliyun" ? (
+            <>
+            <section className={styles.card} aria-labelledby="cloud-create">
+              <h3 className={styles.cardTitle} id="cloud-create">
+                {t("1. 建只读子账号", "1. Create a read-only sub-account")}
+              </h3>
+              <p className={styles.cardNote}>
+                {t(
+                  "访问控制 RAM → 身份管理 → 用户 → 创建用户，访问方式只勾「OpenAPI 调用访问」。",
+                  "Access Control RAM → Identities → Users → Create user, with “OpenAPI access” only.",
+                )}
+              </p>
+              <pre className={styles.code}>
+                <code>{CLOUD_SUBACCOUNT_NAME}</code>
+              </pre>
+              <p className={styles.cardNote}>
+                {t(
+                  "同一页的「认证管理」→ 创建 AccessKey。",
+                  "On the same page: Authentication → Create AccessKey.",
+                )}
+              </p>
+            </section>
+
+            <section className={styles.card} aria-labelledby="cloud-policies">
+              <div className={styles.cardHead}>
+                <h3 className={styles.cardTitle} id="cloud-policies">
+                  {t(
+                    "2. 挂只读策略：资产读取 + 成本费用读取",
+                    "2. Attach read-only policies: assets and cost",
+                  )}
+                </h3>
+                <CopyButton
+                  text={CLOUD_ALIYUN_POLICIES}
+                  label={t("复制", "Copy")}
+                />
+              </div>
+              <p className={styles.cardNote}>
+                {t(
+                  "用户详情 → 权限管理 → 添加权限 → 选「系统策略」，勾选：",
+                  "On the user page: Permissions → Add permissions → System policy, then tick:",
+                )}
+              </p>
+              <pre className={styles.code}>
+                <code>{CLOUD_ALIYUN_POLICIES}</code>
+              </pre>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>{t("错误码", "Error")}</th>
+                    <th>{t("哪个域", "Domain")}</th>
+                    <th>{t("现场表现", "What you see")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {CLOUD_ERROR_ROWS.map((row) => (
+                    <tr key={row.code}>
+                      <td>
+                        <code>{row.code}</code>
+                      </td>
+                      <td>{t(row.domainZh, row.domainEn)}</td>
+                      <td>{t(row.symptomZh, row.symptomEn)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+
+            <section className={styles.card} aria-labelledby="cloud-config">
+              <div className={styles.cardHead}>
+                <h3 className={styles.cardTitle} id="cloud-config">
+                  {t("3. 填到网关栈", "3. Wire it into the gateway stack")}
+                </h3>
+                <CopyButton
+                  text={CLOUD_HARVEST_CONFIG_ALIYUN}
+                  label={t("复制", "Copy")}
+                />
+              </div>
+              <p className={styles.cardNote}>
+                {t(
+                  "凭据只进密钥文件（.wist/sec-value.yml，0640，与网关共用）。",
+                  "Credentials go only into the secret file (.wist/sec-value.yml, 0640, shared with the gateway).",
+                )}
+              </p>
+              <pre className={styles.code}>
+                <code>{CLOUD_HARVEST_CONFIG_ALIYUN}</code>
+              </pre>
+            </section>
+            </>
+          ) : (
+            <>
+            <section className={styles.card} aria-labelledby="cloud-create">
+              <h3 className={styles.cardTitle} id="cloud-create">
+                {t("1. 建只读子用户", "1. Create a read-only sub-user")}
+              </h3>
+              <p className={styles.cardNote}>
+                {t(
+                  "访问管理 CAM → 用户 → 新建用户，访问方式只勾「编程访问」。",
+                  "Access Management CAM → Users → New user, with “programmatic access” only.",
+                )}
+              </p>
+              <pre className={styles.code}>
+                <code>{CLOUD_SUBACCOUNT_NAME}</code>
+              </pre>
+              <p className={styles.cardNote}>
+                {t(
+                  "用户详情 → API 密钥 → 新建密钥，得到 SecretId / SecretKey。",
+                  "User detail → API keys → Create key to get SecretId / SecretKey.",
+                )}
+              </p>
+            </section>
+
+            <section className={styles.card} aria-labelledby="cloud-policies">
+              <div className={styles.cardHead}>
+                <h3 className={styles.cardTitle} id="cloud-policies">
+                  {t(
+                    "2. 关联自定义策略：资产读取 + 成本费用读取",
+                    "2. Attach a custom policy: assets and cost",
+                  )}
+                </h3>
+                <CopyButton
+                  text={CLOUD_TENCENT_POLICY}
+                  label={t("复制", "Copy")}
+                />
+              </div>
+              <p className={styles.cardNote}>
+                {t(
+                  "用户详情 → 关联策略 → 新建自定义策略 → 按策略语法，粘贴下面这段。这 8 个 action 就是采集器实际调用的全部；不采账单可删 `billing:` 两条。",
+                  "User detail → Associated policies → New custom policy → Policy syntax, then paste the block below. These eight actions are exactly what the collector calls; drop the two `billing:` entries if you do not collect bills.",
+                )}
+              </p>
+              <pre className={styles.code}>
+                <code>{CLOUD_TENCENT_POLICY}</code>
+              </pre>
+            </section>
+
+            <section className={styles.card} aria-labelledby="cloud-config">
+              <div className={styles.cardHead}>
+                <h3 className={styles.cardTitle} id="cloud-config">
+                  {t("3. 填到网关栈", "3. Wire it into the gateway stack")}
+                </h3>
+                <CopyButton
+                  text={CLOUD_HARVEST_CONFIG_TENCENT}
+                  label={t("复制", "Copy")}
+                />
+              </div>
+              <p className={styles.cardNote}>
+                {t(
+                  "凭据只进密钥文件（.wist/sec-value.yml，0640，与网关共用）。",
+                  "Credentials go only into the secret file (.wist/sec-value.yml, 0640, shared with the gateway).",
+                )}
+              </p>
+              <pre className={styles.code}>
+                <code>{CLOUD_HARVEST_CONFIG_TENCENT}</code>
+              </pre>
+            </section>
+            </>
+          )}
+
+          <section className={styles.card} aria-labelledby="cloud-verify">
+            <h3 className={styles.cardTitle} id="cloud-verify">
+              {t("4. 验证", "4. Verify")}
+            </h3>
+            <p className={styles.cardNote}>
+              {t(
+                "回到「采集 → 云资产采集」，点一次「立即采集」：状态应为 succeeded，结果说明里能看到本轮采到的主机 / 网络条目。",
+                "Go back to Harvest → Cloud asset harvest and press “Run now”: the status should be succeeded, and the detail line should list the hosts / network items collected this round.",
+              )}
+            </p>
+            <p className={styles.cardNote}>
+              {t(
+                "权限不足不会让容器起不来：harvest 照样启动并保持 healthy，只是每轮 Aborted（资产）或账单一直空（成本）。报告里带 `[auth]` 与具体 action 名，照着回到第 2 步补。",
+                "Missing permissions never stop the container: harvest starts and stays healthy while every round aborts (assets) or the bill stays empty (cost). The report carries `[auth]` plus the action name — go back to step 2 and add it.",
+              )}
+            </p>
           </section>
           </>
         )}

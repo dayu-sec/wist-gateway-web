@@ -3,15 +3,19 @@ import { Sparkline } from "./Sparkline";
 import { Link } from "react-router-dom";
 import type { RecentOnlineRegisteredAgent } from "../api";
 import { summarizeAddresses } from "../lib/format";
+import { isAgentOnline, onlineSecondsAgo } from "../lib/agentOnline";
 import { t, dateLocale } from "../i18n";
 
 interface SubsystemRecentOnlineRegisteredAgentCardProps {
   agent: RecentOnlineRegisteredAgent;
+  /**
+   * 判定在线所用的时刻（毫秒），由列表在一次渲染里统一给出 ——
+   * 卡片自己取 `Date.now()` 会和分组用的时刻差几毫秒，恰好卡在 5 分钟边界上的机器
+   * 会出现「在离线圈里、却顶着在线胶囊」。
+   */
+  nowMs?: number;
   children?: React.ReactNode;
 }
-
-/** 与 crates/wist-gateway/src/api/overview.rs 的 ONLINE_WINDOW_SECONDS 保持一致。 */
-const ONLINE_WINDOW_SECONDS = 300;
 
 function formatDateTime(value: string): string {
   return new Intl.DateTimeFormat(dateLocale(), {
@@ -55,16 +59,15 @@ function formatLatency(ms?: number): string {
 
 export function SubsystemRecentOnlineRegisteredAgentCard({
   agent,
+  nowMs,
 }: SubsystemRecentOnlineRegisteredAgentCardProps) {
   const sourceLabel =
     agent.source === "real" ? t("真实", "Real") : t("示例", "Sample");
   // 与网关侧判定保持一致：online_since 距今 ≤ 5 分钟才算在线
-  // （见 crates/wist-gateway/src/api/overview.rs 的 ONLINE_WINDOW_SECONDS）。
-  const secondsSinceOnline = Math.max(
-    0,
-    (Date.now() - new Date(agent.onlineSince).getTime()) / 1000,
-  );
-  const isOnline = secondsSinceOnline <= ONLINE_WINDOW_SECONDS;
+  // （判定口径见 lib/agentOnline.ts，列表分组用的是同一份）。
+  const at = nowMs ?? Date.now();
+  const secondsSinceOnline = onlineSecondsAgo(agent.onlineSince, at);
+  const isOnline = isAgentOnline(agent.onlineSince, at);
   // 主机名 / IP 是运维实际用来区分机器的信息；agent_id 只在排障时关联日志用，降为次级。
   const addresses = summarizeAddresses(agent.ipAddresses ?? []);
   const primaryHost = agent.hostname.trim() || agent.agentId;

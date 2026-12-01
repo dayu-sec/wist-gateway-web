@@ -137,6 +137,41 @@
   font-weight: 500;
 }
 
+/* 页内二选一（云账号面里的厂商切换）：**不能**和顶部「采集面」tabs 同形 ——
+   顶部是页级导航（下划线 tab），这里是同一个面内的过滤条件（胶囊分段）。 */
+.subtabs {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  margin: 18px 0 14px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.subtab {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.subtab:hover {
+  color: var(--text);
+}
+
+.subtabActive {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+  color: var(--accent);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

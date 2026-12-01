@@ -6,17 +6,26 @@ import type { RecentOnlineRegisteredAgent } from "../api";
 interface SubsystemRecentOnlineRegisteredAgentCardGridProps {
   items?: RecentOnlineRegisteredAgent[];
   loading?: boolean;
+  /** 判定在线所用的时刻（毫秒）；与分组时的时刻同源，见 lib/agentOnline.ts。 */
+  nowMs?: number;
+  /** 空列表的说明：在线 / 离线两页各自要有自己的说法。 */
+  emptyText?: string;
   children?: React.ReactNode;
 }
 
 export function SubsystemRecentOnlineRegisteredAgentCardGrid({
   items = [],
   loading,
+  nowMs,
+  emptyText,
 }: SubsystemRecentOnlineRegisteredAgentCardGridProps) {
   if (loading) {
     return (
       <div className={styles.empty}>
-        {t("正在加载最近上线注册 Agent", "Loading recently online registered agents")}
+        {t(
+          "正在加载最近上线注册 Agent",
+          "Loading recently online registered agents",
+        )}
       </div>
     );
   }
@@ -24,7 +33,8 @@ export function SubsystemRecentOnlineRegisteredAgentCardGrid({
   if (items.length === 0) {
     return (
       <div className={styles.empty}>
-        {t("暂无最近上线注册 Agent", "No recently online registered agents")}
+        {emptyText ??
+          t("暂无最近上线注册 Agent", "No recently online registered agents")}
       </div>
     );
   }
@@ -32,7 +42,11 @@ export function SubsystemRecentOnlineRegisteredAgentCardGrid({
   return (
     <div className={styles.container}>
       {items.map((agent) => (
-        <SubsystemRecentOnlineRegisteredAgentCard key={agent.agentId} agent={agent} />
+        <SubsystemRecentOnlineRegisteredAgentCard
+          key={agent.agentId}
+          agent={agent}
+          nowMs={nowMs}
+        />
       ))}
     </div>
   );

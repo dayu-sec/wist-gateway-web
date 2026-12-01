@@ -191,11 +191,18 @@
 .boardSingle .columnBody {
   display: grid;
   /* 解析规则名通常很长：每列至少 520px，1180 内容宽下放两列，
-     再窄就自然回落单列。输出层仍用 .boardPair 的三列。 */
-  grid-template-columns: repeat(auto-fill, minmax(520px, 1fr));
+     再窄就自然回落单列。输出层仍用 .boardPair 的三列。
+     `min(520px, 100%)`：窄窗口下列宽不能硬顶 520px —— 容器比它窄时轨道会溢出，
+     卡片右半截（速率 / 累计量两列）被挤出面板。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr));
   align-content: start;
   align-items: stretch;
-  max-height: 42vh;
+  /* 这里以前还留着 `max-height: 42vh` + 卡内纵向滚动（继承自 .columnBody）：
+     规则一多，最后一行卡片会在 42vh 处被**横切**（连同子规则只剩半张），
+     想看全得在卡片里再滚一屏。「接入与输出」早因为同样的现场反馈改成按内容撑开，
+     解析规则这一节漏改了 —— 现在同样跟随内容高度，滚动交给整页。 */
+  max-height: none;
+  overflow-y: visible;
 }
 
 /* 满宽那一节里别把分段控件拉满整行 —— 两个选项撑到 1100px 宽不成比例。

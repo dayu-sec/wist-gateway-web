@@ -168,3 +168,13 @@ jobs:
 
       - name: Test (agentd version gate)
         run: npm run test:agentd-version
+
+      # Agent 总览页「在线 / 离线」两个 tab 的判定口径：窗口与网关一致（5 分钟）、
+      # 时钟漂移不判离线、分组只分堆不重排。
+      - name: Test (agent online split)
+        run: npm run test:agent-online
+
+      # Agent 总览按版本筛选：版本号按数字段排序（0.47.0 > 0.9.0）、未知版本排最后、
+      # 分桶总数必须等于输入条数。
+      - name: Test (agent version buckets)
+        run: npm run test:agent-versions
