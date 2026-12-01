@@ -37,7 +37,6 @@ export const MAX_DETAIL_CHARS = 512;
 
 /** 一份「自定义采集目录」的表单草稿（界面态，不是 wire 形态）。 */
 export interface CustomLogSourceDraft {
-  sourceId: string;
   dir: string;
   /** 逗号 / 空白分隔，如 `log, .txt`。 */
   suffixesText: string;
@@ -156,12 +155,6 @@ export function validateCustomLogSourceDraft(
 ): CustomLogSourceValidation {
   const errors: string[] = [];
 
-  if (!CUSTOM_LOG_SOURCE_ID_PATTERN.test(draft.sourceId.trim())) {
-    errors.push(
-      "source_id 必须是 [a-z0-9][a-z0-9-]{0,63}（小写字母 / 数字 / `-`，不超过 64 字符）。",
-    );
-  }
-
   const dir = normalizeDirForCompare(draft.dir.trim());
   if (dir === "") {
     errors.push("目录不能为空（绝对路径，如 /data/logs/myproj）。");
@@ -275,7 +268,6 @@ export function draftFromView(source: {
   detail: string;
 }): CustomLogSourceDraft {
   return {
-    sourceId: source.sourceId,
     dir: source.dir,
     suffixesText: source.suffixes.join(", "),
     multiline: source.multiline,
@@ -288,7 +280,6 @@ export function draftFromView(source: {
 /** 空表单（新增态）：读法固定 `none`，其余留空。 */
 export function emptyDraft(): CustomLogSourceDraft {
   return {
-    sourceId: "",
     dir: "",
     suffixesText: "",
     multiline: "none",

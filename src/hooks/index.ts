@@ -37,6 +37,7 @@ import {
   fetchAgentInvestigations,
   fetchAgentMetricsLabels,
   fetchCustomLogSources,
+  createCustomLogSource,
   putCustomLogSource,
   launchAgentInvestigation,
   resetAgentInvestigationGrant,
@@ -2242,9 +2243,13 @@ export function useUpsertCustomLogSource(agentId: string) {
       sourceId,
       payload,
     }: {
-      sourceId: string;
+      /** `null` = 新增（`source_id` 由网关按目录派生）；否则按 id 覆盖。 */
+      sourceId: string | null;
       payload: CustomLogSourcePayload;
-    }) => putCustomLogSource(agentId, sourceId, payload),
+    }) =>
+      sourceId
+        ? putCustomLogSource(agentId, sourceId, payload)
+        : createCustomLogSource(agentId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: ["custom-log-sources", agentId],

@@ -5,6 +5,7 @@ import {
   fetchCustomLogSources,
   normalizeCustomLogSources,
   putCustomLogSource,
+  createCustomLogSource,
   setAdminApiToken,
 } from "../src/api/admin";
 import {
@@ -74,7 +75,6 @@ assertOk(!isUnderSourceRoots("/etc/myproj", roots), "没声明的 root");
 function draft(patch: Partial<CustomLogSourceDraft> = {}): CustomLogSourceDraft {
   return {
     ...emptyDraft(),
-    sourceId: "myproj",
     dir: "/data/logs/myproj",
     suffixesText: "log, .txt",
     ...patch,
@@ -105,9 +105,6 @@ function rejects(patch: Partial<CustomLogSourceDraft>, needle: string): void {
   }
 }
 
-rejects({ sourceId: "MyProj" }, "source_id");
-rejects({ sourceId: "a b" }, "source_id");
-rejects({ sourceId: "" }, "source_id");
 rejects({ dir: "data/logs" }, "绝对路径");
 rejects({ dir: "/data/../etc" }, "..");
 rejects({ dir: "/data/logs/*" }, "通配符");
@@ -135,11 +132,8 @@ rejects({ detail: "x".repeat(513) }, "备注过长");
 assert.equal(CUSTOM_LOG_MULTILINE_MODES[0], "none");
 assertOk(multilineLabel("postgres_csv").includes("PostgreSQL"), "读法要有可读文案");
 
-// source_id 首尾空白：网关先 trim 再判，页面也要一致（提交时同样用 trim 后的值）。
-assertOk(
-  validateCustomLogSourceDraft(draft({ sourceId: " myproj " }), roots).ok,
-  "首尾空白的 source_id 应被 trim 后接受",
-);
+// `source_id` **不在表单里**：它是网关按目录派生的实现细节，不在草稿的类型里
+// （编译期就挡住了 “往表单里塞 id” 这种写法）。
 
 // 多词子串：校验与往返都不能被拆开。
 const multiWord = validateCustomLogSourceDraft(
@@ -253,7 +247,7 @@ assert.deepEqual(list.sources[1].suffixes, []);
 assert.deepEqual(list.sources[1].dropIfContains, []);
 assert.deepEqual(list.sources[1].missingCapabilities, []);
 
-// PUT：路径带 source_id，报文是 snake_case。
+// PUT：路径带 source_id（编辑已有条目时原样带回），报文是 snake_case。
 responder = () =>
   Response.json({
     source: {
@@ -295,6 +289,44 @@ assert.deepEqual(JSON.parse(last().body), {
 });
 assert.equal(put.workStatus, "active");
 assert.equal(put.source.sourceId, "myproj");
+
+// POST：新增**不传 id**（由网关按目录派生），路径是集合端点。
+responder = () =>
+  Response.json({
+    source: {
+      agent_id: "agent 001",
+      source_id: "data-logs-myproj",
+      dir: "/data/logs/myproj",
+      suffixes: ["log"],
+      multiline: "none",
+      exclude_globs: [],
+      drop_if_contains: [],
+      detail: "note",
+      updated_by: "admin",
+      updated_at: "2026-11-30T00:00:00Z",
+      missing_capabilities: [],
+    },
+    work_status: "active",
+  });
+const created = await createCustomLogSource("agent 001", {
+  dir: "/data/logs/myproj",
+  suffixes: ["log"],
+  multiline: "none",
+  exclude_globs: [],
+  drop_if_contains: [],
+  detail: "note",
+});
+assert.equal(
+  last().url,
+  "/api/v1/admin/agents/agent%20001/custom-log-sources",
+  "POST 走集合端点（不带 id）",
+);
+assert.equal(last().method, "POST");
+assert.equal(
+  created.source.sourceId,
+  "data-logs-myproj",
+  "source_id 由网关派生并带回（页面不填）",
+);
 
 // DELETE：返回同步后的工作状态。
 responder = () => Response.json({ work_status: "revoked" });

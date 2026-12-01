@@ -7219,7 +7219,7 @@ export async function fetchCustomLogSources(
 }
 
 /**
- * 写入/覆盖一条（`source_id` 幂等）。
+ * 写入/覆盖一条（按 `source_id` 定位；`source_id` 由「新增」时网关派生并返回）。
  *
  * 网关的拒收都是**可照着改**的：400 = 目录越界 / 后缀形状 / 读法不在词表，
  * 409 = 这台 agent 没声明所需能力（`code = custom_log_source_unsupported`）。
@@ -7240,6 +7240,29 @@ export async function putCustomLogSource(
     customLogSourcesPath(agentId, sourceId),
     { method: "PUT", body: JSON.stringify(body) },
   );
+  const record = requiredRecord(payload, "customLogSourceUpsert");
+  return {
+    source: normalizeCustomLogSource(record.source),
+    workStatus:
+      typeof record.work_status === "string" ? record.work_status : "none",
+  };
+}
+
+export async function createCustomLogSource(
+  agentId: string,
+  body: {
+    dir: string;
+    suffixes: string[];
+    multiline: string;
+    exclude_globs: string[];
+    drop_if_contains: string[];
+    detail: string;
+  },
+): Promise<CustomLogSourceUpsertResult> {
+  const payload = await requestJson<unknown>(customLogSourcesPath(agentId), {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
   const record = requiredRecord(payload, "customLogSourceUpsert");
   return {
     source: normalizeCustomLogSource(record.source),

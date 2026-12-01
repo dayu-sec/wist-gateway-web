@@ -85,7 +85,7 @@ export function SubsystemAgentLogSourcesPage() {
   const { reset: resetRemove } = remove;
 
   const [draft, setDraft] = useState<CustomLogSourceDraft>(emptyDraft);
-  /** 正在编辑的 `source_id`；`null` = 新增。编辑态下 id 不可改（它是主键）。 */
+  /** 正在编辑的 `source_id`（内部标识，**不在表单里出现**）；`null` = 新增。 */
   const [editingId, setEditingId] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -134,7 +134,7 @@ export function SubsystemAgentLogSourcesPage() {
     }
     setErrors([]);
     upsert.mutate(
-      { sourceId: draft.sourceId.trim(), payload: validated.payload },
+      { sourceId: editingId, payload: validated.payload },
       {
         onSuccess: () => {
           setDraft(emptyDraft());
@@ -217,8 +217,8 @@ export function SubsystemAgentLogSourcesPage() {
               </h2>
               <p className={styles.subtitle}>
                 {t(
-                  "source_id 只是这台机器内的稳定标识（小写字母 / 数字 / -），同 id 再保存即覆盖。",
-                  "source_id is only a stable identifier within this host (lowercase letters / digits / -); saving the same id overwrites it.",
+                  "目录是这台机器上的绝对路径；可选后缀用来从目录里挑出日志文件。同一目录再保存即更新，不会重复添加。",
+                  "The directory is an absolute path on this host; optional suffixes pick the log files inside it. Saving the same directory again updates it instead of adding a duplicate.",
                 )}
               </p>
             </header>
@@ -239,16 +239,6 @@ export function SubsystemAgentLogSourcesPage() {
 
             <form className={styles.form} onSubmit={submit}>
               <div className={styles.grid}>
-                <label className={styles.field}>
-                  <span className={styles.label}>source_id</span>
-                  <input
-                    className={styles.input}
-                    value={draft.sourceId}
-                    readOnly={editingId !== null}
-                    placeholder="myproj"
-                    onChange={(event) => update({ sourceId: event.target.value })}
-                  />
-                </label>
                 <label className={styles.field}>
                   <span className={styles.label}>{t("目录", "Directory")}</span>
                   <input
@@ -407,7 +397,6 @@ export function SubsystemAgentLogSourcesPage() {
               <table className={styles.table}>
                 <thead>
                   <tr>
-                    <th scope="col">source_id</th>
                     <th scope="col">{t("目录", "Directory")}</th>
                     <th scope="col">{t("后缀", "Suffixes")}</th>
                     <th scope="col">{t("读法", "Multiline")}</th>
@@ -418,7 +407,6 @@ export function SubsystemAgentLogSourcesPage() {
                 <tbody>
                   {data.sources.map((source) => (
                     <tr key={source.sourceId}>
-                      <td className={styles.mono}>{source.sourceId}</td>
                       <td className={styles.mono} title={source.dir}>
                         {source.dir}
                         {source.missingCapabilities.length > 0 ? (
