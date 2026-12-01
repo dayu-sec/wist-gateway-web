@@ -18,7 +18,7 @@ import type {
  * 注意 `readiness` **只包含有单元的面**：刚加、还没配单元的面只出现在 `families` 里。
  */
 
-export type FamilyState = "ready" | "draft" | "unconfigured";
+export type FamilyState = "ready" | "draft" | "unconfigured" | "host";
 
 export interface FamilyPlatformReadiness {
   platform: string;
@@ -42,7 +42,7 @@ export interface FamilyOverviewRow {
   state: FamilyState;
 }
 
-export type FamilyFilter = "all" | "ready" | "unready" | "unconfigured";
+export type FamilyFilter = "all" | "ready" | "unready" | "unconfigured" | "host";
 
 /** 一行一面；顺序跟词表一致（网关按 ID 排序返回）。 */
 export function buildFamilyOverview(
@@ -82,8 +82,15 @@ export function buildFamilyOverview(
       }
     }
 
-    const state: FamilyState =
-      totalUnits === 0 ? "unconfigured" : activeUnits > 0 ? "ready" : "draft";
+    const state: FamilyState = family.hostConfigured
+      ? // 按主机配置的面（`ApplicationLog`）：知识库里本来就没有单元，
+        // 不能用「有没有单元」去描述它 —— 那是另一维：配置在网关侧，按主机生效。
+        "host"
+      : totalUnits === 0
+        ? "unconfigured"
+        : activeUnits > 0
+          ? "ready"
+          : "draft";
 
     return {
       family,
@@ -104,13 +111,8 @@ export function filterFamilyOverview(
 ): FamilyOverviewRow[] {
   switch (filter) {
     case "all":
-      // 「全部」只列**有采集单元**的面：没有单元的面在任何平台都派不下去，
-      // 页面上每一列都是空的（无平台、无单元、无就绪、无模板覆盖），纯噪音。
-      // 当前知识库里「没有单元」的面通常是**尚未配置**的面。
-      //
-      // 判据刻意是**结构性的**（有没有单元），不是去匹配名字里的「（已废弃）」——
-      // 后半句是知识库文案，会改、会翻译，不该当前端逻辑。
-      // 要排查「某个面为什么派不下去」，点「仅定义」仍能看到它们。
+      // 「全部」列的是**能够被关注**的面：有单元的面 + 按主机配置的面（`host`）。
+      // 「仅定义但没配单元」的面在任何平台都派不下去，纯噪音，放到「仅定义」里排查。
       return rows.filter((row) => row.state !== "unconfigured");
     case "ready":
       return rows.filter((row) => row.state === "ready");
@@ -118,6 +120,8 @@ export function filterFamilyOverview(
       return rows.filter((row) => row.state === "draft");
     case "unconfigured":
       return rows.filter((row) => row.state === "unconfigured");
+    case "host":
+      return rows.filter((row) => row.state === "host");
   }
 }
 
@@ -125,12 +129,14 @@ export function familyFilterCounts(
   rows: readonly FamilyOverviewRow[],
 ): Record<FamilyFilter, number> {
   const unconfigured = rows.filter((row) => row.state === "unconfigured").length;
+  const host = rows.filter((row) => row.state === "host").length;
   return {
-    // `all` 与「全部」的可见行一致（= ready + unready），不把 unconfigured 算进去：
+    // `all` 与「全部」的可见行一致（= ready + unready + host），不把 unconfigured 算进去：
     // 否则 chip 上的数字会互相矛盾（all 比 ready + unready 多出几个看不见的行）。
     all: rows.length - unconfigured,
     ready: rows.filter((row) => row.state === "ready").length,
     unready: rows.filter((row) => row.state === "draft").length,
     unconfigured,
+    host,
   };
 }

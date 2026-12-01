@@ -93,6 +93,8 @@ function familyStateLabel(state: FamilyBadgeState): string {
       return t("未就绪", "Not ready");
     case "unconfigured":
       return t("未建单元", "No units");
+    case "host":
+      return t("按主机配置", "Per host");
   }
 }
 
@@ -106,6 +108,8 @@ function familyStateClass(state: FamilyBadgeState): string {
       return styles.familyDraft;
     case "unconfigured":
       return styles.familyIdle;
+    case "host":
+      return styles.familyReady;
   }
 }
 
@@ -340,6 +344,8 @@ export function SubsystemCollectionGrantPage() {
   const familyRows = useMemo(() => {
     const order: Record<FamilyState, number> = {
       ready: 0,
+      // 按主机配置的面：可直接授权，与「已就绪」同列。
+      host: 0,
       draft: 1,
       unconfigured: 2,
     };

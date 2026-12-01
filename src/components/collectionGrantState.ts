@@ -275,6 +275,8 @@ export function familyBadgeState(
   row: FamilyOverviewRow,
   platform: "all" | string,
 ): FamilyBadgeState {
+  // 按主机配置的面（`ApplicationLog`）：就绪不按知识库单元算，单独一个徽标。
+  if (row.state === "host") return "host";
   if (platform !== "all") {
     const entry = row.perPlatform.find(
       (candidate) => candidate.platform === platform,

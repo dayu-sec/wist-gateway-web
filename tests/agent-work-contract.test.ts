@@ -1711,6 +1711,69 @@ assert(localExecutionLabel("unexecuted") === "未开始", "本机执行阶段要
 assert(localExecutionLabel("executed") === "已执行", "本机执行阶段要有中文口径");
 assert(localExecutionLabel("wat") === "wat", "认不出的阶段原样露出，不编造");
 
+// 按主机配置的面（`ApplicationLog`）：知识库里没有单元、也不在任何模板的组成里，
+// 但它**可以受权** —— 授权时由网关按这台机器「采集目录」页的配置物化。
+// 前端的可派清单要把它带上，否则页面上永远没有这个入口。
+const hostCatalog = normalizeContentCatalog({
+  catalog_version: 3,
+  superseded_by: null,
+  families: [
+    {
+      id: "ApplicationLog",
+      platforms: ["linux", "macos"],
+      host_configured: true,
+      semantics_version: 1,
+      name_zh: "应用日志",
+      name_en: "Application logs",
+      summary_zh: "",
+      summary_en: "",
+    },
+  ],
+  templates: [
+    {
+      template_id: "macos-dev",
+      machine_class: "MacDev",
+      platform: "macos",
+      status: "draft",
+      family_scope: ["HostMetrics"],
+      capability_scope: ["collect_logs"],
+    },
+  ],
+  readiness: [
+    {
+      platform: "macos",
+      families: [
+        {
+          family: "HostMetrics",
+          active_units: 1,
+          parse_ready_units: 1,
+          total_units: 1,
+          ready: true,
+          parse_ready: true,
+        },
+      ],
+    },
+    { platform: "linux", families: [] },
+  ],
+});
+const hostGrantable = grantableFamilies(hostCatalog, "MacDev");
+assert(
+  hostGrantable.some((entry) => entry.family === "ApplicationLog"),
+  `按主机配置的面要进可派清单，得到 ${hostGrantable.map((entry) => entry.family).join(",")}`,
+);
+const hostEntry = hostGrantable.find((entry) => entry.family === "ApplicationLog");
+assert(hostEntry?.hostConfigured === true, "要标明它按主机配置（页面据此换文案）");
+assert(
+  hostEntry?.activeUnits === 0 && hostEntry?.totalUnits === 0,
+  "这类面没有知识库单元，不能用单元数表示",
+);
+assert(
+  blockedFamilies(hostCatalog, "MacDev").every(
+    (entry) => entry.family !== "ApplicationLog",
+  ),
+  "按主机配置的面不是「采集未就绪」，不该出现在阻塞清单里",
+);
+
 console.log(
   "agent work contract ok: request shapes + spec parsing (fail loud) + drift三态 + grant gate + 全部授权串行/部分失败 + closed sets + 503/409 + 本机工作 local",
 );

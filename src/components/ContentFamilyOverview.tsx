@@ -36,7 +36,13 @@ interface ContentFamilyOverviewProps {
   error: unknown;
 }
 
-const FILTERS: FamilyFilter[] = ["all", "ready", "unready", "unconfigured"];
+const FILTERS: FamilyFilter[] = [
+  "all",
+  "ready",
+  "unready",
+  "unconfigured",
+  "host",
+];
 
 function filterLabel(filter: FamilyFilter): string {
   switch (filter) {
@@ -48,6 +54,8 @@ function filterLabel(filter: FamilyFilter): string {
       return t("有单元未就绪", "Units, not ready");
     case "unconfigured":
       return t("仅定义", "Defined only");
+    case "host":
+      return t("按主机配置", "Host-configured");
   }
 }
 
@@ -59,6 +67,8 @@ function stateLabel(state: FamilyState): string {
       return t("未就绪", "Not ready");
     case "unconfigured":
       return t("未建单元", "No units");
+    case "host":
+      return t("按主机配置", "Host-configured");
   }
 }
 
@@ -70,6 +80,8 @@ function stateTone(state: FamilyState): string {
       return styles.toneWarn;
     case "unconfigured":
       return styles.toneUnknown;
+    case "host":
+      return styles.toneOk;
   }
 }
 
@@ -102,10 +114,15 @@ function UnitDetails({ row }: { row: FamilyOverviewRow }) {
   if (row.units.length === 0) {
     return (
       <p className={styles.detailEmpty}>
-        {t(
-          "这个词表项还没有采集单元 —— 面已定义，内容还没配；配置单元并激活后，这里会列出具体采什么。",
-          "This family has no collection units yet — it is defined, but no content has been configured. Once units exist and are activated, they will be listed here.",
-        )}
+        {row.state === "host"
+          ? t(
+              "这一面没有知识库单元：采集目录由每台机器在「采集目录」页配置，网关按主机物化成 application-log-<source_id> 单元。授权后下一拍下发到 agent。",
+              "This family has no catalog units: each host's directories are configured on its “Log directories” page, and the gateway materializes an application-log-<source_id> unit per host. Once authorized, it is dispatched on the next poll.",
+            )
+          : t(
+              "这个词表项还没有采集单元 —— 面已定义，内容还没配；配置单元并激活后，这里会列出具体采什么。",
+              "This family has no collection units yet — it is defined, but no content has been configured. Once units exist and are activated, they will be listed here.",
+            )}
       </p>
     );
   }
@@ -385,9 +402,11 @@ export function ContentFamilyOverview({
                                   {stateLabel(row.state)}
                                 </span>
                                 <span className={styles.unitCount}>
-                                  {t("{n} 个单元", "{n} units", {
-                                    n: row.units.length,
-                                  })}
+                                  {row.state === "host"
+                                    ? t("按主机配置", "Per host")
+                                    : t("{n} 个单元", "{n} units", {
+                                        n: row.units.length,
+                                      })}
                                 </span>
                               </span>
                             </span>
@@ -398,12 +417,16 @@ export function ContentFamilyOverview({
                           {collectionFamilySummary(row.family.id, familyText) ?? "—"}
                         </td>
                         <td className={styles.mono} title={perPlatformTitle(row)}>
-                          {row.state === "unconfigured"
-                            ? "—"
-                            : `${row.activeUnits} / ${row.totalUnits}`}
+                          {row.state === "host"
+                            ? t("按主机配置", "Per host")
+                            : row.state === "unconfigured"
+                              ? "—"
+                              : `${row.activeUnits} / ${row.totalUnits}`}
                         </td>
                         <td className={styles.mono}>
-                          {row.state === "unconfigured" || row.activeUnits === 0
+                          {row.state === "host" ||
+                          row.state === "unconfigured" ||
+                          row.activeUnits === 0
                             ? "—"
                             : `${row.parseReadyUnits} / ${row.activeUnits}`}
                         </td>

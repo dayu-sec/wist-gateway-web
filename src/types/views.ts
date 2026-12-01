@@ -459,6 +459,13 @@ export interface ContentFamilyView {
   id: string;
   /** 允许出现的平台；空 = 全平台。 */
   platforms: string[];
+  /**
+   * 单元是否**由每台机器自己配置**（`ApplicationLog`）。
+   *
+   * 这类面在知识库里没有单元：就绪不能用单元数判，页面应显示「按主机配置」。
+   * 前端按这个字段分支，**不要**按面 id 硬编码。
+   */
+  hostConfigured?: boolean;
   semanticsVersion: number;
   nameZh: string;
   nameEn: string;

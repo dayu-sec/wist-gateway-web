@@ -765,6 +765,8 @@ export interface GrantableFamily {
   activeUnits: number;
   totalUnits: number;
   parseReady: boolean;
+  /** 单元由每台机器自己配置（`ApplicationLog`）：没有知识库单元，目录在「采集目录」页。 */
+  hostConfigured?: boolean;
 }
 
 /**
@@ -792,7 +794,7 @@ export function grantableFamilies(
       .filter((entry) => entry.platform === platform && entry.ready)
       .map((entry) => [entry.family, entry]),
   );
-  return template.familyScope
+  const fromTemplate = template.familyScope
     .map((family) => {
       const entry = readiness.get(family);
       if (!entry) return null;
@@ -803,8 +805,29 @@ export function grantableFamilies(
         parseReady: entry.parseReady,
       };
     })
-    .filter((entry): entry is GrantableFamily => entry !== null)
-    .sort((left, right) => left.family.localeCompare(right.family));
+    .filter((entry): entry is GrantableFamily => entry !== null);
+
+  // 按主机配置的面（`ApplicationLog`）：**没有**知识库单元，也不在任何模板的组成里
+  // （模板按 pack 展开，而这一面没有单元）。它的可用性只取决于平台；
+  // 目录/后缀来自这台机器的「采集目录」页，授权时由网关按配置物化。
+  const hostConfigured: GrantableFamily[] = catalog.families
+    .filter(
+      (family) =>
+        family.hostConfigured &&
+        (family.platforms.length === 0 || family.platforms.includes(platform)) &&
+        !template.familyScope.includes(family.id),
+    )
+    .map((family) => ({
+      family: family.id,
+      activeUnits: 0,
+      totalUnits: 0,
+      parseReady: false,
+      hostConfigured: true,
+    }));
+
+  return [...fromTemplate, ...hostConfigured].sort((left, right) =>
+    left.family.localeCompare(right.family),
+  );
 }
 
 /**

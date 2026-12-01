@@ -4306,6 +4306,9 @@ function normalizeContentFamily(payload: any): ContentFamilyView {
       record.semantics_version ?? record.semanticsVersion ?? 0,
       "contentFamily.semanticsVersion",
     ),
+    // 旧网关没有这个字段 → 缺省 false（行为与以前一致：按单元数判就绪）。
+    hostConfigured:
+      (record.host_configured ?? record.hostConfigured) === true,
     nameZh: requiredString(
       record.name_zh ?? record.nameZh ?? "",
       "contentFamily.nameZh",

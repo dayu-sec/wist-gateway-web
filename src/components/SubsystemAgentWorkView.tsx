@@ -1207,7 +1207,11 @@ function GrantCandidateCard({
         <span className={`${styles.badge} ${styles.toneUnknown}`}>
           {t("未授权", "Not granted")}
         </span>
-        {entry.parseReady ? null : (
+        {entry.hostConfigured ? (
+          <span className={`${styles.badge} ${styles.toneOk}`}>
+            {t("按主机配置", "Per host")}
+          </span>
+        ) : entry.parseReady ? null : (
           <span className={styles.muted}>
             {t("原文未归类", "Raw text not classified")}
           </span>
@@ -1225,22 +1229,33 @@ function GrantCandidateCard({
 
           <div className={styles.workMeta}>
             <span className={styles.workMetaMain}>
-              <span className={styles.mono}>
-                {t(
-                  "{active}/{total} 单元可采",
-                  "{active}/{total} units collectable",
-                  {
-                    active: entry.activeUnits,
-                    total: entry.totalUnits,
-                  },
-                )}
-              </span>
-              <span className={styles.muted}>
-                {t(
-                  "—— 授权后由网关按这台机器的事实展开",
-                  "— expanded by the gateway from this machine's facts after granting",
-                )}
-              </span>
+              {entry.hostConfigured ? (
+                <span className={styles.muted}>
+                  {t(
+                    "采集目录与可选后缀在「采集目录」页配置；未配置时网关会拒绝授权。",
+                    "Directories and optional suffixes are configured on the “Log directories” page; the gateway refuses the grant when none is configured.",
+                  )}
+                </span>
+              ) : (
+                <>
+                  <span className={styles.mono}>
+                    {t(
+                      "{active}/{total} 单元可采",
+                      "{active}/{total} units collectable",
+                      {
+                        active: entry.activeUnits,
+                        total: entry.totalUnits,
+                      },
+                    )}
+                  </span>
+                  <span className={styles.muted}>
+                    {t(
+                      "—— 授权后由网关按这台机器的事实展开",
+                      "— expanded by the gateway from this machine's facts after granting",
+                    )}
+                  </span>
+                </>
+              )}
             </span>
           </div>
 
