@@ -182,6 +182,7 @@
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   align-content: start;
   align-items: stretch;
+  grid-auto-rows: min-content;
   max-height: none;
   overflow-y: visible;
 }
@@ -197,6 +198,9 @@
   grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr));
   align-content: start;
   align-items: stretch;
+  /* 行高由内容决定：`.group` 带 `overflow: hidden`，它在网格里的自动最小尺寸会退成 0，
+     行一旦被压缩卡片就被“横切”（子规则只剩上半行）—— 派死 `min-content` 就不存在压缩。 */
+  grid-auto-rows: min-content;
   /* 这里以前还留着 `max-height: 42vh` + 卡内纵向滚动（继承自 .columnBody）：
      规则一多，最后一行卡片会在 42vh 处被**横切**（连同子规则只剩半张），
      想看全得在卡片里再滚一屏。「接入与输出」早因为同样的现场反馈改成按内容撑开，

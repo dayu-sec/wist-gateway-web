@@ -178,3 +178,7 @@ jobs:
       # 分桶总数必须等于输入条数。
       - name: Test (agent version buckets)
         run: npm run test:agent-versions
+
+      # 采集面的展示分组：26 个面一个不多一个不少地被分组；词表里新加的面落「其他」不得丢。
+      - name: Test (family groups)
+        run: npm run test:family-groups

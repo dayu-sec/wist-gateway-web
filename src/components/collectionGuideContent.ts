@@ -5,11 +5,7 @@
 // `active` 了，页面还写着「draft、配了也不会采」）。抽出来是为了让
 // `tests/collection-guide-contract.test.ts` 能直接钉住这些事实。
 
-export const KAFKA_SECRET_LAYOUT = `# Kafka 侧不需要写端点 / 协议：agentd 从 /proc 认出本机的 Kafka 进程与
-# 监听端口（容器 / K8s 里同样认），再按这两个固定路径取凭据。
-# 用户名固定 wist-probe，不读配置里的 username。
-
-/etc/wist-agentd/secrets/kafka/probe     # SASL 密码（broker 是 SASL_* 协议时才需要）
+export const KAFKA_SECRET_LAYOUT = `/etc/wist-agentd/secrets/kafka/probe     # SASL 密码（broker 是 SASL_* 协议时才需要）
 /etc/wist-agentd/secrets/kafka/ca.pem    # 可选：私有 CA（存在才用，否则用系统根证书）`;
 
 export const KAFKA_TUNING = `[kafka]

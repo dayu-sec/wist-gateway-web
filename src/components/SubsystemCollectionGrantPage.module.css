@@ -181,11 +181,42 @@
 }
 
 /* 每行最多 5 个，超出换行；窄屏按断点降列，不横向滚动。 */
+.familyGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.familyGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 分组标题：比 chip 轻一级，不抢采集面名字；数量用 tabular-nums 不抖。 */
+.familyGroupHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.familyGroupCount {
+  color: var(--text-4);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .familyStrip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* 保持“每行大约 5 个”的观感，但不再硬写 5 列：窄窗口下自动减列，
+     短分组（如“崩溃与存储健康”2 项）也不会拉成两根超宽胶囊。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
   gap: 8px;
-  margin-top: 10px;
 }
 
 .familyChip {

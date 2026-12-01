@@ -36,13 +36,6 @@
   font-weight: 700;
 }
 
-.summary {
-  max-width: var(--prose-max);
-  color: var(--text-3);
-  font-size: 12.5px;
-  line-height: 1.7;
-}
-
 .list {
   display: flex;
   flex-direction: column;

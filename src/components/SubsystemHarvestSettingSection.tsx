@@ -231,8 +231,8 @@ export function SubsystemHarvestSettingSection() {
         {(workers ?? []).length === 0 && !loading ? (
           <p className={styles.hint}>
             {t(
-              "还没有 worker 接入。接入是自动的：栈起来时 harvest-bootstrap 会现签一张券、当场换成证书，十几秒内就该出现在这里。表一直是空的，看 docker logs wist-gateway-stack-harvest-bootstrap（下面写了怎么修），不要手工往容器里投券。",
-              "No worker enrolled yet. Enrollment is automatic: on stack start harvest-bootstrap mints a ticket and immediately exchanges it for a certificate, so the worker should appear here within seconds. If this table stays empty, read docker logs wist-gateway-stack-harvest-bootstrap (see below) — do not hand-deliver a ticket into the container.",
+              "还没有 worker 接入。接入是自动的：栈起来时 harvest-bootstrap 会现签一张券、当场换成证书，十几秒内就该出现在这里。表一直是空的，看 docker logs wist-gateway-stack-harvest-bootstrap 的报错，不要手工往容器里投券。",
+              "No worker enrolled yet. Enrollment is automatic: on stack start harvest-bootstrap mints a ticket and immediately exchanges it for a certificate, so the worker should appear here within seconds. If this table stays empty, read the errors in docker logs wist-gateway-stack-harvest-bootstrap — do not hand-deliver a ticket into the container.",
             )}
           </p>
         ) : (
@@ -242,7 +242,6 @@ export function SubsystemHarvestSettingSection() {
                 <th className={styles.th}>Worker</th>
                 <th className={styles.th}>{t("状态", "Status")}</th>
                 <th className={styles.th}>{t("采集面 / 节奏", "Assets / cadence")}</th>
-                <th className={styles.th}>{t("版本", "Version")}</th>
                 <th className={styles.th}>{t("最近心跳", "Last seen")}</th>
                 <th className={styles.th}>{t("手动触发", "Manual")}</th>
               </tr>
@@ -291,19 +290,6 @@ export function SubsystemHarvestSettingSection() {
                         </>
                       ) : (
                         <span className={styles.meta}>{t("未授权", "Not granted")}</span>
-                      )}
-                    </td>
-                    <td className={styles.td}>
-                      {work ? (
-                        <>
-                          <div>
-                            plan v{work.planVersion}
-                            {work.ack ? ` · ack v${work.ack.planVersion}` : ` · ${t("未确认", "No ack")}`}
-                          </div>
-                          <div className={styles.meta}>{statusLabel(work.status)}</div>
-                        </>
-                      ) : (
-                        "—"
                       )}
                     </td>
                     <td className={styles.td}>{formatTime(worker.lastSeenAt)}</td>
@@ -423,60 +409,6 @@ export function SubsystemHarvestSettingSection() {
           </>
         ) : null}
 
-        <div className={styles.guide}>
-          <p className={styles.guideTitle}>{t("接入是自动的，这里不用点任何东西", "Enrollment is automatic — nothing to click here")}</p>
-          <ul className={styles.guideList}>
-            <li>
-              {t(
-                "栈起来时 harvest-bootstrap 会用管理面 token 向网关现签一张一次性券、当场换成客户端证书（券只在内存里活几秒，不落盘），换取成功后才拉起采集器。所以页面上既不需要、也没有「把券交给采集器」这个动作。",
-                "On stack start, harvest-bootstrap mints a single-use ticket with the admin token and immediately exchanges it for a client certificate (the ticket lives in memory for seconds and never touches disk); the collector is only started after that succeeds. So this page has nothing to hand over — and no such action exists.",
-              )}
-            </li>
-            <li>
-              {t(
-                "接入成功后身份是证书（37 天，剩 ≤7 天自动续期，被吊销就 403），重启、重建容器都不丢。",
-                "After enrollment the identity is a certificate (37 days, auto-renewed in the last 7, 403 once revoked); it survives restarts and container rebuilds.",
-              )}
-            </li>
-          </ul>
-
-          <p className={styles.guideTitle}>{t("表一直是空的怎么查", "If the worker table stays empty")}</p>
-          <ol className={styles.guideList}>
-            <li>
-              {t(
-                "看接入那一步的日志：docker logs wist-gateway-stack-harvest-bootstrap —— 成功会打「已接入网关」与「已建立初始 standing」。",
-                "Read the enrollment step's log: docker logs wist-gateway-stack-harvest-bootstrap — success prints 已接入网关 and 已建立初始 standing.",
-              )}
-              <pre className={styles.guideCode}>{"docker logs wist-gateway-stack-harvest-bootstrap"}</pre>
-            </li>
-            <li>
-              {t(
-                "按日志修输入，三样里基本是其一：管理面 token（栈根 .wist/sec-value.yml 的 admin_token）、网关地址（由 WEB_DOMAIN 推导）、服务端信任锚（identity/gateway/public）。",
-                "Fix the input the log points at — almost always one of three: the admin token (admin_token in the stack root's .wist/sec-value.yml), the gateway endpoint (derived from WEB_DOMAIN), or the server trust anchor (identity/gateway/public).",
-              )}
-            </li>
-            <li>
-              {t(
-                "改完 gops run start：harvest-bootstrap 每次启动都会重新接入，不用重启整栈，也不用投券。",
-                "Then gops run start: harvest-bootstrap re-enrolls on every start — no need to restart the whole stack, and no ticket to deliver.",
-              )}
-            </li>
-          </ol>
-
-          <p className={styles.hint}>
-            {t(
-              "要重新接入（换了 CA、身份泄露、换机器）：在宿主删掉 harvest-run/state/identity/，再 gops run start —— bootstrap 会重新走一遍接入。",
-              "To re-enroll (CA change, leaked identity, new host): delete harvest-run/state/identity/ on the host, then gops run start — bootstrap walks enrollment again.",
-            )}
-          </p>
-        </div>
-
-        <p className={styles.hint}>
-          {t(
-            "一次性动作由网关派发、采集器执行并上报结果：「立即采集」按当前授权跑一轮（可续跑），「忽略缓存重扫」强制开新快照。两者只影响这一轮，不改常驻授权。",
-            "One-shot actions are dispatched by the gateway, executed by the collector and reported back. Run now collects one round with the current grant (resumable); Rescan forces a fresh snapshot. Neither changes the standing grant.",
-          )}
-        </p>
       </div>
     </section>
   );

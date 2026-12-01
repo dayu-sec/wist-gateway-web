@@ -60,12 +60,6 @@ export function SubsystemKafkaAclHelp() {
             {t("由 Kafka 管理员执行", "Run by the Kafka admin")}
           </span>
         </div>
-        <p className={styles.summary}>
-          {t(
-            "agentd 用 SASL 身份连 broker 取指标。Kafka 的 ACL 在 broker 侧按这个身份判定，和 agentd 在本机是不是 root 无关 —— 这是两个权限体系。若集群没有启用 authorizer（authorizer.class.name 为空），则不需要下面任何一条。",
-            "The agentd probe connects to brokers with a SASL identity. Kafka decides ACLs on the broker side for that identity; being root on the host is irrelevant — these are two different permission systems. If the cluster does not enable an authorizer (empty authorizer.class.name), none of the commands below are needed.",
-          )}
-        </p>
       </header>
 
       <ol className={styles.list}>

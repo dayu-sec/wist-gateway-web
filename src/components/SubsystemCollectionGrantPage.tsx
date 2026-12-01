@@ -64,6 +64,7 @@ import {
   summarizePreflight,
   type PreflightTone,
 } from "./collectionPreflightState";
+import { groupFamilies } from "./collectionFamilyGroups";
 import styles from "./SubsystemCollectionGrantPage.module.css";
 
 /**
@@ -938,43 +939,66 @@ export function SubsystemCollectionGrantPage() {
                 {t("没有匹配的采集面。", "No matching collection family.")}
               </p>
             ) : (
-              <div className={styles.familyStrip}>
-                {filteredFamilies.map((row) => {
-                  const active = row.family.id === selectedFamily;
-                  const name = collectionFamilyName(row.family.id, familyText);
-                  const badge = familyBadgeState(row, platformFilter);
-                  const platform = platformText(row);
-                  const classes =
-                    row.machineClasses.length === 0
-                      ? t("未绑定模板", "No template")
-                      : row.machineClasses.map(machineClassLabel).join(" · ");
-                  return (
-                    <button
-                      key={row.family.id}
-                      type="button"
-                      className={`${styles.familyChip} ${active ? styles.familyChipActive : ""}`}
-                      aria-pressed={active}
-                      disabled={grantBatch.isPending}
-                      title={`${row.family.id} · ${platform} · ${classes}`}
-                      onClick={() => chooseFamily(row.family.id)}
-                    >
-                      <span
-                        className={`${styles.familyDot} ${
-                          badge === "ready"
-                            ? styles.familyDotReady
-                            : badge === "partial" || badge === "draft"
-                              ? styles.familyDotDraft
-                              : styles.familyDotIdle
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className={styles.familyChipName}>{name}</span>
-                      <span className={styles.familyChipState}>
-                        {familyStateLabel(badge)}
+              <div className={styles.familyGroups}>
+                {groupFamilies(filteredFamilies).map(({ group, rows }) => (
+                  <section
+                    key={group.id}
+                    className={styles.familyGroup}
+                    aria-label={t(group.labelZh, group.labelEn)}
+                  >
+                    <h3 className={styles.familyGroupHead}>
+                      {t(group.labelZh, group.labelEn)}
+                      <span className={styles.familyGroupCount}>
+                        {rows.length}
                       </span>
-                    </button>
-                  );
-                })}
+                    </h3>
+                    <div className={styles.familyStrip}>
+                      {rows.map((row) => {
+                        const active = row.family.id === selectedFamily;
+                        const name = collectionFamilyName(
+                          row.family.id,
+                          familyText,
+                        );
+                        const badge = familyBadgeState(row, platformFilter);
+                        const platform = platformText(row);
+                        const classes =
+                          row.machineClasses.length === 0
+                            ? t("未绑定模板", "No template")
+                            : row.machineClasses
+                                .map(machineClassLabel)
+                                .join(" · ");
+                        return (
+                          <button
+                            key={row.family.id}
+                            type="button"
+                            className={`${styles.familyChip} ${active ? styles.familyChipActive : ""}`}
+                            aria-pressed={active}
+                            disabled={grantBatch.isPending}
+                            title={`${row.family.id} · ${platform} · ${classes}`}
+                            onClick={() => chooseFamily(row.family.id)}
+                          >
+                            <span
+                              className={`${styles.familyDot} ${
+                                badge === "ready"
+                                  ? styles.familyDotReady
+                                  : badge === "partial" || badge === "draft"
+                                    ? styles.familyDotDraft
+                                    : styles.familyDotIdle
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className={styles.familyChipName}>
+                              {name}
+                            </span>
+                            <span className={styles.familyChipState}>
+                              {familyStateLabel(badge)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             )}
           </section>

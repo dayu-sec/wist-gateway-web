@@ -139,46 +139,5 @@
   color: var(--danger-text);
 }
 
-/* 「接入是自动的 + 表空怎么查」：这里没有人工动作了，所以只留清单与一条可复制的命令。 */
-.guide {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: 780px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-}
-
-.guideTitle {
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.guideList {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--text-3);
-  font-size: 12px;
-  line-height: 1.65;
-}
-
-.guideList li + li {
-  margin-top: 4px;
-}
-
-.guideCode {
-  margin: 6px 0 0;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-x: auto;
-  white-space: pre;
-}
+/* （原「接入是自动的 + 表空怎么查」说明块已删除：页面上只会列 worker 与一次性动作，
+   接入过程本身不需要人操作，需要排障时看 harvest-bootstrap 日志即可。） */
