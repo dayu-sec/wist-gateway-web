@@ -284,42 +284,6 @@ export function SubsystemAgentLogSourcesPage() {
               </div>
 
               <label className={styles.field}>
-                <span className={styles.label}>
-                  {t(
-                    "排除的绝对路径 glob（可选，一行一条）",
-                    "Excluded absolute-path globs (optional, one per line)",
-                  )}
-                </span>
-                <textarea
-                  className={styles.textarea}
-                  rows={2}
-                  value={draft.excludeGlobsText}
-                  placeholder="/data/logs/myproj/*.gz"
-                  onChange={(event) =>
-                    update({ excludeGlobsText: event.target.value })
-                  }
-                />
-              </label>
-
-              <label className={styles.field}>
-                <span className={styles.label}>
-                  {t(
-                    "噪音行子串（可选，一行一条）",
-                    "Noise substrings (optional, one per line)",
-                  )}
-                </span>
-                <textarea
-                  className={styles.textarea}
-                  rows={2}
-                  value={draft.dropIfContainsText}
-                  placeholder="healthcheck"
-                  onChange={(event) =>
-                    update({ dropIfContainsText: event.target.value })
-                  }
-                />
-              </label>
-
-              <label className={styles.field}>
                 <span className={styles.label}>{t("备注（可选）", "Note (optional)")}</span>
                 <input
                   className={styles.input}
