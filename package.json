@@ -1,7 +1,7 @@
 {
   "name": "wist-gateway-web",
   "private": true,
-  "version": "0.50.0",
+  "version": "0.50.1",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -74,6 +74,7 @@
     "test:log-filter": "tsx tests/log-filter.test.ts",
     "test:agent-online": "tsx tests/agent-online.test.ts",
     "test:agent-versions": "tsx tests/agent-versions.test.ts",
+    "test:family-groups": "tsx tests/family-groups.test.ts",
     "test:live": "tsx tests/live-gateway-check.ts",
     "test:approver-install": "tsx tests/approver-install-hint.test.ts",
     "test:approver-package": "tsx tests/approver-package-contract.test.ts",
