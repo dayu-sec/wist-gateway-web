@@ -439,7 +439,7 @@ export interface SetAgentAdvertiseUrlCommand {
 }
 
 export type GatewayInstanceLifecycleState =
-  "Provisioned" | "Initializing" | "Running" | "Failed";
+  "Provisioned" | "Initializing" | "Linked";
 
 /** 网关「接入请求」视图（admin 面，**不含**接入券明文与 CA）。 */
 export interface GatewayLinkRequestView {
