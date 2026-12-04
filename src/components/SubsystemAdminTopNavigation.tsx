@@ -333,6 +333,31 @@ function IconWork() {
 }
 
 /** 采集授权：盾牌 + 勾 —— 「从一个采集面给多台主机放行」。 */
+function IconKeyService() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <rect
+        x="2"
+        y="2.4"
+        width="12"
+        height="11.2"
+        rx="1.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M4.6 5.6h6.8M4.6 8h6.8M4.6 10.4h3.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <circle cx="11.4" cy="10.4" r="1.1" fill="currentColor" />
+    </svg>
+  );
+}
+
 function IconGrant() {
   return (
     <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -616,6 +641,11 @@ function navGroups(): { label: string; items: NavItem[] }[] {
           to: "/collection-guide",
           label: t("采集指南", "Collection guide"),
           icon: <IconGuide />,
+        },
+        {
+          to: "/key-services",
+          label: t("关键服务", "Key services"),
+          icon: <IconKeyService />,
         },
         {
           to: "/collection-grants",

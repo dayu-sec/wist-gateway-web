@@ -96,6 +96,11 @@ function describeRoute(pathname: string): RouteMeta {
         section: "collection",
         crumbs: [t("采集工作", "Collection work")],
       };
+    case "/key-services":
+      return {
+        section: "collection",
+        crumbs: [t("关键服务", "Key services")],
+      };
     case "/harvest":
       return {
         section: "collection",

@@ -182,3 +182,8 @@ jobs:
       # 采集面的展示分组：26 个面一个不多一个不少地被分组；词表里新加的面落「其他」不得丢。
       - name: Test (family groups)
         run: npm run test:family-groups
+
+      # 「关键服务」页：snake_case → camelCase 归一化、候选/策略的请求路径与方法、
+      # 批准写的是策略（scope 转 snake_case）、删除按 policy_id，以及路由/导航/面包屑/README 四处一致。
+      - name: Test (key-service page contract)
+        run: npm run test:key-service-page

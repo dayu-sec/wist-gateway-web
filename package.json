@@ -48,6 +48,7 @@
     "test:investigations": "tsx tests/investigation-contract.test.ts",
     "test:investigation-grants": "tsx tests/investigation-grant-state.test.ts",
     "test:collection-preflight": "tsx tests/collection-preflight-contract.test.ts",
+    "test:key-service-page": "tsx tests/key-service-page-contract.test.ts",
     "test:advertise-url": "tsx tests/advertise-url-contract.test.ts",
     "preview": "vite preview",
     "test:agent-work": "tsx tests/agent-work-contract.test.ts",

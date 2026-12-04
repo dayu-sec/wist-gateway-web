@@ -30,6 +30,7 @@ import { SubsystemAgentApprovalPage } from "./components/SubsystemAgentApprovalP
 import { SubsystemAgentRevocationPage } from "./components/SubsystemAgentRevocationPage";
 import { SubsystemAgentUpgradeDetailPage } from "./components/SubsystemAgentUpgradeDetailPage";
 import { SubsystemWorkListPage } from "./components/SubsystemWorkListPage";
+import { SubsystemKeyServicePage } from "./components/SubsystemKeyServicePage";
 
 export function App() {
   return (
@@ -91,6 +92,8 @@ export function App() {
         <Route path="/pipeline" element={<SubsystemPipelinePage />} />
         <Route path="/logs" element={<SubsystemAgentLogsPage />} />
         <Route path="/work" element={<SubsystemWorkListPage />} />
+        {/* 关键服务：从发现快照识别出的服务实例 + 待授权候选 + 预授权策略。 */}
+        <Route path="/key-services" element={<SubsystemKeyServicePage />} />
         {/* 云资产采集：宿主 harvest worker + 采集计划 + 手动触发（从 网关配置页抽出来归到采集组）*/}
         <Route path="/harvest" element={<SubsystemHarvestPage />} />
         <Route
