@@ -35,6 +35,7 @@ const listPayload = {
       version: "16.16",
       identity: { kind: "image", value: "postgres" },
       endpoints: [{ protocol: "tcp", bind_ip: "0.0.0.0", port: 5432 }],
+      exposure: "published",
       container_id: "c1",
       evidence: ["source=image_tag"],
       last_seen: "2026-12-04T10:00:00Z",
@@ -102,13 +103,24 @@ assert(
     postgres.endpoints[0].bindIp === "0.0.0.0" &&
     postgres.endpoints[0].port === 5432 &&
     postgres.intent === "on" &&
-    postgres.policyId === "builtin-databases",
+    postgres.policyId === "builtin-databases" &&
+    postgres.exposure === "published",
   "key-service view fields were not normalized",
 );
 const nginx = list.services[1];
 assert(
   nginx.version === null && nginx.containerId === null && nginx.policyId === null,
   "nullable fields must stay null (not undefined/empty string)",
+);
+// 旧网关不返回 `exposure`：按 endpoints 推同一口径（空 = 内部资源）。
+assert(nginx.exposure === "internal", "missing exposure must fall back to internal");
+const explicitInternal = normalizeKeyServiceList({
+  ...listPayload,
+  services: [{ ...listPayload.services[0], exposure: "internal" }],
+});
+assert(
+  explicitInternal.services[0].exposure === "internal",
+  "gateway-provided exposure must win over the fallback",
 );
 
 // ② 策略归一化（scope 的空维度 = 不限）。
@@ -140,6 +152,12 @@ await fetchKeyServices({ grant: "none" });
 assert(
   calls.at(-1)?.url === "/api/v1/admin/key-services?grant=none",
   "grant filter must be a query string",
+);
+
+await fetchKeyServices({ hostId: "host-1" });
+assert(
+  calls.at(-1)?.url === "/api/v1/admin/key-services?host_id=host-1",
+  "host filter must be sent as host_id (主机 tab 靠它取单机数据)",
 );
 
 await putKeyCollectionPolicy({
@@ -188,5 +206,57 @@ assert(
   "面包屑缺少 /key-services 的 case（会显示「未知页面」）",
 );
 assert(readme.includes("| `/key-services` |"), "README 路由表缺少 /key-services");
+
+// ⑤ 主机页 tab：同一台机器上要有「关键服务」入口。
+const featureNav = read("src/components/AgentFeatureNav.tsx");
+const hostPage = read("src/components/SubsystemAgentKeyServicesPage.tsx");
+const globalPage = read("src/components/SubsystemKeyServicePage.tsx");
+const keyServiceLib = read("src/lib/keyService.ts");
+
+// 内部资源（只在容器内网）：两个入口都要能标出来，且端点列不能空着。
+assert(
+  globalPage.includes("keyServiceIsInternal") &&
+    hostPage.includes("keyServiceIsInternal") &&
+    globalPage.includes("internalBadge") &&
+    hostPage.includes("internalBadge"),
+  "全局页与主机页都要标出「内部资源」",
+);
+assert(
+  keyServiceLib.includes("容器内网") &&
+    read("src/components/SubsystemKeyServicePage.module.css").includes(".internalBadge") &&
+    read("src/components/SubsystemAgentKeyServicesPage.module.css").includes(".internalBadge"),
+  "内部资源的端点列文案 / 徽标样式缺失",
+);
+assert(
+  featureNav.includes('"key-services"') &&
+    featureNav.includes('t("关键服务", "Key services")'),
+  "主机页 tab 条缺少「关键服务」",
+);
+// 位置：紧跟「主机指标」、「采集工作」之前（主机画像的第一层）。
+const metricsAt = featureNav.indexOf('t("主机指标", "Host metrics")');
+const keyServicesAt = featureNav.indexOf('t("关键服务", "Key services")');
+const workAt = featureNav.indexOf('t("采集工作", "Collection work")');
+assert(
+  metricsAt >= 0 && keyServicesAt > metricsAt && workAt > keyServicesAt,
+  "「关键服务」应紧跟「主机指标」、排在「采集工作」之前",
+);
+assert(
+  app.includes('path="/agents/:agentId/key-services"') &&
+    app.includes("<SubsystemAgentKeyServicesPage />"),
+  "App.tsx 未注册主机内关键服务页",
+);
+assert(
+  hostPage.includes("useAgentKeyServices") &&
+    hostPage.includes("keyServicePolicyCommand"),
+  "主机内页面必须按主机取数、并用共享动作构造策略",
+);
+assert(
+  statusBar.includes('matchPath("/agents/:agentId/key-services"'),
+  "面包屑缺少主机内关键服务页",
+);
+assert(
+  readme.includes("| `/agents/:agentId/key-services` |"),
+  "README 缺少主机内关键服务路由",
+);
 
 console.log("key-service page contract: OK (归一化 / 请求形状 / 路由四处)");

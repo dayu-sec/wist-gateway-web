@@ -7312,6 +7312,8 @@ export interface KeyServiceView {
   version: string | null;
   identity: KeyServiceIdentityView;
   endpoints: KeyServiceEndpointView[];
+  /** `published`（有宿主端点）/ `internal`（只在容器内网）。 */
+  exposure: string;
   containerId: string | null;
   evidence: string[];
   lastSeen: string;
@@ -7377,6 +7379,17 @@ export interface KeyCollectionPolicyCommand {
   expires_at?: string | null;
 }
 
+function normalizeKeyServiceExposure(
+  value: unknown,
+  endpoints: KeyServiceEndpointView[],
+): string {
+  // 网关由 `endpoints` 派生 `exposure`；旧网关没这个字段时按同一口径自己推。
+  if (typeof value === "string" && value.trim() !== "") {
+    return value;
+  }
+  return endpoints.length === 0 ? "internal" : "published";
+}
+
 function normalizeKeyServiceEndpoint(
   value: unknown,
   fieldName: string,
@@ -7402,6 +7415,10 @@ function normalizeKeyServiceIdentity(
 
 function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView {
   const record = requiredRecord(value, fieldName);
+  const endpoints = requiredArray(record.endpoints, `${fieldName}.endpoints`).map(
+    (endpoint, index) =>
+      normalizeKeyServiceEndpoint(endpoint, `${fieldName}.endpoints[${index}]`),
+  );
   return {
     key: requiredString(record.key, `${fieldName}.key`),
     hostId: requiredString(record.host_id, `${fieldName}.host_id`),
@@ -7414,10 +7431,8 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
       record.identity,
       `${fieldName}.identity`,
     ),
-    endpoints: requiredArray(record.endpoints, `${fieldName}.endpoints`).map(
-      (endpoint, index) =>
-        normalizeKeyServiceEndpoint(endpoint, `${fieldName}.endpoints[${index}]`),
-    ),
+    endpoints,
+    exposure: normalizeKeyServiceExposure(record.exposure, endpoints),
     containerId: nullableString(
       record.container_id,
       `${fieldName}.container_id`,
@@ -7536,13 +7551,24 @@ function optionalArray(
   return requiredArray(record[key], fieldName);
 }
 
-/** 关键服务实例清单（`?grant=` 可只取某一授权态）。 */
-export async function fetchKeyServices(filter?: {
+/** 关键服务列表过滤（全部可选，AND）。 */
+export interface KeyServiceFilter {
   grant?: string;
-}): Promise<KeyServiceListView> {
-  const suffix = filter?.grant
-    ? `?grant=${encodeURIComponent(filter.grant)}`
-    : "";
+  stage?: string;
+  serviceType?: string;
+  hostId?: string;
+}
+
+/** 关键服务实例清单（`?grant=` / `?host_id=` 等可只取子集）。 */
+export async function fetchKeyServices(
+  filter?: KeyServiceFilter,
+): Promise<KeyServiceListView> {
+  const params = new URLSearchParams();
+  if (filter?.grant) params.set("grant", filter.grant);
+  if (filter?.stage) params.set("stage", filter.stage);
+  if (filter?.serviceType) params.set("service_type", filter.serviceType);
+  if (filter?.hostId) params.set("host_id", filter.hostId);
+  const suffix = params.toString() ? `?${params.toString()}` : "";
   const payload = await requestJson<unknown>(
     `/api/v1/admin/key-services${suffix}`,
   );

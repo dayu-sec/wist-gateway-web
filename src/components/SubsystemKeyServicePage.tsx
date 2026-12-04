@@ -7,7 +7,19 @@ import {
   useKeyServices,
   usePutKeyCollectionPolicy,
 } from "../hooks";
-import { dateLocale, t } from "../i18n";
+import { t } from "../i18n";
+import {
+  formatKeyServiceTimestamp,
+  keyPolicyActionLabel,
+  keyServiceCollectionLabel,
+  keyServiceEndpointsText,
+  keyServiceGrantLabel,
+  keyServiceIntentLabel,
+  keyServiceIsInternal,
+  keyServicePolicyCommand,
+  keyServicePolicyId,
+  keyServiceStageLabel,
+} from "../lib/keyService";
 import styles from "./SubsystemKeyServicePage.module.css";
 
 /**
@@ -24,100 +36,6 @@ import styles from "./SubsystemKeyServicePage.module.css";
  * - 撤销是状态机自动做的（快增慢减），这里不需要人工点「停止采集」。
  */
 type Tab = "candidates" | "all";
-
-function stageLabel(stage: string): string {
-  switch (stage) {
-    case "candidate":
-      return t("候选", "Candidate");
-    case "active":
-      return t("采集中", "Active");
-    case "suspect":
-      return t("疑似消失", "Suspect");
-    case "pending_revoke":
-      return t("待撤销", "Pending revoke");
-    case "revoked":
-      return t("已撤销", "Revoked");
-    case "ignored":
-      return t("已忽略", "Ignored");
-    default:
-      return stage;
-  }
-}
-
-function grantLabel(grant: string): string {
-  switch (grant) {
-    case "none":
-      return t("未表态", "No grant");
-    case "granted":
-      return t("已授权", "Granted");
-    case "denied":
-      return t("已拒绝", "Denied");
-    default:
-      return grant;
-  }
-}
-
-function intentLabel(intent: string): string {
-  switch (intent) {
-    case "on":
-      return t("希望采集", "Wants collection");
-    case "paused":
-      return t("暂停", "Paused");
-    default:
-      return t("不采", "Off");
-  }
-}
-
-function collectionLabel(collection: string): string {
-  switch (collection) {
-    case "on":
-      return t("采集中", "Collecting");
-    case "paused":
-      return t("已暂停", "Paused");
-    case "failing":
-      return t("采集失败", "Failing");
-    default:
-      return t("未采", "Off");
-  }
-}
-
-function policyActionLabel(action: string): string {
-  switch (action) {
-    case "grant":
-      return t("授权", "Grant");
-    case "deny":
-      return t("拒绝", "Deny");
-    default:
-      return t("候选", "Pending");
-  }
-}
-
-function formatTimestamp(value: string): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return new Intl.DateTimeFormat(dateLocale(), {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(parsed);
-}
-
-function endpointsText(service: KeyServiceView): string {
-  if (service.endpoints.length === 0) return "—";
-  return service.endpoints
-    .map((endpoint) => `${endpoint.bindIp}:${endpoint.port}/${endpoint.protocol}`)
-    .join(" · ");
-}
-
-/** 按钮写的那条策略 id：同一台机器同一个类型只有一个覆盖位。 */
-function policyIdFor(action: "grant" | "deny", service: KeyServiceView): string {
-  return `ui-${action}-${service.hostId}-${service.serviceType}`
-    .toLowerCase()
-    .replace(/[^a-z0-9_.:-]+/g, "-");
-}
 
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -173,16 +91,7 @@ export function SubsystemKeyServicePage() {
   }, [list.data]);
 
   const decide = (action: "grant" | "deny", service: KeyServiceView) => {
-    putPolicy.mutate({
-      policy_id: policyIdFor(action, service),
-      scope: {
-        tenantIds: [],
-        environmentIds: [],
-        hostIds: [service.hostId],
-      },
-      service_types: [service.serviceType],
-      action,
-    });
+    putPolicy.mutate(keyServicePolicyCommand(action, service));
   };
 
   const pendingPolicyId = putPolicy.isPending
@@ -203,7 +112,7 @@ export function SubsystemKeyServicePage() {
           {list.data?.generatedAt ? (
             <p className={styles.snapshotHint}>
               {t("快照时间：{time}", "Snapshot: {time}", {
-                time: formatTimestamp(list.data.generatedAt),
+                time: formatKeyServiceTimestamp(list.data.generatedAt),
               })}
             </p>
           ) : null}
@@ -320,8 +229,8 @@ export function SubsystemKeyServicePage() {
                 </thead>
                 <tbody>
                   {services.map((service) => {
-                    const grantId = policyIdFor("grant", service);
-                    const denyId = policyIdFor("deny", service);
+                    const grantId = keyServicePolicyId("grant", service);
+                    const denyId = keyServicePolicyId("deny", service);
                     return (
                       <tr key={service.key}>
                         <td className={styles.mono}>{service.hostId}</td>
@@ -329,9 +238,14 @@ export function SubsystemKeyServicePage() {
                           <span className={styles.typeName}>
                             {service.serviceType}
                           </span>
+                          {keyServiceIsInternal(service) ? (
+                            <span className={styles.internalBadge}>
+                              {t("内部资源", "Internal")}
+                            </span>
+                          ) : null}
                         </td>
                         <td>{service.version ?? "—"}</td>
-                        <td className={styles.mono}>{endpointsText(service)}</td>
+                        <td className={styles.mono}>{keyServiceEndpointsText(service)}</td>
                         {tab === "candidates" ? (
                           <>
                             <td>
@@ -340,7 +254,7 @@ export function SubsystemKeyServicePage() {
                               </span>
                             </td>
                             <td title={service.firstSeenAt}>
-                              {formatTimestamp(service.firstSeenAt)}
+                              {formatKeyServiceTimestamp(service.firstSeenAt)}
                             </td>
                             <td className={styles.actionsCell}>
                               <button
@@ -367,10 +281,10 @@ export function SubsystemKeyServicePage() {
                           </>
                         ) : (
                           <>
-                            <td>{stageLabel(service.stage)}</td>
-                            <td>{grantLabel(service.grant)}</td>
-                            <td>{intentLabel(service.intent)}</td>
-                            <td>{collectionLabel(service.collection)}</td>
+                            <td>{keyServiceStageLabel(service.stage)}</td>
+                            <td>{keyServiceGrantLabel(service.grant)}</td>
+                            <td>{keyServiceIntentLabel(service.intent)}</td>
+                            <td>{keyServiceCollectionLabel(service.collection)}</td>
                             <td className={styles.mono}>
                               {service.policyId ?? "—"}
                             </td>
@@ -440,7 +354,7 @@ export function SubsystemKeyServicePage() {
                   {policies.data.policies.map((policy) => (
                     <tr key={policy.policyId}>
                       <td className={styles.mono}>{policy.policyId}</td>
-                      <td>{policyActionLabel(policy.action)}</td>
+                      <td>{keyPolicyActionLabel(policy.action)}</td>
                       <td className={styles.mono}>
                         {policy.serviceTypes.join(", ")}
                       </td>

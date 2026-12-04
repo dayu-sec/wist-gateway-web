@@ -206,6 +206,23 @@
   font-weight: 700;
 }
 
+/* 内部资源：只在容器内网，宿主没有端点。与「已授权」区分开，避免把采不到当成没授权。 */
+.internalBadge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 600;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
 .identity {
   color: var(--text-3);
   font-size: 11.5px;

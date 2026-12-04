@@ -60,6 +60,12 @@ function describeRoute(pathname: string): RouteMeta {
       ],
     };
   }
+  if (matchPath("/agents/:agentId/key-services", pathname)) {
+    return {
+      section: "collection",
+      crumbs: [t("关键服务", "Key services"), t("主机详情", "Host detail")],
+    };
+  }
   if (matchPath("/agents/:agentId/response", pathname)) {
     return {
       section: "monitoring",

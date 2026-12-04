@@ -60,6 +60,7 @@ import {
   fetchKeyCollectionPolicies,
   fetchKeyServiceCandidates,
   fetchKeyServices,
+  type KeyServiceFilter,
   type KeyCollectionPolicyCommand,
   putKeyCollectionPolicy,
   deleteKeyCollectionPolicy,
@@ -2287,7 +2288,7 @@ export function useDeleteCustomLogSource(agentId: string) {
 //   · 写策略（批准/忽略）后立刻失效两份缓存 —— 页面要能马上看到那一行消失/出现。
 
 /** 关键服务实例清单；`grant` 过滤可选（`none` / `granted` / `denied`）。 */
-export function useKeyServices(filter?: { grant?: string }, enabled = true) {
+export function useKeyServices(filter?: KeyServiceFilter, enabled = true) {
   const [, setAuthVersion] = useState(0);
   useEffect(() => {
     const onAuthChanged = () => setAuthVersion((version) => version + 1);
@@ -2297,10 +2298,35 @@ export function useKeyServices(filter?: { grant?: string }, enabled = true) {
   }, []);
   const hasToken = Boolean(getAdminApiToken());
   return useQuery({
-    queryKey: ["key-services", filter?.grant ?? "all"],
+    queryKey: [
+      "key-services",
+      filter?.grant ?? "all",
+      filter?.hostId ?? "",
+      filter?.stage ?? "",
+      filter?.serviceType ?? "",
+    ],
     queryFn: () => fetchKeyServices(filter),
     enabled: hasToken && enabled,
     refetchInterval: hasToken && enabled ? 30_000 : false,
+  });
+}
+
+/** 单台主机的关键服务（主机页 tab 用）；快照 ≈ 5 分钟一轮，30s 轮询足够。 */
+export function useAgentKeyServices(agentId: string) {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const hasToken = Boolean(getAdminApiToken());
+  const enabled = hasToken && Boolean(agentId);
+  return useQuery({
+    queryKey: ["key-services", "host", agentId],
+    queryFn: () => fetchKeyServices({ hostId: agentId }),
+    enabled,
+    refetchInterval: enabled ? 30_000 : false,
   });
 }
 

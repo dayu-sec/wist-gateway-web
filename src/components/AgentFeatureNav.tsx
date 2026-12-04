@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import styles from "./AgentFeatureNav.module.css";
 
 /**
- * 同一台主机下的几个页面（指标 / 采集工作 / 采集目录 / 用途 / 标签 / 调查 / 处置）。
+ * 同一台主机下的几个页面（指标 / 关键服务 / 采集工作 / 采集目录 / 用途 / 标签 / 调查 / 处置）。
  *
  * 为什么抽成一个组件：这五页以前各自在标题行里挂三四个「采集工作 →」「用途 →」纯文字
  * 链接，条目越加越多、位置各不相同 —— 现场反馈「不成体系、认不出当前在哪一页」
@@ -17,6 +17,7 @@ export type AgentFeatureKey =
   | "metrics"
   | "work"
   | "log-sources"
+  | "key-services"
   | "purpose"
   | "labels"
   | "investigations"
@@ -27,6 +28,9 @@ export type AgentFeatureKey =
 function features(): { key: AgentFeatureKey; label: string }[] {
   return [
     { key: "metrics", label: t("主机指标", "Host metrics") },
+    // 关键服务紧跟主机指标：它回答「这台机器在跑什么」，是主机画像的第一层，
+    // 也是「该采什么」的上游事实。
+    { key: "key-services", label: t("关键服务", "Key services") },
     { key: "work", label: t("采集工作", "Collection work") },
     // 采集目录紧跟在采集工作后面：它是「这台机器额外采什么」的配置面，
     // 与工作清单（平台派了什么）是同一件事的两个人手。

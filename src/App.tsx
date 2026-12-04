@@ -31,6 +31,7 @@ import { SubsystemAgentRevocationPage } from "./components/SubsystemAgentRevocat
 import { SubsystemAgentUpgradeDetailPage } from "./components/SubsystemAgentUpgradeDetailPage";
 import { SubsystemWorkListPage } from "./components/SubsystemWorkListPage";
 import { SubsystemKeyServicePage } from "./components/SubsystemKeyServicePage";
+import { SubsystemAgentKeyServicesPage } from "./components/SubsystemAgentKeyServicesPage";
 
 export function App() {
   return (
@@ -137,6 +138,11 @@ export function App() {
         <Route
           path="/agents/:agentId/log-sources"
           element={<SubsystemAgentLogSourcesPage />}
+        />
+        {/* 单台主机的关键服务（从 DSNAP 识别出的服务实例；可就地批准/忽略）。 */}
+        <Route
+          path="/agents/:agentId/key-services"
+          element={<SubsystemAgentKeyServicesPage />}
         />
         <Route
           path="/agents/:agentId/investigations"

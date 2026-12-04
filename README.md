@@ -135,6 +135,7 @@ React Query 缓存里，不会重新拉。
 | `/upgrade` | Agent 升级（灰度发布计划） |
 | `/upgrade/:planId` | 升级计划详情 |
 | `/agents/:agentId/metrics` | 主机指标详情 |
+| `/agents/:agentId/key-services` | 关键服务（这台机器识别出的服务实例；可就地批准/忽略） |
 | `/agents/:agentId/purpose` | Agent 用途 |
 | `/agents/:agentId/work` | 采集工作（在采什么 / 授权 / 暂停 / 撤回） |
 | `/agents/:agentId/log-sources` | 自定义采集目录（目录 + 可选后缀，配置即授权） |
