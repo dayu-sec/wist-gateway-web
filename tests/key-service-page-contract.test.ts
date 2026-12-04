@@ -8,7 +8,13 @@ import {
   normalizeKeyCollectionPolicyList,
   normalizeKeyServiceList,
   putKeyCollectionPolicy,
+  type KeyServiceView,
 } from "../src/api/admin";
+import {
+  keyServiceContainerName,
+  keyServiceEndpointsText,
+  keyServiceStageLabel,
+} from "../src/lib/keyService";
 
 // 契约测试：关键服务页（候选 / 实例 / 预授权策略）。
 //
@@ -121,6 +127,52 @@ const explicitInternal = normalizeKeyServiceList({
 assert(
   explicitInternal.services[0].exposure === "internal",
   "gateway-provided exposure must win over the fallback",
+);
+
+// ①b 展示口径（现场确认过）：阶段 active 不能说成「采集中」，内部资源要能看出是哪个容器。
+assert(
+  keyServiceStageLabel("active") === "在用",
+  "stage=active 应显示「在用」：它不是采集状态，否则与实际采集列矛盾",
+);
+const internalView: KeyServiceView = {
+  key: "host-1::postgres::wist-field-stack-cost-pg",
+  hostId: "host-1",
+  serviceType: "postgres",
+  version: "16.16",
+  identity: { kind: "image", value: "postgres" },
+  endpoints: [],
+  exposure: "internal",
+  containerId: "c9",
+  evidence: [
+    "source=image_tag",
+    "container=wist-field-stack-cost-pg",
+    "identity=image:postgres",
+  ],
+  lastSeen: "2026-12-04T10:00:00Z",
+  stage: "active",
+  grant: "granted",
+  collection: "off",
+  intent: "on",
+  policyId: "builtin-databases",
+  missedRounds: 0,
+  firstSeenAt: "2026-12-04T09:00:00Z",
+  updatedAt: "2026-12-04T10:00:00Z",
+};
+assert(
+  keyServiceContainerName(internalView) === "wist-field-stack-cost-pg",
+  "容器名应从 evidence 的 container= 行取",
+);
+assert(
+  keyServiceEndpointsText(internalView) ===
+    "wist-field-stack-cost-pg（容器内网）",
+  "内部资源的端点列要写容器名，否则多行看起来一模一样",
+);
+assert(
+  keyServiceEndpointsText({
+    ...internalView,
+    evidence: ["source=path_package"],
+  }) === "宿主无端点",
+  "拿不到容器名时不能凭空说「容器内网」",
 );
 
 // ② 策略归一化（scope 的空维度 = 不限）。

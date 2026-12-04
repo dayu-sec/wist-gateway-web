@@ -15,7 +15,9 @@ export function keyServiceStageLabel(stage: string): string {
     case "candidate":
       return t("候选", "Candidate");
     case "active":
-      return t("采集中", "Active");
+      // `active` 是「实例在场、已按策略纳入」，**不是**采集状态 ——
+      // 采集状态在「实际采集」列。叫「采集中」会与那一列直接矛盾。
+      return t("在用", "In use");
     case "suspect":
       return t("疑似消失", "Suspect");
     case "pending_revoke":
@@ -91,9 +93,21 @@ export function keyServiceIsInternal(service: KeyServiceView): boolean {
   return service.exposure === "internal" || service.endpoints.length === 0;
 }
 
+/** 容器名：evidence 里的 `container=<name>`（部署者命名，重建不变）。 */
+export function keyServiceContainerName(service: KeyServiceView): string | null {
+  const line = service.evidence.find((item) => item.startsWith("container="));
+  const name = line?.slice("container=".length).trim();
+  return name ? name : null;
+}
+
 export function keyServiceEndpointsText(service: KeyServiceView): string {
   if (service.endpoints.length === 0) {
-    return keyServiceIsInternal(service) ? t("容器内网", "Container network") : "—";
+    if (!keyServiceIsInternal(service)) return "—";
+    // 内部资源没有端点，容器名就是它的身份：不写出来三行长得一模一样，无法区分。
+    const name = keyServiceContainerName(service);
+    return name
+      ? t("{name}（容器内网）", "{name} (container network)", { name })
+      : t("宿主无端点", "No host endpoint");
   }
   return service.endpoints
     .map(
