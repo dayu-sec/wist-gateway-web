@@ -1,19 +1,18 @@
 import { useParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { ApiError, getAdminApiToken } from "../api";
-import { useAgentKeyServices, usePutKeyCollectionPolicy } from "../hooks";
+import { useAgentKeyServices, usePutKeyServiceGrants } from "../hooks";
 import { t } from "../i18n";
 import {
   formatKeyServiceTimestamp,
-  keyServiceCollectionLabel,
+  keyServiceAbnormalStage,
+  keyServiceBlockedReason,
+  keyServiceCollectionText,
   keyServiceEndpointsText,
-  keyServiceGrantLabel,
-  keyServiceIntentLabel,
+  keyServiceGrantText,
   keyServiceIsInternal,
-  keyServicePolicyCommand,
-  keyServicePolicyId,
-  keyServiceStageLabel,
 } from "../lib/keyService";
+import { useRowSelection } from "../lib/rowSelection";
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentKeyServicesPage.module.css";
 
@@ -62,16 +61,27 @@ function loadErrorMessage(error: unknown): string {
 export function SubsystemAgentKeyServicesPage() {
   const { agentId = "" } = useParams<{ agentId: string }>();
   const list = useAgentKeyServices(agentId);
-  const putPolicy = usePutKeyCollectionPolicy();
+  const putGrants = usePutKeyServiceGrants();
+  const selection = useRowSelection();
 
   const rows = list.data?.services ?? [];
   const counts = list.data?.counts;
-  const pendingPolicyId = putPolicy.isPending
-    ? putPolicy.variables?.policy_id
-    : undefined;
+  const rowKeys = rows.map((service) => service.key);
+  const selectedKeys = selection.selectedKeys(rowKeys);
+  // 「恢复默认」只对人工作过的实例有意义；否则只是把已有默认又提交一遍（updated=0）。
+  const selectedManualKeys = rows
+    .filter(
+      (service) =>
+        selection.isSelected(service.key) && service.grantSource === "manual",
+    )
+    .map((service) => service.key);
 
-  const decide = (action: "grant" | "deny", service: (typeof rows)[number]) => {
-    putPolicy.mutate(keyServicePolicyCommand(action, service));
+  const decide = (action: "grant" | "deny" | "inherit", keys: string[]) => {
+    if (keys.length === 0) return;
+    putGrants.mutate(
+      { keys, action },
+      { onSuccess: () => selection.clear() },
+    );
   };
 
   return (
@@ -110,18 +120,19 @@ export function SubsystemAgentKeyServicesPage() {
           </div>
         ) : null}
 
-        {putPolicy.isSuccess ? (
+        {putGrants.isSuccess ? (
           <div className={styles.notice} role="status">
             {t(
-              "策略已写入。状态机在下一轮轮询（约 10 秒）后重新判定。",
-              "Policy written. The state machine re-evaluates on its next tick (about 10 seconds).",
+              "已提交（{n} 个实例）。状态机在下一轮轮询（约 10 秒）后重新判定。",
+              "Submitted ({n} instances). The state machine re-evaluates on its next tick (about 10 seconds).",
+              { n: putGrants.data.updated },
             )}
           </div>
         ) : null}
 
-        {putPolicy.isError ? (
+        {putGrants.isError ? (
           <div className={styles.errorBanner} role="alert">
-            {loadErrorMessage(putPolicy.error)}
+            {loadErrorMessage(putGrants.error)}
           </div>
         ) : null}
 
@@ -154,86 +165,173 @@ export function SubsystemAgentKeyServicesPage() {
         ) : null}
 
         {rows.length > 0 ? (
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>{t("类型", "Type")}</th>
-                  <th>{t("版本", "Version")}</th>
-                  <th>{t("身份", "Identity")}</th>
-                  <th>{t("端点", "Endpoints")}</th>
-                  <th>{t("阶段", "Stage")}</th>
-                  <th>{t("授权", "Grant")}</th>
-                  <th>{t("采集意愿", "Intent")}</th>
-                  <th>{t("实际采集", "Collection")}</th>
-                  <th>{t("策略", "Policy")}</th>
-                  <th className={styles.actionsHead}>{t("操作", "Actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((service) => {
-                  const canDecide =
-                    service.grant === "none" && service.stage !== "revoked";
-                  const grantId = keyServicePolicyId("grant", service);
-                  const denyId = keyServicePolicyId("deny", service);
-                  return (
-                    <tr key={service.key}>
-                      <td>
-                        <span className={styles.typeName}>
-                          {service.serviceType}
-                        </span>
-                        {keyServiceIsInternal(service) ? (
-                          <span className={styles.internalBadge}>
-                            {t("内部资源", "Internal")}
+          <>
+            {selectedKeys.length > 0 ? (
+              <div className={styles.batchBar} role="region" aria-label={t("批量授权", "Batch grant")}>
+                <span className={styles.batchCount}>
+                  {t("已选 {n} 个", "{n} selected", { n: selectedKeys.length })}
+                </span>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  disabled={putGrants.isPending}
+                  onClick={() => decide("grant", selectedKeys)}
+                >
+                  {t("允许采集", "Allow")}
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  disabled={putGrants.isPending}
+                  onClick={() => decide("deny", selectedKeys)}
+                >
+                  {t("禁止采集", "Deny")}
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  disabled={putGrants.isPending || selectedManualKeys.length === 0}
+                  title={t(
+                    "只清除选中实例里的人工决定；没有人工决定的实例不受影响",
+                    "Only clears manual decisions among the selected instances",
+                  )}
+                  onClick={() => decide("inherit", selectedManualKeys)}
+                >
+                  {t("恢复默认", "Reset to default")}
+                </button>
+                <button
+                  type="button"
+                  className={styles.linkButton}
+                  onClick={selection.clear}
+                >
+                  {t("取消选择", "Clear")}
+                </button>
+              </div>
+            ) : null}
+
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th className={styles.checkCell}>
+                      <input
+                        type="checkbox"
+                        aria-label={t("全选", "Select all")}
+                        checked={selection.allSelected(rowKeys)}
+                        onChange={() => selection.toggleAll(rowKeys)}
+                      />
+                    </th>
+                    <th>{t("服务", "Service")}</th>
+                    <th>{t("位置", "Location")}</th>
+                    <th>{t("授权", "Grant")}</th>
+                    <th>{t("采集", "Collection")}</th>
+                    <th>{t("状态", "State")}</th>
+                    <th className={styles.actionsHead}>{t("操作", "Actions")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((service) => {
+                    const manual = service.grantSource === "manual";
+                    return (
+                      <tr
+                        key={service.key}
+                        className={
+                          selection.isSelected(service.key) ? styles.rowSelected : undefined
+                        }
+                      >
+                        <td className={styles.checkCell}>
+                          <input
+                            type="checkbox"
+                            aria-label={t("选择 {key}", "Select {key}", { key: service.key })}
+                            checked={selection.isSelected(service.key)}
+                            onChange={() => selection.toggle(service.key)}
+                          />
+                        </td>
+                        <td>
+                          <div className={styles.serviceName}>
+                            <span className={styles.typeName}>
+                              {service.serviceType}
+                            </span>
+                            {keyServiceIsInternal(service) ? (
+                              <span className={styles.internalBadge}>
+                                {t("内部资源", "Internal")}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className={styles.serviceMeta}>
+                            {service.version ?? "—"}
+                            {service.identity.value !== service.serviceType
+                              ? ` · ${service.identity.kind}:${service.identity.value}`
+                              : ""}
                           </span>
-                        ) : null}
-                      </td>
-                      <td>{service.version ?? "—"}</td>
-                      <td className={styles.identity}>
-                        {service.identity.kind}: {service.identity.value}
-                      </td>
-                      <td className={styles.mono}>
-                        {keyServiceEndpointsText(service)}
-                      </td>
-                      <td>{keyServiceStageLabel(service.stage)}</td>
-                      <td>{keyServiceGrantLabel(service.grant)}</td>
-                      <td>{keyServiceIntentLabel(service.intent)}</td>
-                      <td>{keyServiceCollectionLabel(service.collection)}</td>
-                      <td className={styles.mono}>{service.policyId ?? "—"}</td>
-                      <td className={styles.actionsCell}>
-                        {canDecide ? (
-                          <>
+                        </td>
+                        <td className={styles.mono}>{keyServiceEndpointsText(service)}</td>
+                        <td
+                          title={
+                            service.policyId
+                              ? t("来自策略：{id}", "From policy: {id}", { id: service.policyId })
+                              : undefined
+                          }
+                        >
+                          {keyServiceGrantText(service)}
+                        </td>
+                        <td title={keyServiceBlockedReason(service) || undefined}>
+                          {keyServiceCollectionText(service)}
+                        </td>
+                        <td>
+                          {keyServiceAbnormalStage(service) ? (
+                            <span className={styles.stageBadge}>
+                              {keyServiceAbnormalStage(service)}
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className={styles.actionsCell}>
+                          <div className={styles.actionsRow}>
+                          {service.grant !== "granted" ? (
                             <button
                               type="button"
                               className={styles.primaryButton}
-                              disabled={putPolicy.isPending}
-                              onClick={() => decide("grant", service)}
+                              disabled={putGrants.isPending}
+                              onClick={() => decide("grant", [service.key])}
                             >
-                              {pendingPolicyId === grantId
-                                ? t("批准中…", "Approving…")
-                                : t("批准", "Approve")}
+                              {t("允许", "Allow")}
                             </button>
+                          ) : null}
+                          {service.grant !== "denied" ? (
                             <button
                               type="button"
                               className={styles.secondaryButton}
-                              disabled={putPolicy.isPending}
-                              onClick={() => decide("deny", service)}
+                              disabled={putGrants.isPending}
+                              onClick={() => decide("deny", [service.key])}
                             >
-                              {pendingPolicyId === denyId
-                                ? t("忽略中…", "Ignoring…")
-                                : t("忽略", "Ignore")}
+                              {t("禁止", "Deny")}
                             </button>
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          ) : null}
+                          {manual ? (
+                            <button
+                              type="button"
+                              className={styles.secondaryButton}
+                              disabled={putGrants.isPending}
+                              title={t(
+                                "清除该实例的人工决定，回到类型默认",
+                                "Clear the manual decision and fall back to the type default",
+                              )}
+                              onClick={() => decide("inherit", [service.key])}
+                            >
+                              {t("恢复默认", "Default")}
+                            </button>
+                          ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : null}
       </div>
     </div>

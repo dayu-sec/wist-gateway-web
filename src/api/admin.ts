@@ -7314,6 +7314,8 @@ export interface KeyServiceView {
   endpoints: KeyServiceEndpointView[];
   /** `published`（有宿主端点）/ `internal`（只在容器内网）。 */
   exposure: string;
+  /** 有采集面且宿主可达（网关派生）；旧网关不返回时前端近似。 */
+  collectable: boolean;
   containerId: string | null;
   evidence: string[];
   lastSeen: string;
@@ -7321,6 +7323,8 @@ export interface KeyServiceView {
   stage: string;
   /** `none` | `granted` | `denied`。 */
   grant: string;
+  /** `manual`（人工单行/批量）/ `default`（策略默认或未表态）。 */
+  grantSource: string;
   /** `off` | `on` | `paused` | `failing`（**实际**采集状态）。 */
   collection: string;
   /** `off` | `on` | `paused`（状态机**希望**采集器做什么）。 */
@@ -7369,16 +7373,6 @@ export interface KeyCollectionPolicyListView {
   coveredServiceTypes: string[];
 }
 
-/** 写入用的策略（线上是 snake_case；`created_by/created_at` 由网关写，不传）。 */
-export interface KeyCollectionPolicyCommand {
-  policy_id: string;
-  scope: KeyCollectionPolicyScopeView;
-  service_types: string[];
-  action: "grant" | "deny" | "pending";
-  max_instances?: number | null;
-  expires_at?: string | null;
-}
-
 function normalizeKeyServiceExposure(
   value: unknown,
   endpoints: KeyServiceEndpointView[],
@@ -7388,6 +7382,20 @@ function normalizeKeyServiceExposure(
     return value;
   }
   return endpoints.length === 0 ? "internal" : "published";
+}
+
+function normalizeKeyServiceCollectable(
+  value: unknown,
+  serviceType: unknown,
+  endpoints: KeyServiceEndpointView[],
+): boolean {
+  if (typeof value === "boolean") return value;
+  // 旧网关不返回 `collectable`：按已知探针面近似（发布顺序：网关先于前端）。
+  const type = typeof serviceType === "string" ? serviceType : "";
+  return (
+    endpoints.length > 0 &&
+    ["postgres", "mysql", "doris", "kafka"].includes(type)
+  );
 }
 
 function normalizeKeyServiceEndpoint(
@@ -7433,6 +7441,11 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
     ),
     endpoints,
     exposure: normalizeKeyServiceExposure(record.exposure, endpoints),
+    collectable: normalizeKeyServiceCollectable(
+      record.collectable,
+      record.service_type,
+      endpoints,
+    ),
     containerId: nullableString(
       record.container_id,
       `${fieldName}.container_id`,
@@ -7443,6 +7456,11 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
     lastSeen: requiredString(record.last_seen, `${fieldName}.last_seen`),
     stage: requiredString(record.stage, `${fieldName}.stage`),
     grant: requiredString(record.grant, `${fieldName}.grant`),
+    // 旧网关不返回 `grant_source`：按「没有手动例外」处理。
+    grantSource:
+      typeof record.grant_source === "string" && record.grant_source.trim() !== ""
+        ? record.grant_source
+        : "default",
     collection: requiredString(record.collection, `${fieldName}.collection`),
     intent: requiredString(record.intent, `${fieldName}.intent`),
     policyId: nullableString(record.policy_id, `${fieldName}.policy_id`),
@@ -7559,7 +7577,36 @@ export interface KeyServiceFilter {
   hostId?: string;
 }
 
-/** 关键服务实例清单（`?grant=` / `?host_id=` 等可只取子集）。 */
+/** 实例级人工授权：允许 / 禁止 / 恢复默认。 */
+export interface KeyServiceGrantCommand {
+  keys: string[];
+  action: "grant" | "deny" | "inherit";
+}
+
+export interface KeyServiceGrantResult {
+  updated: number;
+  totalOverrides: number;
+}
+
+/** 批量写实例级例外（`grants.json`）；订阅端下一拍调和。 */
+export async function putKeyServiceGrants(
+  command: KeyServiceGrantCommand,
+): Promise<KeyServiceGrantResult> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/key-services/grants",
+    { method: "POST", body: JSON.stringify(command) },
+  );
+  const root = requiredRecord(payload, "keyServiceGrants");
+  return {
+    updated: requiredNumber(root.updated, "keyServiceGrants.updated"),
+    totalOverrides: requiredNumber(
+      root.total_overrides,
+      "keyServiceGrants.total_overrides",
+    ),
+  };
+}
+
+/** 实例清单（`?grant=` / `?host_id=` 等可只取子集）。 */
 export async function fetchKeyServices(
   filter?: KeyServiceFilter,
 ): Promise<KeyServiceListView> {
@@ -7587,36 +7634,6 @@ export async function fetchKeyServiceCandidates(): Promise<KeyServiceListView> {
 export async function fetchKeyCollectionPolicies(): Promise<KeyCollectionPolicyListView> {
   const payload = await requestJson<unknown>(
     "/api/v1/admin/key-collection-policies",
-  );
-  return normalizeKeyCollectionPolicyList(payload);
-}
-
-/** 新增 / 按 `policy_id` 覆盖一条策略（人工批准）。 */
-export async function putKeyCollectionPolicy(
-  policy: KeyCollectionPolicyCommand,
-): Promise<KeyCollectionPolicyListView> {
-  const payload = await requestJson<unknown>(
-    "/api/v1/admin/key-collection-policies",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        policy_id: policy.policy_id,
-        // 线的 scope 是 snake_case；前端内部统一用 camelCase，这里做一次转换。
-        scope: {
-          host_ids: policy.scope.hostIds,
-          tenant_ids: policy.scope.tenantIds,
-          environment_ids: policy.scope.environmentIds,
-        },
-        service_types: policy.service_types,
-        action: policy.action,
-        ...(policy.max_instances === null || policy.max_instances === undefined
-          ? {}
-          : { max_instances: policy.max_instances }),
-        ...(policy.expires_at === null || policy.expires_at === undefined
-          ? {}
-          : { expires_at: policy.expires_at }),
-      }),
-    },
   );
   return normalizeKeyCollectionPolicyList(payload);
 }

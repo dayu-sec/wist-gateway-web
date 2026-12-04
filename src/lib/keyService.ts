@@ -1,4 +1,4 @@
-import type { KeyCollectionPolicyCommand, KeyServiceView } from "../api";
+import type { KeyServiceView } from "../api";
 import { dateLocale, t } from "../i18n";
 
 /**
@@ -44,28 +44,64 @@ export function keyServiceGrantLabel(grant: string): string {
   }
 }
 
-export function keyServiceIntentLabel(intent: string): string {
-  switch (intent) {
+/** 授权列文案：区分「手动」（单行/批量）与「默认」（策略或不表态）。 */
+export function keyServiceGrantText(service: KeyServiceView): string {
+  const base = keyServiceGrantLabel(service.grant);
+  if (service.grant === "none") return base;
+  return service.grantSource === "manual"
+    ? t("{base}（手动）", "{base} (manual)", { base })
+    : t("{base}（默认）", "{base} (default)", { base });
+}
+
+/** 可采集：有采集面且有宿主端点（网关派生 `collectable`）。 */
+export function keyServiceCollectable(service: KeyServiceView): boolean {
+  if (typeof service.collectable === "boolean") return service.collectable;
+  // 旧网关没有该字段时的近似口径（发布顺序：网关先于前端）；探针清单以网关为准。
+  return (
+    service.endpoints.length > 0 &&
+    ["postgres", "mysql", "doris", "kafka"].includes(service.serviceType)
+  );
+}
+
+/** 「采集」一列：实际状态 + 不可采的原因合在一起（不再拆两列占宽度）。 */
+export function keyServiceCollectionText(service: KeyServiceView): string {
+  switch (service.collection) {
     case "on":
-      return t("希望采集", "Wants collection");
+      return t("采集中", "Collecting");
+    case "failing":
+      return t("采集失败", "Failing");
     case "paused":
-      return t("暂停", "Paused");
+      return t("已暂停", "Paused");
     default:
-      return t("不采", "Off");
+      break;
+  }
+  if (!keyServiceCollectable(service)) {
+    return service.endpoints.length === 0
+      ? t("未采 · 宿主不可达", "Off · unreachable")
+      : t("未采 · 无采集面", "Off · no collector");
+  }
+  return t("未采 · 待下发", "Off · pending dispatch");
+}
+
+/** 阶段只在「异常」时占位：候选/在用已经由授权列说明了。 */
+export function keyServiceAbnormalStage(service: KeyServiceView): string | null {
+  switch (service.stage) {
+    case "suspect":
+    case "pending_revoke":
+    case "revoked":
+    case "ignored":
+      return keyServiceStageLabel(service.stage);
+    default:
+      return null;
   }
 }
 
-export function keyServiceCollectionLabel(collection: string): string {
-  switch (collection) {
-    case "on":
-      return t("采集中", "Collecting");
-    case "paused":
-      return t("已暂停", "Paused");
-    case "failing":
-      return t("采集失败", "Failing");
-    default:
-      return t("未采", "Off");
-  }
+/** 不可采集的原因（给 title 用）：无端点 = 宿主不可达；有端点 = 该类型暂无采集面。 */
+export function keyServiceBlockedReason(service: KeyServiceView): string {
+  if (keyServiceCollectable(service)) return "";
+  return service.endpoints.length === 0
+    ? t("宿主不可达（内部资源）", "Unreachable from the host (internal)")
+    : t("该类型暂无采集面", "No collector for this type yet");
 }
 
 export function keyPolicyActionLabel(action: string): string {
@@ -115,33 +151,6 @@ export function keyServiceEndpointsText(service: KeyServiceView): string {
         `${endpoint.bindIp}:${endpoint.port}/${endpoint.protocol}`,
     )
     .join(" · ");
-}
-
-/** 两个入口共用同一个策略 id：同主机同类型的批准/忽略只有一个覆盖位。 */
-export function keyServicePolicyId(
-  action: "grant" | "deny",
-  service: KeyServiceView,
-): string {
-  return `ui-${action}-${service.hostId}-${service.serviceType}`
-    .toLowerCase()
-    .replace(/[^a-z0-9_.:-]+/g, "-");
-}
-
-/** 批准/忽略请求的操作对象（scope = 这台主机 × 这个类型）。 */
-export function keyServicePolicyCommand(
-  action: "grant" | "deny",
-  service: KeyServiceView,
-): KeyCollectionPolicyCommand {
-  return {
-    policy_id: keyServicePolicyId(action, service),
-    scope: {
-      tenantIds: [],
-      environmentIds: [],
-      hostIds: [service.hostId],
-    },
-    service_types: [service.serviceType],
-    action,
-  };
 }
 
 /** 时间列统一到「月/日 时:分」；空值与坏值都渲染成 `—`。 */

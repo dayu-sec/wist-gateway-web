@@ -1,38 +1,37 @@
 import { useMemo, useState } from "react";
-import { ApiError, type KeyServiceView } from "../api";
+import { ApiError } from "../api";
 import {
   useDeleteKeyCollectionPolicy,
   useKeyCollectionPolicies,
   useKeyServiceCandidates,
   useKeyServices,
-  usePutKeyCollectionPolicy,
+  usePutKeyServiceGrants,
 } from "../hooks";
 import { t } from "../i18n";
 import {
   formatKeyServiceTimestamp,
   keyPolicyActionLabel,
-  keyServiceCollectionLabel,
+  keyServiceAbnormalStage,
+  keyServiceBlockedReason,
+  keyServiceCollectionText,
   keyServiceEndpointsText,
-  keyServiceGrantLabel,
-  keyServiceIntentLabel,
+  keyServiceGrantText,
   keyServiceIsInternal,
-  keyServicePolicyCommand,
-  keyServicePolicyId,
-  keyServiceStageLabel,
 } from "../lib/keyService";
+import { useRowSelection } from "../lib/rowSelection";
 import styles from "./SubsystemKeyServicePage.module.css";
 
 /**
  * 「关键服务」页（路由 `/key-services`）：
  *
  * 1. **候选**（默认）：网关从 DSNAP 判出来、但还没有任何策略表态的服务 —— 人工批准队列；
- * 2. **全部实例**：已授权 / 已拒绝 / 慢减中的服务，连状态机阶段与采集意愿一起看；
- * 3. **预授权策略**：当前生效的策略集合，可删除（删到空 = 关掉全部预授权）。
+ * 2. **全部实例**：已授权 / 已拒绝 / 慢减中的服务，连状态机阶段与采集状态一起看；
+ * 3. **采集默认**：生效的策略集合（站点种子），可删除；产品不再预置。
  *
  * 关键语义（设计稿 `key-service-collection.md`）：
  * - 授权与采集**正交**：「已授权」不等于「在采」—— 缺凭据/探针时 `granted + off` 是常态；
- * - 批准走**预授权**：一次策略，实例自动跟随；页面上的「批准」就是在写一条
- *   `scope = 这台机器 × 这个类型` 的 grant 策略，不是逐实例的一次性开关；
+ * - 授权的最小单位是**实例**：单行或勾选批量「允许 / 禁止 / 恢复默认」，写的是
+ *   `grants.json` 里的实例级例外；策略只提供「类型默认」（默认不采）；
  * - 撤销是状态机自动做的（快增慢减），这里不需要人工点「停止采集」。
  */
 type Tab = "candidates" | "all";
@@ -75,8 +74,9 @@ export function SubsystemKeyServicePage() {
   const candidates = useKeyServiceCandidates();
   const all = useKeyServices();
   const policies = useKeyCollectionPolicies();
-  const putPolicy = usePutKeyCollectionPolicy();
+  const putGrants = usePutKeyServiceGrants();
   const deletePolicy = useDeleteKeyCollectionPolicy();
+  const selection = useRowSelection();
 
   const list = tab === "candidates" ? candidates : all;
   const services = useMemo(() => {
@@ -89,14 +89,28 @@ export function SubsystemKeyServicePage() {
         ),
       );
   }, [list.data]);
+  const rowKeys = services.map((service) => service.key);
+  const selectedKeys = selection.selectedKeys(rowKeys);
+  // 「恢复默认」只对人工作过的实例有意义；否则只是把已有默认又提交一遍（updated=0）。
+  const selectedManualKeys = services
+    .filter(
+      (service) =>
+        selection.isSelected(service.key) && service.grantSource === "manual",
+    )
+    .map((service) => service.key);
 
-  const decide = (action: "grant" | "deny", service: KeyServiceView) => {
-    putPolicy.mutate(keyServicePolicyCommand(action, service));
+  const decide = (action: "grant" | "deny" | "inherit", keys: string[]) => {
+    if (keys.length === 0) return;
+    putGrants.mutate(
+      { keys, action },
+      { onSuccess: () => selection.clear() },
+    );
   };
 
-  const pendingPolicyId = putPolicy.isPending
-    ? putPolicy.variables?.policy_id
-    : undefined;
+  const switchTab = (next: Tab) => {
+    selection.clear();
+    setTab(next);
+  };
 
   return (
     <div className={styles.container}>
@@ -105,8 +119,8 @@ export function SubsystemKeyServicePage() {
           <h1 className={styles.pageTitle}>{t("关键服务", "Key services")}</h1>
           <p className={styles.pageSummary}>
             {t(
-              "网关从每台机器的发现快照里识别关键服务（PostgreSQL、Kafka、nginx…），再按预授权策略决定要不要开启对应的采集面。批准一次策略，命中它的实例会自动跟随；撤销由状态机按“快增慢减”自动完成。",
-              "The gateway identifies key services (PostgreSQL, Kafka, nginx, …) from each machine's discovery snapshot, then uses pre-authorization policies to decide which collection faces to open. Approve a policy once and matching instances follow automatically; revocation is handled by the state machine with fast-add / slow-remove.",
+              "网关从每台机器的发现快照里识别关键服务（PostgreSQL、Kafka、nginx…）。授权以**实例**为单位：单行或勾选批量「允许 / 禁止 / 恢复默认」；策略只提供类型默认（默认不采）。撤销由状态机按“快增慢减”自动完成。",
+              "The gateway identifies key services (PostgreSQL, Kafka, nginx, …) from each machine's discovery snapshot. Grants are per instance: allow / deny / reset to default on a row or in bulk; policies only provide type defaults (no collection by default). Revocation is handled by the state machine with fast-add / slow-remove.",
             )}
           </p>
           {list.data?.generatedAt ? (
@@ -124,12 +138,19 @@ export function SubsystemKeyServicePage() {
           </div>
         ) : null}
 
-        {putPolicy.isSuccess ? (
+        {putGrants.isSuccess ? (
           <div className={styles.notice} role="status">
             {t(
-              "策略已写入。状态机在下一轮轮询（约 10 秒）后重新判定，届时候选会转为已授权；采集面是否真的开起来取决于凭据与探针。",
-              "Policy written. The state machine re-evaluates on its next tick (about 10 seconds); the candidate then becomes granted. Whether collection actually starts still depends on credentials and probes.",
+              "已提交（{n} 个实例）。状态机在下一轮轮询（约 10 秒）后重新判定；采集面是否真的开起来取决于凭据与探针。",
+              "Submitted ({n} instances). The state machine re-evaluates on its next tick (about 10 seconds); whether collection actually starts still depends on credentials and probes.",
+              { n: putGrants.data.updated },
             )}
+          </div>
+        ) : null}
+
+        {putGrants.isError ? (
+          <div className={styles.errorBanner} role="alert">
+            {loadErrorMessage(putGrants.error)}
           </div>
         ) : null}
 
@@ -139,7 +160,7 @@ export function SubsystemKeyServicePage() {
             role="tab"
             aria-selected={tab === "candidates"}
             className={`${styles.tab} ${tab === "candidates" ? styles.tabActive : ""}`}
-            onClick={() => setTab("candidates")}
+            onClick={() => switchTab("candidates")}
           >
             {t("待授权候选", "Candidates")}
             <span className={styles.tabCount}>
@@ -151,7 +172,7 @@ export function SubsystemKeyServicePage() {
             role="tab"
             aria-selected={tab === "all"}
             className={`${styles.tab} ${tab === "all" ? styles.tabActive : ""}`}
-            onClick={() => setTab("all")}
+            onClick={() => switchTab("all")}
           >
             {t("全部实例", "All instances")}
             <span className={styles.tabCount}>{all.data?.counts.total ?? 0}</span>
@@ -170,8 +191,8 @@ export function SubsystemKeyServicePage() {
                 ? t("正在读取…", "Loading…")
                 : tab === "candidates"
                   ? t(
-                      "没有策略表态的服务。批准 = 为这台机器的这个类型写一条授权策略。",
-                      "Services without a policy decision. Approving writes a grant policy for this host and type.",
+                      "还没有人表态的服务。允许/禁止只影响选中的这些实例；要让一整类服务以后自动放行，用「采集默认」里的策略。",
+                      "Services nobody has decided on yet. Allow/deny affects only the selected instances; to auto-allow a whole class later, use a policy under “Collection defaults”.",
                     )
                   : t(
                       "授权与采集是两个维度：「已授权」不等于「在采」。",
@@ -190,8 +211,8 @@ export function SubsystemKeyServicePage() {
               <span>
                 {tab === "candidates"
                   ? t(
-                      "新发现的中间件会先出现在这里；默认策略已覆盖的类型会直接进入「已授权」，不会占用候选。",
-                      "Newly discovered middleware shows up here first; types covered by a default policy go straight to granted and never appear as candidates.",
+                      "新发现的中间件会先出现在这里，默认不采；允许/禁止可以单行或勾选批量。",
+                      "Newly discovered middleware shows up here first and is not collected by default; allow/deny on a row or in bulk.",
                     )
                   : t(
                       "需要 agentd 上报发现快照（DSNAP）且网关已开启关键服务订阅；快照每约 5 分钟更新一次。",
@@ -202,118 +223,191 @@ export function SubsystemKeyServicePage() {
           ) : null}
 
           {services.length > 0 ? (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>{t("主机", "Host")}</th>
-                    <th>{t("类型", "Type")}</th>
-                    <th>{t("版本", "Version")}</th>
-                    <th>{t("端点", "Endpoints")}</th>
-                    {tab === "candidates" ? (
-                      <>
-                        <th>{t("身份", "Identity")}</th>
-                        <th>{t("首次发现", "First seen")}</th>
-                        <th className={styles.actionsHead}>{t("操作", "Actions")}</th>
-                      </>
-                    ) : (
-                      <>
-                        <th>{t("阶段", "Stage")}</th>
-                        <th>{t("授权", "Grant")}</th>
-                        <th>{t("采集意愿", "Intent")}</th>
-                        <th>{t("实际采集", "Collection")}</th>
-                        <th>{t("策略", "Policy")}</th>
-                      </>
+            <>
+              {selectedKeys.length > 0 ? (
+                <div className={styles.batchBar} role="region" aria-label={t("批量授权", "Batch grant")}>
+                  <span className={styles.batchCount}>
+                    {t("已选 {n} 个", "{n} selected", { n: selectedKeys.length })}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    disabled={putGrants.isPending}
+                    onClick={() => decide("grant", selectedKeys)}
+                  >
+                    {t("允许采集", "Allow")}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={putGrants.isPending}
+                    onClick={() => decide("deny", selectedKeys)}
+                  >
+                    {t("禁止采集", "Deny")}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={putGrants.isPending || selectedManualKeys.length === 0}
+                    title={t(
+                      "只清除选中实例里的人工决定；没有人工决定的实例不受影响",
+                      "Only clears manual decisions among the selected instances",
                     )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {services.map((service) => {
-                    const grantId = keyServicePolicyId("grant", service);
-                    const denyId = keyServicePolicyId("deny", service);
-                    return (
-                      <tr key={service.key}>
-                        <td className={styles.mono}>{service.hostId}</td>
-                        <td>
-                          <span className={styles.typeName}>
-                            {service.serviceType}
-                          </span>
-                          {keyServiceIsInternal(service) ? (
-                            <span className={styles.internalBadge}>
-                              {t("内部资源", "Internal")}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td>{service.version ?? "—"}</td>
-                        <td className={styles.mono}>{keyServiceEndpointsText(service)}</td>
-                        {tab === "candidates" ? (
-                          <>
-                            <td>
-                              <span className={styles.identity}>
-                                {service.identity.kind}: {service.identity.value}
+                    onClick={() => decide("inherit", selectedManualKeys)}
+                  >
+                    {t("恢复默认", "Reset to default")}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={selection.clear}
+                  >
+                    {t("取消选择", "Clear")}
+                  </button>
+                </div>
+              ) : null}
+
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th className={styles.checkCell}>
+                        <input
+                          type="checkbox"
+                          aria-label={t("全选", "Select all")}
+                          checked={selection.allSelected(rowKeys)}
+                          onChange={() => selection.toggleAll(rowKeys)}
+                        />
+                      </th>
+                      <th>{t("主机", "Host")}</th>
+                      <th>{t("服务", "Service")}</th>
+                      <th>{t("位置", "Location")}</th>
+                      <th>{t("授权", "Grant")}</th>
+                      <th>{t("采集", "Collection")}</th>
+                      <th>{t("状态", "State")}</th>
+                      <th className={styles.actionsHead}>{t("操作", "Actions")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {services.map((service) => {
+                      const manual = service.grantSource === "manual";
+                      return (
+                        <tr
+                          key={service.key}
+                          className={
+                            selection.isSelected(service.key)
+                              ? styles.rowSelected
+                              : undefined
+                          }
+                        >
+                          <td className={styles.checkCell}>
+                            <input
+                              type="checkbox"
+                              aria-label={t("选择 {key}", "Select {key}", {
+                                key: service.key,
+                              })}
+                              checked={selection.isSelected(service.key)}
+                              onChange={() => selection.toggle(service.key)}
+                            />
+                          </td>
+                          <td className={styles.mono}>{service.hostId}</td>
+                          <td>
+                            <div className={styles.serviceName}>
+                              <span className={styles.typeName}>
+                                {service.serviceType}
                               </span>
-                            </td>
-                            <td title={service.firstSeenAt}>
-                              {formatKeyServiceTimestamp(service.firstSeenAt)}
-                            </td>
-                            <td className={styles.actionsCell}>
+                              {keyServiceIsInternal(service) ? (
+                                <span className={styles.internalBadge}>
+                                  {t("内部资源", "Internal")}
+                                </span>
+                              ) : null}
+                            </div>
+                            <span className={styles.serviceMeta}>
+                              {service.version ?? "—"}
+                              {service.identity.value !== service.serviceType
+                                ? ` · ${service.identity.kind}:${service.identity.value}`
+                                : ""}
+                            </span>
+                          </td>
+                          <td className={styles.mono}>
+                            {keyServiceEndpointsText(service)}
+                          </td>
+                          <td
+                            title={
+                              service.policyId
+                                ? t("来自策略：{id}", "From policy: {id}", {
+                                    id: service.policyId,
+                                  })
+                                : undefined
+                            }
+                          >
+                            {keyServiceGrantText(service)}
+                          </td>
+                          <td title={keyServiceBlockedReason(service) || undefined}>
+                            {keyServiceCollectionText(service)}
+                          </td>
+                          <td>
+                            {keyServiceAbnormalStage(service) ? (
+                              <span className={styles.stageBadge}>
+                                {keyServiceAbnormalStage(service)}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td className={styles.actionsCell}>
+                          <div className={styles.actionsRow}>
+                            {service.grant !== "granted" ? (
                               <button
                                 type="button"
                                 className={styles.primaryButton}
-                                disabled={putPolicy.isPending}
-                                onClick={() => decide("grant", service)}
+                                disabled={putGrants.isPending}
+                                onClick={() => decide("grant", [service.key])}
                               >
-                                {pendingPolicyId === grantId
-                                  ? t("批准中…", "Approving…")
-                                  : t("批准", "Approve")}
+                                {t("允许", "Allow")}
                               </button>
+                            ) : null}
+                            {service.grant !== "denied" ? (
                               <button
                                 type="button"
                                 className={styles.secondaryButton}
-                                disabled={putPolicy.isPending}
-                                onClick={() => decide("deny", service)}
+                                disabled={putGrants.isPending}
+                                onClick={() => decide("deny", [service.key])}
                               >
-                                {pendingPolicyId === denyId
-                                  ? t("忽略中…", "Ignoring…")
-                                  : t("忽略", "Ignore")}
+                                {t("禁止", "Deny")}
                               </button>
-                            </td>
-                          </>
-                        ) : (
-                          <>
-                            <td>{keyServiceStageLabel(service.stage)}</td>
-                            <td>{keyServiceGrantLabel(service.grant)}</td>
-                            <td>{keyServiceIntentLabel(service.intent)}</td>
-                            <td>{keyServiceCollectionLabel(service.collection)}</td>
-                            <td className={styles.mono}>
-                              {service.policyId ?? "—"}
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-
-          {putPolicy.isError ? (
-            <div className={styles.errorBanner} role="alert">
-              {loadErrorMessage(putPolicy.error)}
-            </div>
+                            ) : null}
+                            {manual ? (
+                              <button
+                                type="button"
+                                className={styles.secondaryButton}
+                                disabled={putGrants.isPending}
+                                onClick={() => decide("inherit", [service.key])}
+                              >
+                                {t("恢复默认", "Default")}
+                              </button>
+                            ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : null}
         </section>
 
         <section className={styles.panel} aria-labelledby="key-policy-title">
           <header className={styles.panelHead}>
             <h2 className={styles.panelTitle} id="key-policy-title">
-              {t("预授权策略", "Pre-authorization policies")}
+              {t("采集默认", "Collection defaults")}
             </h2>
             <span className={styles.panelHint}>
               {t(
-                "人工批准一次，命中即自动授权。删除最后一条 = 关掉全部预授权（实例回到候选）。",
-                "Approved once by a human; matching instances are granted automatically. Deleting the last one disables all pre-authorization (instances go back to candidates).",
+                "按类型（可选按主机）预设默认值：命中即自动允许。产品默认不预置任何规则 —— 删除最后一条 = 回到全部「不采」。",
+                "Preset defaults by type (optionally per host): matching instances are allowed automatically. Nothing is preset by the product; deleting the last policy means everything is back to “not collected”.",
               )}
             </span>
           </header>

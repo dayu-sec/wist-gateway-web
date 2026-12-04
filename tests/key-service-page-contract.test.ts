@@ -7,12 +7,16 @@ import {
   fetchKeyServices,
   normalizeKeyCollectionPolicyList,
   normalizeKeyServiceList,
-  putKeyCollectionPolicy,
+  putKeyServiceGrants,
   type KeyServiceView,
 } from "../src/api/admin";
 import {
+  keyServiceAbnormalStage,
+  keyServiceBlockedReason,
+  keyServiceCollectionText,
   keyServiceContainerName,
   keyServiceEndpointsText,
+  keyServiceGrantText,
   keyServiceStageLabel,
 } from "../src/lib/keyService";
 
@@ -42,11 +46,13 @@ const listPayload = {
       identity: { kind: "image", value: "postgres" },
       endpoints: [{ protocol: "tcp", bind_ip: "0.0.0.0", port: 5432 }],
       exposure: "published",
+      collectable: true,
       container_id: "c1",
       evidence: ["source=image_tag"],
       last_seen: "2026-12-04T10:00:00Z",
       stage: "active",
       grant: "granted",
+      grant_source: "manual",
       collection: "off",
       intent: "on",
       policy_id: "builtin-databases",
@@ -110,7 +116,9 @@ assert(
     postgres.endpoints[0].port === 5432 &&
     postgres.intent === "on" &&
     postgres.policyId === "builtin-databases" &&
-    postgres.exposure === "published",
+    postgres.exposure === "published" &&
+    postgres.collectable === true &&
+    postgres.grantSource === "manual",
   "key-service view fields were not normalized",
 );
 const nginx = list.services[1];
@@ -120,6 +128,20 @@ assert(
 );
 // 旧网关不返回 `exposure`：按 endpoints 推同一口径（空 = 内部资源）。
 assert(nginx.exposure === "internal", "missing exposure must fall back to internal");
+// 旧网关不返回 `collectable`：没端点一律不可采。
+assert(nginx.collectable === false, "empty endpoints must not be collectable");
+const legacy = normalizeKeyServiceList({
+  ...listPayload,
+  services: [
+    { ...listPayload.services[0], collectable: undefined },
+    { ...listPayload.services[0], service_type: "redis", collectable: undefined },
+  ],
+});
+assert(
+  legacy.services[0].collectable === true &&
+    legacy.services[1].collectable === false,
+  "legacy fallback: 有端点的 PG 可采，暂无探针的 redis 不可采",
+);
 const explicitInternal = normalizeKeyServiceList({
   ...listPayload,
   services: [{ ...listPayload.services[0], exposure: "internal" }],
@@ -142,6 +164,7 @@ const internalView: KeyServiceView = {
   identity: { kind: "image", value: "postgres" },
   endpoints: [],
   exposure: "internal",
+  collectable: false,
   containerId: "c9",
   evidence: [
     "source=image_tag",
@@ -151,6 +174,7 @@ const internalView: KeyServiceView = {
   lastSeen: "2026-12-04T10:00:00Z",
   stage: "active",
   grant: "granted",
+  grantSource: "default",
   collection: "off",
   intent: "on",
   policyId: "builtin-databases",
@@ -175,6 +199,37 @@ assert(
   "拿不到容器名时不能凭空说「容器内网」",
 );
 
+// ①c 「采集」一列：实际状态与不可采原因合在一起（不再拆两列）。
+assert(
+  keyServiceCollectionText(postgres) === "未采 · 待下发" &&
+    keyServiceCollectionText(internalView) === "未采 · 宿主不可达" &&
+    keyServiceCollectionText({ ...postgres, serviceType: "nginx", collectable: false }) ===
+      "未采 · 无采集面",
+  "采集列的合并文案不对",
+);
+assert(
+  keyServiceAbnormalStage({ ...postgres, stage: "suspect" }) === "疑似消失" &&
+    keyServiceAbnormalStage(postgres) === null,
+  "只有异常阶段才占位",
+);
+assert(
+  keyServiceBlockedReason(internalView) === "宿主不可达（内部资源）" &&
+    keyServiceBlockedReason({ ...postgres, collectable: false }) ===
+      "该类型暂无采集面",
+  "不可采集的原因要分开：宿主不可达 / 无采集面",
+);
+assert(
+  keyServiceBlockedReason(postgres) === "",
+  "可采集时不应给出阻塞原因",
+);
+
+assert(
+  keyServiceGrantText(postgres) === "已授权（手动）" &&
+    keyServiceGrantText(internalView) === "已授权（默认）" &&
+    keyServiceGrantText({ ...internalView, grant: "none" }) === "未表态",
+  "授权列要区分手动 / 默认，未表态不加后缀",
+);
+
 // ② 策略归一化（scope 的空维度 = 不限）。
 const policies = normalizeKeyCollectionPolicyList(policyPayload);
 assert(
@@ -191,7 +246,13 @@ const calls: { url: string; init?: RequestInit }[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
   calls.push({ url, init });
-  return Response.json(url.includes("key-collection-policies") ? policyPayload : listPayload);
+  return Response.json(
+    url.includes("key-collection-policies")
+      ? policyPayload
+      : url.includes("/key-services/grants")
+        ? { updated: 1, total_overrides: 2 }
+        : listPayload,
+  );
 }) as typeof fetch;
 
 await fetchKeyServiceCandidates();
@@ -212,32 +273,26 @@ assert(
   "host filter must be sent as host_id (主机 tab 靠它取单机数据)",
 );
 
-await putKeyCollectionPolicy({
-  policy_id: "ui-grant-host-2-nginx",
-  scope: { tenantIds: [], environmentIds: [], hostIds: ["host-2"] },
-  service_types: ["nginx"],
-  action: "grant",
+await putKeyServiceGrants({
+  keys: ["host-2::nginx::80"],
+  action: "deny",
 });
 const post = calls.at(-1);
 assert(
-  post?.url === "/api/v1/admin/key-collection-policies" && post.init?.method === "POST",
-  "approving must POST a policy",
+  post?.url === "/api/v1/admin/key-services/grants" &&
+    post.init?.method === "POST",
+  "允许/禁止/恢复默认 must POST instance grants",
 );
 assert(
   post?.init?.body ===
-    JSON.stringify({
-      policy_id: "ui-grant-host-2-nginx",
-      scope: { host_ids: ["host-2"], tenant_ids: [], environment_ids: [] },
-      service_types: ["nginx"],
-      action: "grant",
-    }),
-  "policy body must use the wire (snake_case) shape",
+    JSON.stringify({ keys: ["host-2::nginx::80"], action: "deny" }),
+  "grant body must be { keys, action }",
 );
 
-await deleteKeyCollectionPolicy("ui-grant-host-2-nginx");
+await deleteKeyCollectionPolicy("seed-postgres");
 const del = calls.at(-1);
 assert(
-  del?.url === "/api/v1/admin/key-collection-policies/ui-grant-host-2-nginx" &&
+  del?.url === "/api/v1/admin/key-collection-policies/seed-postgres" &&
     del.init?.method === "DELETE",
   "deleting must DELETE by policy id",
 );
@@ -273,6 +328,63 @@ assert(
     hostPage.includes("internalBadge"),
   "全局页与主机页都要标出「内部资源」",
 );
+// 「采集意愿」/「可采集」/「实际采集」三列已合并为「采集」：实际状态 + 不可采原因。
+assert(
+  globalPage.includes("keyServiceCollectionText") &&
+    hostPage.includes("keyServiceCollectionText") &&
+    !globalPage.includes("采集意愿") &&
+    !hostPage.includes("采集意愿") &&
+    !globalPage.includes("可采集") &&
+    !hostPage.includes("可采集") &&
+    !globalPage.includes("实际采集") &&
+    !hostPage.includes("实际采集"),
+  "两个页面应使用合并后的「采集」列",
+);
+assert(
+  !hostPage.includes('t("策略", "Policy")'),
+  "主机页实例表不再有独立的「策略」列（id 进悬浮提示）",
+);
+// 授权以实例为单位：行内与批量都走实例级例外（不再写主机 × 类型策略）。
+assert(
+  hostPage.includes("usePutKeyServiceGrants") &&
+    globalPage.includes("usePutKeyServiceGrants") &&
+    hostPage.includes("useRowSelection") &&
+    globalPage.includes("useRowSelection") &&
+    hostPage.includes('decide("grant", [service.key])') &&
+    hostPage.includes('decide("deny", [service.key])') &&
+    hostPage.includes('decide("inherit", [service.key])'),
+  "两个页面都要用实例级授权动作（允许 / 禁止 / 恢复默认）",
+);
+assert(
+  hostPage.includes('t("允许采集", "Allow")') &&
+    hostPage.includes('t("禁止采集", "Deny")') &&
+    hostPage.includes('t("恢复默认", "Reset to default")') &&
+    hostPage.includes("selectedKeys") &&
+    hostPage.includes("toggleAll") &&
+    globalPage.includes("selectedKeys"),
+  "批量操作条（允许 / 禁止 / 恢复默认 + 全选）缺失",
+);
+// sticky 操作列：td 不能改 display（会破坏 sticky），按钮放 .actionsRow。
+assert(
+  read("src/components/SubsystemAgentKeyServicesPage.module.css").includes(".actionsRow") &&
+    read("src/components/SubsystemKeyServicePage.module.css").includes(".actionsRow") &&
+    hostPage.includes("styles.actionsRow") &&
+    globalPage.includes("styles.actionsRow"),
+  "操作列 sticky 结构不对（td 里的按钮要用 .actionsRow 包裹）",
+);
+// 批量「恢复默认」只对有人工决定的实例生效；否则只是一个空操作。
+assert(
+  hostPage.includes("selectedManualKeys") &&
+    globalPage.includes("selectedManualKeys") &&
+    hostPage.includes('decide("inherit", selectedManualKeys)') &&
+    globalPage.includes('decide("inherit", selectedManualKeys)'),
+  "批量恢复默认应对没有人工决定的选中项禁用",
+);
+assert(
+  !hostPage.includes("keyServicePolicyCommand") &&
+    !globalPage.includes("keyServicePolicyCommand"),
+  "页面不应再写主机 × 类型策略",
+);
 assert(
   keyServiceLib.includes("容器内网") &&
     read("src/components/SubsystemKeyServicePage.module.css").includes(".internalBadge") &&
@@ -299,8 +411,8 @@ assert(
 );
 assert(
   hostPage.includes("useAgentKeyServices") &&
-    hostPage.includes("keyServicePolicyCommand"),
-  "主机内页面必须按主机取数、并用共享动作构造策略",
+    hostPage.includes("usePutKeyServiceGrants"),
+  "主机内页面必须按主机取数、并走实例级授权接口",
 );
 assert(
   statusBar.includes('matchPath("/agents/:agentId/key-services"'),

@@ -148,14 +148,29 @@
 }
 
 .actionsHead {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
   text-align: right;
 }
 
 .actionsCell {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+/* 按钮排在单元格里的 flex 行：td 本身保持 table-cell，sticky 才能稳定生效。 */
+.actionsRow {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  white-space: nowrap;
+}
+
+/* 选中行的高亮要盖住 sticky 单元格自己的底色。 */
+.rowSelected .actionsCell {
+  background: var(--accent-soft);
 }
 
 .primaryButton,
@@ -200,4 +215,66 @@
 .secondaryButton:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+/* 批量操作条：选中行后出现在表格上方。 */
+.batchBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  flex-wrap: wrap;
+}
+
+.batchCount {
+  margin-right: 4px;
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.linkButton {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.checkCell {
+  width: 28px;
+  padding-right: 4px;
+}
+
+.rowSelected {
+  background: var(--accent-soft);
+}
+
+/* 服务列：类型 + 版本/身份；两行比三列省宽度。 */
+.serviceName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.serviceMeta {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+/* 异常阶段（疑似消失/待撤销）才占位。 */
+.stageBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }

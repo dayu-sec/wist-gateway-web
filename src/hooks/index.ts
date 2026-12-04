@@ -61,8 +61,8 @@ import {
   fetchKeyServiceCandidates,
   fetchKeyServices,
   type KeyServiceFilter,
-  type KeyCollectionPolicyCommand,
-  putKeyCollectionPolicy,
+  type KeyServiceGrantCommand,
+  putKeyServiceGrants,
   deleteKeyCollectionPolicy,
   fetchKnowledge,
   fetchKnowledgeLocks,
@@ -2365,14 +2365,12 @@ export function useKeyCollectionPolicies() {
   });
 }
 
-/** 新增/覆盖一条策略（人工批准一次，实例自动跟随）。 */
-export function usePutKeyCollectionPolicy() {
+/** 实例级人工授权（单行或批量）：允许 / 禁止 / 恢复默认。 */
+export function usePutKeyServiceGrants() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (policy: KeyCollectionPolicyCommand) =>
-      putKeyCollectionPolicy(policy),
+    mutationFn: (command: KeyServiceGrantCommand) => putKeyServiceGrants(command),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["key-collection-policies"] });
       void queryClient.invalidateQueries({ queryKey: ["key-services"] });
       void queryClient.invalidateQueries({ queryKey: ["key-service-candidates"] });
     },
