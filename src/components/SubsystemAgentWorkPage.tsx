@@ -9,12 +9,12 @@ import {
   useAgentPurpose,
   useAgentRuntimeStatus,
   useAgentWork,
-  useClassifyAgentPurpose,
   useContentCatalog,
   useGrantAllStandingWork,
   useGrantStandingWork,
   useWorkAction,
 } from "../hooks";
+import { AgentPurposeClassifyPanel } from "./AgentPurposeClassifyPanel";
 import { RateLimitNotice } from "./RateLimitNotice";
 import { t, dateLocale } from "../i18n";
 import {
@@ -159,7 +159,6 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
   const grantStanding = useGrantStandingWork(agentId);
   const grantAllStanding = useGrantAllStandingWork(agentId);
   const workAction = useWorkAction(agentId);
-  const classify = useClassifyAgentPurpose(agentId);
 
   const unknownAgent = work.isError && isUnknownAgentError(work.error);
   // 未知 Agent（404）由上面的横幅负责；这里只把**其它**运行态读取错误报出来。
@@ -172,10 +171,7 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
     grantAllStanding.isPending ||
     workAction.isPending;
   const mutationError =
-    grantStanding.error ??
-    grantAllStanding.error ??
-    workAction.error ??
-    classify.error;
+    grantStanding.error ?? grantAllStanding.error ?? workAction.error;
   const notice = mutateNotice({
     all: grantAllStanding.data,
     standing: grantStanding.data,
@@ -190,8 +186,8 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
         badge={
           <span className={styles.scopeBadge}>
             {t(
-              "采集工作：授权 / 确认 / 漂移",
-              "Collection work: grant / confirm / drift",
+              "系统采集：授权 / 确认 / 漂移",
+              "System collection: grant / confirm / drift",
             )}
           </span>
         }
@@ -298,6 +294,18 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
               catalog.error instanceof ApiError && catalog.error.status === 503
             }
             machineClass={purpose.data?.classification?.machineClass ?? null}
+            purposeClassify={
+              purpose.data && !purpose.data.classification ? (
+                <AgentPurposeClassifyPanel
+                  agentId={agentId}
+                  currentClass={null}
+                  suggestedClass={purpose.data.suggestion?.suggestedClass ?? null}
+                  suggestionId={purpose.data.suggestion?.suggestionId ?? null}
+                  hasFacts={purpose.data.factSummary !== null}
+                  platform={purpose.data.factSummary?.os ?? null}
+                />
+              ) : null
+            }
             pending={pending}
             grantAllPending={grantAllStanding.isPending}
             actionError={null}

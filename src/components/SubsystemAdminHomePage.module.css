@@ -22,6 +22,13 @@
   letter-spacing: -0.01em;
 }
 
+/* 页头只说「这一页现在什么状况」；口径与判据都在各自的卡片里，不在这里重复。 */
+.pageSummary {
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: var(--page-summary);
+}
+
 .errorBanner {
   width: calc(100% - 48px);
   max-width: calc(var(--content-max) - 48px);
@@ -35,12 +42,60 @@
   font-weight: 600;
 }
 
+/* 空机队：一块带入口的说明，替掉四张 0 与一张空表。 */
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: calc(100% - 48px);
+  max-width: calc(var(--content-max) - 48px);
+  margin: 0 auto;
+  padding: 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.emptyTitle {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.emptyBody {
+  max-width: var(--prose-max);
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.emptyAction {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  margin-top: 6px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  /* 彩色底上的白字：这是允许写 #fff 的那一类（见 README 主题一节）。 */
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.emptyAction:hover {
+  background: var(--accent-hover);
+}
+
 @media (max-width: 860px) {
   .pageHeader {
     padding: 20px 16px 0;
   }
 
-  .errorBanner {
+  .errorBanner,
+  .emptyState {
     width: calc(100% - 32px);
   }
 }

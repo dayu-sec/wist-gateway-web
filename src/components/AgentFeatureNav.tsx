@@ -3,9 +3,9 @@ import { t } from "../i18n";
 import styles from "./AgentFeatureNav.module.css";
 
 /**
- * 同一台主机下的几个页面（指标 / 关键服务 / 采集工作 / 采集目录 / 用途 / 标签 / 调查 / 处置）。
+ * 同一台主机下的几个页面（指标 / 关键服务 / 系统采集 / 采集目录 / 标签 / 调查 / 处置）。
  *
- * 为什么抽成一个组件：这五页以前各自在标题行里挂三四个「采集工作 →」「用途 →」纯文字
+ * 为什么抽成一个组件：这几页以前各自在标题行里挂三四个「系统采集 →」「采集目录 →」纯文字
  * 链接，条目越加越多、位置各不相同 —— 现场反馈「不成体系、认不出当前在哪一页」
  * （2026-11-03）。抽成同一条 tab 条之后：五页共用一套顺序与措辞（整体性），
  * 当前页高亮并带下划线（辨识度），换页不会换位置。
@@ -18,7 +18,6 @@ export type AgentFeatureKey =
   | "work"
   | "log-sources"
   | "key-services"
-  | "purpose"
   | "labels"
   | "investigations"
   | "response";
@@ -31,11 +30,10 @@ function features(): { key: AgentFeatureKey; label: string }[] {
     // 关键服务紧跟主机指标：它回答「这台机器在跑什么」，是主机画像的第一层，
     // 也是「该采什么」的上游事实。
     { key: "key-services", label: t("关键服务", "Key services") },
-    { key: "work", label: t("采集工作", "Collection work") },
-    // 采集目录紧跟在采集工作后面：它是「这台机器额外采什么」的配置面，
+    { key: "work", label: t("系统采集", "System collection") },
+    // 采集目录紧跟系统采集后面：它是「这台机器额外采什么」的配置面，
     // 与工作清单（平台派了什么）是同一件事的两个人手。
     { key: "log-sources", label: t("采集目录", "Log directories") },
-    { key: "purpose", label: t("用途", "Purpose") },
     { key: "labels", label: t("指标标签", "Metric labels") },
     { key: "investigations", label: t("调查", "Investigation") },
     // 处置在最后：调查是"看"，处置是"动"，顺序上跟在调查之后。

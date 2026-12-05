@@ -39,23 +39,17 @@ function describeRoute(pathname: string): RouteMeta {
       crumbs: [t("主机指标", "Host metrics"), t("指标标签", "Metric labels")],
     };
   }
-  if (matchPath("/agents/:agentId/purpose", pathname)) {
-    return {
-      section: "monitoring",
-      crumbs: [t("主机指标", "Host metrics"), t("Agent 用途", "Agent purpose")],
-    };
-  }
   if (matchPath("/agents/:agentId/work", pathname)) {
     return {
       section: "collection",
-      crumbs: [t("采集工作", "Collection work"), t("工作清单", "Work list")],
+      crumbs: [t("系统采集", "System collection"), t("工作清单", "Work list")],
     };
   }
   if (matchPath("/agents/:agentId/log-sources", pathname)) {
     return {
       section: "collection",
       crumbs: [
-        t("采集工作", "Collection work"),
+        t("系统采集", "System collection"),
         t("采集目录", "Log directories"),
       ],
     };
@@ -100,12 +94,7 @@ function describeRoute(pathname: string): RouteMeta {
     case "/work":
       return {
         section: "collection",
-        crumbs: [t("采集工作", "Collection work")],
-      };
-    case "/key-services":
-      return {
-        section: "collection",
-        crumbs: [t("关键服务", "Key services")],
+        crumbs: [t("系统采集", "System collection")],
       };
     case "/harvest":
       return {

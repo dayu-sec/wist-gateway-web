@@ -1,0 +1,25 @@
+.container {
+  display: grid;
+  /* 卡片是「看单台走势」的视图：趋势图要读得出形状，卡片就不能窄。
+     460px 让 1180 宽的内容区稳定两列（每张 ~584px），中等宽度退成一列。 */
+  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.empty {
+  min-height: 52px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .container {
+    grid-template-columns: 1fr;
+  }
+}

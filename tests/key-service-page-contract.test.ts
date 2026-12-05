@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  deleteKeyCollectionPolicy,
   fetchKeyServiceCandidates,
   fetchKeyServices,
-  normalizeKeyCollectionPolicyList,
   normalizeKeyServiceList,
   putKeyServiceGrants,
   type KeyServiceView,
@@ -20,12 +18,12 @@ import {
   keyServiceStageLabel,
 } from "../src/lib/keyService";
 
-// 契约测试：关键服务页（候选 / 实例 / 预授权策略）。
+// 契约测试：关键服务页（实例 / 实例级授权）。
 //
 // 这里钉住三类容易静默坏掉的东西：
 //   1. 线上是 snake_case，页面只认 camelCase —— 归一化字段一旦漏一个，页面就是空白单元格；
-//   2. 批准/忽略的写入是**策略**（POST），删除是 DELETE —— 路径或请求体变了，前端看不出来；
-//   3. 路由 / 导航 / 面包屑 / README 四处必须同时认这条路由（漏一处就是「点进去未知页面」）。
+//   2. 实例级授权的写入是 POST `/key-services/grants` —— 路径或请求体变了，前端看不出来；
+//   3. 授权只有一个来源（人工），线路上的 `grant_source` / `policy_id` 已随策略机制下线。
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative: string) => readFileSync(join(root, relative), "utf8");
@@ -52,10 +50,8 @@ const listPayload = {
       last_seen: "2026-12-04T10:00:00Z",
       stage: "active",
       grant: "granted",
-      grant_source: "manual",
       collection: "off",
       intent: "on",
-      policy_id: "builtin-databases",
       missed_rounds: 0,
       first_seen_at: "2026-12-04T09:00:00Z",
       updated_at: "2026-12-04T10:00:00Z",
@@ -74,29 +70,11 @@ const listPayload = {
       grant: "none",
       collection: "off",
       intent: "off",
-      policy_id: null,
       missed_rounds: 0,
       first_seen_at: "2026-12-04T09:30:00Z",
       updated_at: "2026-12-04T10:00:00Z",
     },
   ],
-};
-
-const policyPayload = {
-  policies: [
-    {
-      policy_id: "builtin-databases",
-      scope: { tenant_ids: [], environment_ids: [], host_ids: [] },
-      service_types: ["postgres", "mysql", "mongodb", "redis"],
-      action: "grant",
-      expires_at: null,
-      max_instances: null,
-      created_by: "builtin-default",
-      created_at: "",
-    },
-  ],
-  builtin_defaults: [],
-  covered_service_types: ["postgres", "mysql", "mongodb", "redis"],
 };
 
 // ① 实例归一化：snake_case → camelCase，空值不丢形状。
@@ -115,15 +93,18 @@ assert(
     postgres.endpoints[0].bindIp === "0.0.0.0" &&
     postgres.endpoints[0].port === 5432 &&
     postgres.intent === "on" &&
-    postgres.policyId === "builtin-databases" &&
     postgres.exposure === "published" &&
-    postgres.collectable === true &&
-    postgres.grantSource === "manual",
+    postgres.collectable === true,
   "key-service view fields were not normalized",
+);
+// 策略机制 0.64 已删：这两个字段不得再出现在视图里。
+assert(
+  !("policyId" in postgres) && !("grantSource" in postgres),
+  "policyId / grantSource 已下线，视图不应再生出这两个字段",
 );
 const nginx = list.services[1];
 assert(
-  nginx.version === null && nginx.containerId === null && nginx.policyId === null,
+  nginx.version === null && nginx.containerId === null,
   "nullable fields must stay null (not undefined/empty string)",
 );
 // 旧网关不返回 `exposure`：按 endpoints 推同一口径（空 = 内部资源）。
@@ -174,10 +155,8 @@ const internalView: KeyServiceView = {
   lastSeen: "2026-12-04T10:00:00Z",
   stage: "active",
   grant: "granted",
-  grantSource: "default",
   collection: "off",
   intent: "on",
-  policyId: "builtin-databases",
   missedRounds: 0,
   firstSeenAt: "2026-12-04T09:00:00Z",
   updatedAt: "2026-12-04T10:00:00Z",
@@ -224,21 +203,10 @@ assert(
 );
 
 assert(
-  keyServiceGrantText(postgres) === "已授权（手动）" &&
-    keyServiceGrantText(internalView) === "已授权（默认）" &&
+  keyServiceGrantText(postgres) === "已授权" &&
+    keyServiceGrantText(internalView) === "已授权" &&
     keyServiceGrantText({ ...internalView, grant: "none" }) === "未表态",
-  "授权列要区分手动 / 默认，未表态不加后缀",
-);
-
-// ② 策略归一化（scope 的空维度 = 不限）。
-const policies = normalizeKeyCollectionPolicyList(policyPayload);
-assert(
-  policies.policies.length === 1 &&
-    policies.policies[0].action === "grant" &&
-    policies.policies[0].maxInstances === null &&
-    policies.policies[0].scope.hostIds.length === 0 &&
-    policies.coveredServiceTypes.includes("postgres"),
-  "key-collection policy list was not normalized",
+  "授权列只分已授权 / 已拒绝 / 未表态（策略机制已删，不再加手动/默认后缀）",
 );
 
 // ③ 请求路径 / 方法 / 请求体。
@@ -247,11 +215,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
   calls.push({ url, init });
   return Response.json(
-    url.includes("key-collection-policies")
-      ? policyPayload
-      : url.includes("/key-services/grants")
-        ? { updated: 1, total_overrides: 2 }
-        : listPayload,
+    url.includes("/key-services/grants")
+      ? { updated: 1, total_overrides: 2 }
+      : listPayload,
   );
 }) as typeof fetch;
 
@@ -289,120 +255,111 @@ assert(
   "grant body must be { keys, action }",
 );
 
-await deleteKeyCollectionPolicy("seed-postgres");
-const del = calls.at(-1);
-assert(
-  del?.url === "/api/v1/admin/key-collection-policies/seed-postgres" &&
-    del.init?.method === "DELETE",
-  "deleting must DELETE by policy id",
-);
-
-// ④ 路由 / 导航 / 面包屑 / README 四处同时认这条路由。
+// ④ 机队页已删：/key-services 只给旧书签一个重定向，导航 / 面包屑 / README 都不再列它。
+//
+// 为什么删：实例清单与授权都已经在主机页的「关键服务」里（含服务采集子 tab），
+// 机队页剩余的两件事（跨主机候选队列、预授权策略）都不再存在 ——
+// 候选队列按主机看，预授权策略机制已从网关删除。
 const app = read("src/App.tsx");
 const nav = read("src/components/SubsystemAdminTopNavigation.tsx");
 const statusBar = read("src/components/AppStatusBar.tsx");
 const readme = read("README.md");
 assert(
-  app.includes('path="/key-services"') &&
-    app.includes("<SubsystemKeyServicePage />"),
-  "App.tsx 未把 /key-services 挂到页面组件",
+  !existsSync(join(root, "src/components/SubsystemKeyServicePage.tsx")) &&
+    !app.includes("<SubsystemKeyServicePage />"),
+  "机队级关键服务页应已删除（文件 + 路由挂载）",
 );
-assert(nav.includes('to: "/key-services"'), "侧边栏缺少 /key-services 入口");
 assert(
-  statusBar.includes('case "/key-services"'),
-  "面包屑缺少 /key-services 的 case（会显示「未知页面」）",
+  /path="\/key-services"[\s\S]{0,120}Navigate to="\/hosts"/.test(app),
+  "/key-services 应重定向到 /hosts（旧书签不能落在空白页）",
 );
-assert(readme.includes("| `/key-services` |"), "README 路由表缺少 /key-services");
+assert(!nav.includes('to: "/key-services"'), "侧边栏不应再有 /key-services 入口");
+assert(
+  !statusBar.includes('case "/key-services"'),
+  "面包屑不应再有 /key-services 的 case（否则也是死代码）",
+);
+assert(!readme.includes("| `/key-services` |"), "README 路由表不应再有 /key-services");
+assert(
+  !read("src/components/SubsystemAgentKeyServicesPage.tsx").includes(
+    'to="/key-services"',
+  ),
+  "主机页不应再链回已删除的机队页",
+);
 
-// ⑤ 主机页 tab：同一台机器上要有「关键服务」入口。
+// ⑤ 主机页 tab：关键服务只剩这一个入口。
 const featureNav = read("src/components/AgentFeatureNav.tsx");
 const hostPage = read("src/components/SubsystemAgentKeyServicesPage.tsx");
-const globalPage = read("src/components/SubsystemKeyServicePage.tsx");
 const keyServiceLib = read("src/lib/keyService.ts");
 
-// 内部资源（只在容器内网）：两个入口都要能标出来，且端点列不能空着。
+// 内部资源（只在容器内网）：端点列不能空着，且要能和「已授权」区分开。
 assert(
-  globalPage.includes("keyServiceIsInternal") &&
-    hostPage.includes("keyServiceIsInternal") &&
-    globalPage.includes("internalBadge") &&
-    hostPage.includes("internalBadge"),
-  "全局页与主机页都要标出「内部资源」",
+  hostPage.includes("keyServiceIsInternal") &&
+    hostPage.includes("internalBadge") &&
+    keyServiceLib.includes("容器内网") &&
+    read("src/components/SubsystemAgentKeyServicesPage.module.css").includes(
+      ".internalBadge",
+    ),
+  "主机页要标出「内部资源」（文案 / 徽标样式）",
 );
 // 「采集意愿」/「可采集」/「实际采集」三列已合并为「采集」：实际状态 + 不可采原因。
 assert(
-  globalPage.includes("keyServiceCollectionText") &&
-    hostPage.includes("keyServiceCollectionText") &&
-    !globalPage.includes("采集意愿") &&
+  hostPage.includes("keyServiceCollectionText") &&
     !hostPage.includes("采集意愿") &&
-    !globalPage.includes("可采集") &&
     !hostPage.includes("可采集") &&
-    !globalPage.includes("实际采集") &&
     !hostPage.includes("实际采集"),
-  "两个页面应使用合并后的「采集」列",
+  "主机页应使用合并后的「采集」列",
 );
 assert(
   !hostPage.includes('t("策略", "Policy")'),
   "主机页实例表不再有独立的「策略」列（id 进悬浮提示）",
 );
-// 授权以实例为单位：行内与批量都走实例级例外（不再写主机 × 类型策略）。
+// 授权以实例为单位，但只有一个动作面：勾选 → 批量条（行内不再放单例按钮，避免两套语义）。
 assert(
   hostPage.includes("usePutKeyServiceGrants") &&
-    globalPage.includes("usePutKeyServiceGrants") &&
     hostPage.includes("useRowSelection") &&
-    globalPage.includes("useRowSelection") &&
-    hostPage.includes('decide("grant", [service.key])') &&
-    hostPage.includes('decide("deny", [service.key])') &&
-    hostPage.includes('decide("inherit", [service.key])'),
-  "两个页面都要用实例级授权动作（允许 / 禁止 / 恢复默认）",
+    hostPage.includes('decide("grant", selectedKeys)') &&
+    !hostPage.includes("[service.key]"),
+  "主机页应只保留批量授权入口（行内单例按钮已移除）",
 );
 assert(
   hostPage.includes('t("允许采集", "Allow")') &&
     hostPage.includes('t("禁止采集", "Deny")') &&
     hostPage.includes('t("恢复默认", "Reset to default")') &&
     hostPage.includes("selectedKeys") &&
-    hostPage.includes("toggleAll") &&
-    globalPage.includes("selectedKeys"),
+    hostPage.includes("toggleAll"),
   "批量操作条（允许 / 禁止 / 恢复默认 + 全选）缺失",
 );
-// sticky 操作列：td 不能改 display（会破坏 sticky），按钮放 .actionsRow。
+// 实例表不再有操作列（单例动作已并入批量条）。
 assert(
-  read("src/components/SubsystemAgentKeyServicesPage.module.css").includes(".actionsRow") &&
-    read("src/components/SubsystemKeyServicePage.module.css").includes(".actionsRow") &&
-    hostPage.includes("styles.actionsRow") &&
-    globalPage.includes("styles.actionsRow"),
-  "操作列 sticky 结构不对（td 里的按钮要用 .actionsRow 包裹）",
+  !hostPage.includes("styles.actionsHead") &&
+    !hostPage.includes("styles.actionsCell") &&
+    !read("src/components/SubsystemAgentKeyServicesPage.module.css").includes(
+      ".actionsCell",
+    ),
+  "实例表不应再有行内操作列",
 );
 // 批量「恢复默认」只对有人工决定的实例生效；否则只是一个空操作。
 assert(
   hostPage.includes("selectedManualKeys") &&
-    globalPage.includes("selectedManualKeys") &&
-    hostPage.includes('decide("inherit", selectedManualKeys)') &&
-    globalPage.includes('decide("inherit", selectedManualKeys)'),
+    hostPage.includes('decide("inherit", selectedManualKeys)'),
   "批量恢复默认应对没有人工决定的选中项禁用",
 );
 assert(
-  !hostPage.includes("keyServicePolicyCommand") &&
-    !globalPage.includes("keyServicePolicyCommand"),
+  !hostPage.includes("keyServicePolicyCommand"),
   "页面不应再写主机 × 类型策略",
-);
-assert(
-  keyServiceLib.includes("容器内网") &&
-    read("src/components/SubsystemKeyServicePage.module.css").includes(".internalBadge") &&
-    read("src/components/SubsystemAgentKeyServicesPage.module.css").includes(".internalBadge"),
-  "内部资源的端点列文案 / 徽标样式缺失",
 );
 assert(
   featureNav.includes('"key-services"') &&
     featureNav.includes('t("关键服务", "Key services")'),
   "主机页 tab 条缺少「关键服务」",
 );
-// 位置：紧跟「主机指标」、「采集工作」之前（主机画像的第一层）。
+// 位置：紧跟「主机指标」、「系统采集」之前（主机画像的第一层）。
 const metricsAt = featureNav.indexOf('t("主机指标", "Host metrics")');
 const keyServicesAt = featureNav.indexOf('t("关键服务", "Key services")');
-const workAt = featureNav.indexOf('t("采集工作", "Collection work")');
+const workAt = featureNav.indexOf('t("系统采集", "System collection")');
 assert(
   metricsAt >= 0 && keyServicesAt > metricsAt && workAt > keyServicesAt,
-  "「关键服务」应紧跟「主机指标」、排在「采集工作」之前",
+  "「关键服务」应紧跟「主机指标」、排在「系统采集」之前",
 );
 assert(
   app.includes('path="/agents/:agentId/key-services"') &&
@@ -423,4 +380,25 @@ assert(
   "README 缺少主机内关键服务路由",
 );
 
-console.log("key-service page contract: OK (归一化 / 请求形状 / 路由四处)");
+// ⑥ 服务面 / 系统面分流：系统采集页不再展示服务面，服务面在 关键服务 → 服务采集。
+const workView = read("src/components/SubsystemAgentWorkView.tsx");
+assert(
+  hostPage.includes('t("服务实例", "Service instances")') &&
+    hostPage.includes('t("服务采集", "Service collection")') &&
+    hostPage.includes("serviceFamilyOf"),
+  "主机页缺少 服务实例 / 服务采集 子 tab",
+);
+assert(
+  workView.includes("isServiceFamily") &&
+    read("src/lib/collectionScopes.ts").includes("SERVICE_FAMILIES"),
+  "系统采集页要把服务面分流出去",
+);
+assert(
+  featureNav.includes('t("系统采集", "System collection")') &&
+    !featureNav.includes('t("采集工作", "Collection work")'),
+  "主机 tab 应改名为「系统采集」",
+);
+
+console.log(
+  "key-service page contract: OK (归一化 / 请求形状 / 主机页入口 / 机队页与策略已下线)",
+);

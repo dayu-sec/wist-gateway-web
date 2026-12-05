@@ -2,12 +2,13 @@ import type { KeyServiceView } from "../api";
 import { dateLocale, t } from "../i18n";
 
 /**
- * 关键服务的**展示与动作构造**（全局页与主机内 tab 共用）。
+ * 关键服务的**展示**（主机内的「关键服务」tab 用）。
  *
- * 为什么抽出来：同一批状态在「关键服务」全局页与「主机 → 关键服务」tab 上都会出现，
- * 两处各写一份 label 必然漂（同一个 stage 一处叫「已撤销」、一处叫「撤销」），
- * 而现场会以为看到了两个不同的状态。动作（批准/忽略写哪条策略）同理：两处必须构造
- * 出**同一个 `policy_id`**，否则从两个入口点一次会留下两条范围重叠的策略。
+ * 为什么抽出来：同一个 stage 在多个入口出现，各写一份 label 必然漂（一处叫「已撤销」、
+ * 一处叫「撤销」），现场会以为看到了两个不同的状态。
+ *
+ * 授权只有一个来源（实例级人工决定），所以不再区分「手动 / 默认」/「来自哪条策略」——
+ * 策略机制 0.64 已从网关删除。
  */
 
 export function keyServiceStageLabel(stage: string): string {
@@ -15,8 +16,8 @@ export function keyServiceStageLabel(stage: string): string {
     case "candidate":
       return t("候选", "Candidate");
     case "active":
-      // `active` 是「实例在场、已按策略纳入」，**不是**采集状态 ——
-      // 采集状态在「实际采集」列。叫「采集中」会与那一列直接矛盾。
+      // `active` 是「实例在场、已按人工决定纳入」，**不是**采集状态 ——
+      // 采集状态在「采集」列。叫「采集中」会与那一列直接矛盾。
       return t("在用", "In use");
     case "suspect":
       return t("疑似消失", "Suspect");
@@ -44,13 +45,9 @@ export function keyServiceGrantLabel(grant: string): string {
   }
 }
 
-/** 授权列文案：区分「手动」（单行/批量）与「默认」（策略或不表态）。 */
+/** 授权列文案：只有「已授权 / 已拒绝 / 未表态」三种。 */
 export function keyServiceGrantText(service: KeyServiceView): string {
-  const base = keyServiceGrantLabel(service.grant);
-  if (service.grant === "none") return base;
-  return service.grantSource === "manual"
-    ? t("{base}（手动）", "{base} (manual)", { base })
-    : t("{base}（默认）", "{base} (default)", { base });
+  return keyServiceGrantLabel(service.grant);
 }
 
 /** 可采集：有采集面且有宿主端点（网关派生 `collectable`）。 */

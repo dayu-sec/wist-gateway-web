@@ -21,6 +21,12 @@
   background: var(--tile-accent);
 }
 
+/* 主卡：这一行里唯一「带判断」的那张 —— 字号更大、允许带占比条。 */
+.large {
+  gap: 8px;
+  padding: 16px 20px 16px 22px;
+}
+
 .toneAccent {
   --tile-accent: var(--accent);
 }
@@ -47,6 +53,13 @@
   font-weight: 600;
 }
 
+.valueRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
 .value {
   color: var(--text);
   font-family: var(--font-mono);
@@ -55,6 +68,31 @@
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* 长值（「3 天 4 小时」「12 天 3 小时」）收一档字号：不换行，也不把整行磁贴撑高。 */
+.valueCompact {
+  composes: value;
+  font-size: 21px;
+}
+
+.large .value {
+  font-size: 32px;
+}
+
+.large .valueCompact {
+  font-size: 24px;
+}
+
+/* 副值（「/ 8」）：与主值同基线，弱一档，让「5 / 8」读成一个数而不是两个。 */
+.unit {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .toneCrit .value {
@@ -63,6 +101,24 @@
 
 .toneWarn .value {
   color: var(--warn);
+}
+
+/* 占比条：轨道用叠加层（两套主题都有），填充跟色条同色 —— 不新增颜色 token。 */
+.meter {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--overlay);
+  overflow: hidden;
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tile-accent);
+  transition: width 0.3s ease;
 }
 
 /* 提示贴底：让四张磁贴的数值基线保持一致，而不是各自被文案推着走。 */
@@ -78,6 +134,7 @@
   overflow: hidden;
 }
 
-[data-loading="true"] .value {
+[data-loading="true"] .value,
+[data-loading="true"] .valueCompact {
   color: var(--text-4);
 }

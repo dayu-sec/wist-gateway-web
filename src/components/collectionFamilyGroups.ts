@@ -10,6 +10,14 @@
 //
 // 每组 2–6 项：过大的组说明口径太粗（以前「系统与主机」塞了 6 项、还混进软件变更），
 // 只有 1 项的组说明该并到邻近语义里。
+//
+// 上面那套「按被采对象」的分组之上还有一层：**系统 / 服务**。
+// 它是采集面的作用域（设计稿 `collection-faces-ia.md`），页面上就是两个 tab ——
+// 系统面跟着**主机**走（由工作模板授权），服务面跟着**服务实例**走
+// （数据库 / 消息队列 / 网络服务，实例级授权在主机页的「关键服务」里做）。
+// tab 内仍用语义分组：只分两层会把 22 个系统面揉成一大坨，语义分组才是「找得到」的关键。
+
+import { isServiceFamily } from "../lib/collectionScopes";
 
 export type FamilyGroupId =
   | "host"
@@ -108,6 +116,27 @@ const OTHER_GROUP: FamilyGroup = {
   labelEn: "Other",
   families: [],
 };
+
+// ── 上层：采集面的作用域（系统 / 服务）──────────────────────────────────────
+
+export type FamilyScopeId = "system" | "service";
+
+export interface FamilyScope {
+  id: FamilyScopeId;
+  labelZh: string;
+  labelEn: string;
+}
+
+/** 顺序即渲染顺序：系统在前（面多、是底座），服务在后。 */
+export const FAMILY_SCOPES: readonly FamilyScope[] = [
+  { id: "system", labelZh: "系统", labelEn: "System" },
+  { id: "service", labelZh: "服务", labelEn: "Service" },
+];
+
+/** 面 → 作用域。判定只在一处：`collectionScopes.isServiceFamily`。 */
+export function familyScope(familyId: string): FamilyScopeId {
+  return isServiceFamily(familyId) ? "service" : "system";
+}
 
 const GROUP_BY_FAMILY = new Map<string, FamilyGroup>(
   FAMILY_GROUPS.flatMap((group) =>

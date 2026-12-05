@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import type {
@@ -48,6 +49,7 @@ import {
   type CollectionFamilyTextIndex,
 } from "./collectionFamilyText";
 import { t, dateLocale } from "../i18n";
+import { isServiceFamily } from "../lib/collectionScopes";
 import styles from "./SubsystemAgentWorkView.module.css";
 
 export interface WorkActionCommand {
@@ -83,6 +85,8 @@ interface SubsystemAgentWorkViewProps {
   catalogUnavailable: boolean;
   /** 用途判定（采集范围的前置）；`null` = 还没判过。 */
   machineClass: MachineClass | null;
+  /** 还没归档判定时贴在提示下面的「归档用途判定」面板（由页面传入，视图不管取数）。 */
+  purposeClassify?: ReactNode;
   /** 有操作在提交（按钮禁用，避免重复点击）。 */
   pending: boolean;
   /** 「全部授权」正在逐面提交（与 `pending` 分开：它只用来换按钮文案）。 */
@@ -133,6 +137,7 @@ export function SubsystemAgentWorkView({
   catalog,
   catalogUnavailable,
   machineClass,
+  purposeClassify,
   pending,
   grantAllPending,
   actionError,
@@ -167,13 +172,22 @@ export function SubsystemAgentWorkView({
   );
   // 带时间的漂移计数：「等待首次确认」（刚授权 90 秒内）不算漂移，免得刚授权就报「漂移 N」。
   // 页面每 5 秒轮询重渲染一次，所以宽限期一到，徽标/计数会自己转过来。
-  const drift = driftingCountAt(agentWorkView.standing, Date.now());
+  // 这一页只放**系统面**：服务面（DatabaseMetrics / DatabaseService / MessageQueueMetrics /
+  // NetworkService）按服务实例授权，随服务走，见「关键服务 → 服务采集」。
+  const systemStanding = agentWorkView.standing.filter(
+    (work) => !isServiceFamily(work.family),
+  );
+  const drift = driftingCountAt(systemStanding, Date.now());
   const grantable =
     catalog && machineClass ? grantableFamilies(catalog, machineClass) : [];
   // 能派但还没授权的面：它们也占一格卡（授权按钮就在卡上），不再另开一节挑面。
   const ungranted = ungrantedFamilies(grantable, agentWorkView.standing);
-  const blocked =
-    catalog && machineClass ? blockedFamilies(catalog, machineClass) : [];
+  const systemUngranted = ungranted.filter(
+    (entry) => !isServiceFamily(entry.family),
+  );
+  const blocked = (
+    catalog && machineClass ? blockedFamilies(catalog, machineClass) : []
+  ).filter((entry) => !isServiceFamily(entry.family));
   // 自报存在且解析成功时才有「本机实际」可言：`null` 是没上报（旧 agentd），
   // `error` 是有上报但读不了 —— 两种都不该把卡片标成「本机没在做」。
   const local =
@@ -192,7 +206,7 @@ export function SubsystemAgentWorkView({
   const sharedPaths = duplicatedCollectedPaths(agentWorkView.standing);
   // 采集异常（failed / degraded）：与「漂移」（确认回执）分开 —— 那是没拉到授权，
   // 这是拉到了但真没采成（文件不存在 / 导出器没装 / 指标目标全挂）。
-  const collectionProblems = agentWorkView.standing.filter((work) => {
+  const collectionProblems = systemStanding.filter((work) => {
     const status = local?.standing.find((entry) => entry.workId === work.workId)
       ?.collection?.status;
     return status === "failed" || status === "degraded";
@@ -227,7 +241,7 @@ export function SubsystemAgentWorkView({
         <div className={styles.summaryItem}>
           <span className={styles.summaryLabel}>{t("生效中", "Active")}</span>
           <span className={styles.summaryValue}>
-            {agentWorkView.standing.length}
+            {systemStanding.length}
           </span>
           <span className={styles.summaryHint}>
             {t("个采集面在下发中", "collection families being delivered")}
@@ -303,26 +317,33 @@ export function SubsystemAgentWorkView({
             )}
           </span>
           {/* 多于一格待授权卡时才给「全部授权」：一格时卡上那个按钮就是全部。 */}
-          {ungranted.length > 1 ? (
+          {systemUngranted.length > 1 ? (
             <button
               type="button"
               className={`${styles.grantButton} ${styles.grantAllButton}`}
               disabled={pending}
-              onClick={() => onGrantAll(ungranted.map((entry) => entry.family))}
+              onClick={() => onGrantAll(systemUngranted.map((entry) => entry.family))}
               title={t("逐面授权：{families}", "Grant per family: {families}", {
-                families: ungranted.map((entry) => entry.family).join(" / "),
+                families: systemUngranted.map((entry) => entry.family).join(" / "),
               })}
             >
               {grantAllPending
                 ? t("授权中…", "Granting…")
                 : t("全部授权（{n}）", "Grant all ({n})", {
-                    n: ungranted.length,
+                    n: systemUngranted.length,
                   })}
             </button>
           ) : null}
         </header>
 
-        {agentWorkView.standing.length === 0 && ungranted.length === 0 ? (
+        <p className={styles.scopeNote}>
+          {t(
+            "这里是系统面。服务面（数据库指标 / 数据库服务 / 消息队列指标 / 网络服务）在「关键服务 → 服务采集」：它们按服务实例授权。",
+            "This page lists system families. Service families (DatabaseMetrics / DatabaseService / MessageQueueMetrics / NetworkService) live under “Key services → Service collection” and are granted per service instance.",
+          )}
+        </p>
+
+        {systemStanding.length === 0 && systemUngranted.length === 0 ? (
           <p className={styles.emptyNotice}>
             {t("这台机器当前", "This machine currently has ")}
             <strong>{t("没有", "no")}</strong>
@@ -333,7 +354,7 @@ export function SubsystemAgentWorkView({
           </p>
         ) : (
           <ul className={styles.cardList} ref={cardListRef}>
-            {agentWorkView.standing.map((work, index) => {
+            {systemStanding.map((work, index) => {
               const row = Math.floor(index / columns);
               return (
                 <StandingWorkCard
@@ -355,9 +376,9 @@ export function SubsystemAgentWorkView({
                 />
               );
             })}
-            {ungranted.map((entry, index) => {
+            {systemUngranted.map((entry, index) => {
               const row = Math.floor(
-                (agentWorkView.standing.length + index) / columns,
+                (systemStanding.length + index) / columns,
               );
               return (
                 <GrantCandidateCard
@@ -376,21 +397,22 @@ export function SubsystemAgentWorkView({
 
         {/* 派活的前置与摆不到卡上的面：卡里放不下的部分，在这里说清。 */}
         {!machineClass ? (
-          <p className={styles.blockedNotice}>
-            {t("派活的前置是", "Granting work requires ")}
-            <strong>{t("用途判定", "a purpose classification")}</strong>
-            {t(
-              "：它决定取哪份模板、也就决定了能派哪些面。这台机器还没归档判定 ——",
-              " first: it selects the template, which in turn decides which families can be granted. This machine has no archived classification yet — ",
-            )}
-            <a className={styles.inlineLink} href="./purpose">
-              {t("先去用途页归档", "archive it on the purpose page")}
-            </a>
-            {t(
-              "（判定的依据是它上报的事实摘要；没上报过事实时网关会拒绝，不默认放行）。",
-              " (the classification is based on the fact summary it reported; when no facts have been reported the gateway refuses instead of allowing by default).",
-            )}
-          </p>
+          <>
+            <p className={styles.blockedNotice}>
+              {t("派活的前置是", "Granting work requires ")}
+              <strong>{t("用途判定", "a purpose classification")}</strong>
+              {purposeClassify
+                ? t(
+                    "：它决定取哪份模板、也就决定了能派哪些面。这台机器还没归档判定 —— 先在下面归档：",
+                    " first: it selects the template, which in turn decides which families can be granted. This machine has no archived classification yet — archive one below:",
+                  )
+                : t(
+                    "：它决定取哪份模板、也就决定了能派哪些面。这台机器还没归档判定；取到用途数据后可在下方归档。",
+                    " first: it selects the template, which in turn decides which families can be granted. This machine has no archived classification yet; once the purpose data loads you can archive one below.",
+                  )}
+            </p>
+            {purposeClassify ? purposeClassify : null}
+          </>
         ) : catalogUnavailable ? (
           <p className={styles.blockedNotice}>
             {t(

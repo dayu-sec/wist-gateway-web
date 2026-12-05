@@ -22,7 +22,7 @@ import { t } from "../i18n";
 import { summarizeAddresses } from "../lib/format";
 import { adminApiErrorMessage } from "./adminApiError";
 import { platformForMachineClass, standingAckState } from "./agentWorkStatus";
-import { machineClassLabel } from "./SubsystemAgentPurposeView";
+import { machineClassLabel } from "../lib/machineClass";
 import {
   collectionFamilyName,
   collectionFamilySummary,
@@ -64,7 +64,8 @@ import {
   summarizePreflight,
   type PreflightTone,
 } from "./collectionPreflightState";
-import { groupFamilies } from "./collectionFamilyGroups";
+import { CollectionScopeTabs } from "./CollectionScopeTabs";
+import { familyScope, groupFamilies, type FamilyScopeId } from "./collectionFamilyGroups";
 import styles from "./SubsystemCollectionGrantPage.module.css";
 
 /**
@@ -307,7 +308,7 @@ function grantErrorMessage(error: unknown): string {
 /**
  * 采集授权（按采集面）。
  *
- * 与「采集工作」的单机页互补：
+ * 与「系统采集」的单机页互补：
  *   · 这里从**面**出发，回答「这个面还能授权给哪些主机」并批量下发；
  *   · 单机页从**主机**出发，回答「这台机器在采什么、期望与本机实际差多少」。
  *
@@ -392,6 +393,8 @@ export function SubsystemCollectionGrantPage() {
 
   const [selectedFamily, setSelectedFamily] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string>("all");
+  // 采集面的**大类**：系统面跟主机走，服务面跟服务实例走。两个 tab，不堆在同一列表里。
+  const [scopeTab, setScopeTab] = useState<FamilyScopeId>("system");
   const [familySearch, setFamilySearch] = useState("");
   const [hostSearch, setHostSearch] = useState("");
   const [checkRequest, setCheckRequest] = useState<{
@@ -473,6 +476,22 @@ export function SubsystemCollectionGrantPage() {
       );
     });
   }, [familyRows, familyText, familySearch, platformFilter]);
+
+  // tab 上的计数跟着搜索/平台筛选走（与平台 tab 同一口径），否则会让人以为筛掉了却没变数。
+  const scopeCounts = useMemo(() => {
+    const counts = new Map<FamilyScopeId, number>();
+    for (const row of filteredFamilies) {
+      const id = familyScope(row.family.id);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [filteredFamilies]);
+
+  const visibleFamilies = useMemo(
+    () =>
+      filteredFamilies.filter((row) => familyScope(row.family.id) === scopeTab),
+    [filteredFamilies, scopeTab],
+  );
 
   const filteredHosts = useMemo(() => {
     const query = hostSearch.trim().toLowerCase();
@@ -905,6 +924,16 @@ export function SubsystemCollectionGrantPage() {
                 onChange={(event) => setFamilySearch(event.target.value)}
               />
             </header>
+            {filteredFamilies.length > 0 ? (
+              <div className={styles.scopeTabRow}>
+                <CollectionScopeTabs
+                  value={scopeTab}
+                  onChange={setScopeTab}
+                  counts={scopeCounts}
+                  disabled={grantBatch.isPending}
+                />
+              </div>
+            ) : null}
             {platformOptions.length > 1 ? (
               <div
                 className={styles.platformTabs}
@@ -939,67 +968,93 @@ export function SubsystemCollectionGrantPage() {
                 {t("没有匹配的采集面。", "No matching collection family.")}
               </p>
             ) : (
-              <div className={styles.familyGroups}>
-                {groupFamilies(filteredFamilies).map(({ group, rows }) => (
-                  <section
-                    key={group.id}
-                    className={styles.familyGroup}
-                    aria-label={t(group.labelZh, group.labelEn)}
-                  >
-                    <h3 className={styles.familyGroupHead}>
-                      {t(group.labelZh, group.labelEn)}
-                      <span className={styles.familyGroupCount}>
-                        {rows.length}
-                      </span>
-                    </h3>
-                    <div className={styles.familyStrip}>
-                      {rows.map((row) => {
-                        const active = row.family.id === selectedFamily;
-                        const name = collectionFamilyName(
-                          row.family.id,
-                          familyText,
-                        );
-                        const badge = familyBadgeState(row, platformFilter);
-                        const platform = platformText(row);
-                        const classes =
-                          row.machineClasses.length === 0
-                            ? t("未绑定模板", "No template")
-                            : row.machineClasses
-                                .map(machineClassLabel)
-                                .join(" · ");
-                        return (
-                          <button
-                            key={row.family.id}
-                            type="button"
-                            className={`${styles.familyChip} ${active ? styles.familyChipActive : ""}`}
-                            aria-pressed={active}
-                            disabled={grantBatch.isPending}
-                            title={`${row.family.id} · ${platform} · ${classes}`}
-                            onClick={() => chooseFamily(row.family.id)}
-                          >
-                            <span
-                              className={`${styles.familyDot} ${
-                                badge === "ready"
-                                  ? styles.familyDotReady
-                                  : badge === "partial" || badge === "draft"
-                                    ? styles.familyDotDraft
-                                    : styles.familyDotIdle
-                              }`}
-                              aria-hidden="true"
-                            />
-                            <span className={styles.familyChipName}>
-                              {name}
+              <>
+                {visibleFamilies.length === 0 ? (
+                  <p className={styles.selectorEmpty}>
+                    {scopeTab === "service"
+                      ? t(
+                          "当前筛选下没有服务面。",
+                          "No service family under the current filter.",
+                        )
+                      : t(
+                          "当前筛选下没有系统面。",
+                          "No system family under the current filter.",
+                        )}
+                  </p>
+                ) : (
+                  <>
+                    {scopeTab === "service" ? (
+                      <p className={styles.familyScopeNote}>
+                        {t(
+                          "服务面跟着服务实例走：这里授权的是这台主机上的整类服务；单个实例的允许/禁止在主机页「关键服务」里做。",
+                          "Service families follow service instances: granting here covers the whole family on this host; allow or deny a single instance on the host's Key services tab.",
+                        )}
+                      </p>
+                    ) : null}
+                    <div className={styles.familyGroups}>
+                      {groupFamilies(visibleFamilies).map(({ group, rows }) => (
+                        <section
+                          key={group.id}
+                          className={styles.familyGroup}
+                          aria-label={t(group.labelZh, group.labelEn)}
+                        >
+                          <h3 className={styles.familyGroupHead}>
+                            {t(group.labelZh, group.labelEn)}
+                            <span className={styles.familyGroupCount}>
+                              {rows.length}
                             </span>
-                            <span className={styles.familyChipState}>
-                              {familyStateLabel(badge)}
-                            </span>
-                          </button>
-                        );
-                      })}
+                          </h3>
+                          <div className={styles.familyStrip}>
+                            {rows.map((row) => {
+                              const active = row.family.id === selectedFamily;
+                              const name = collectionFamilyName(
+                                row.family.id,
+                                familyText,
+                              );
+                              const badge = familyBadgeState(row, platformFilter);
+                              const platform = platformText(row);
+                              const classes =
+                                row.machineClasses.length === 0
+                                  ? t("未绑定模板", "No template")
+                                  : row.machineClasses
+                                      .map(machineClassLabel)
+                                      .join(" · ");
+                              return (
+                                <button
+                                  key={row.family.id}
+                                  type="button"
+                                  className={`${styles.familyChip} ${active ? styles.familyChipActive : ""}`}
+                                  aria-pressed={active}
+                                  disabled={grantBatch.isPending}
+                                  title={`${row.family.id} · ${platform} · ${classes}`}
+                                  onClick={() => chooseFamily(row.family.id)}
+                                >
+                                  <span
+                                    className={`${styles.familyDot} ${
+                                      badge === "ready"
+                                        ? styles.familyDotReady
+                                        : badge === "partial" || badge === "draft"
+                                          ? styles.familyDotDraft
+                                          : styles.familyDotIdle
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  <span className={styles.familyChipName}>
+                                    {name}
+                                  </span>
+                                  <span className={styles.familyChipState}>
+                                    {familyStateLabel(badge)}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      ))}
                     </div>
-                  </section>
-                ))}
-              </div>
+                  </>
+                )}
+              </>
             )}
           </section>
 
@@ -1560,9 +1615,9 @@ export function SubsystemCollectionGrantPage() {
                                   {state.kind === "unclassified" ? (
                                     <Link
                                       className={styles.stateLink}
-                                      to={`/agents/${encodeURIComponent(agent.agentId)}/purpose`}
+                                      to={`/agents/${encodeURIComponent(agent.agentId)}/work`}
                                     >
-                                      {t("去归档用途", "Set purpose")} →
+                                      {t("去系统采集页归档", "Classify on the collection page")} →
                                     </Link>
                                   ) : null}
                                   {state.kind === "blocked" && state.reason ? (

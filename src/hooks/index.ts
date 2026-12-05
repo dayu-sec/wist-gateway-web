@@ -57,13 +57,10 @@ import {
   fetchDataPlaneTree,
   fetchDiscoverySnapshot,
   fetchInstallPackages,
-  fetchKeyCollectionPolicies,
-  fetchKeyServiceCandidates,
   fetchKeyServices,
-  type KeyServiceFilter,
   type KeyServiceGrantCommand,
   putKeyServiceGrants,
-  deleteKeyCollectionPolicy,
+
   fetchKnowledge,
   fetchKnowledgeLocks,
   fetchKnowledgePackages,
@@ -2281,35 +2278,13 @@ export function useDeleteCustomLogSource(agentId: string) {
   });
 }
 
-// ── 关键服务（候选 / 实例 / 预授权策略）─────────────────────────────────────
+// ── 关键服务（实例 / 实例级授权）───────────────────────────────────
 //
-// 数据来自网关订阅端发布的快照（每轮 DSNAP 刷新，≈5 分钟），所以：
-//   · 列表 30s 轮询一次就够（快照本身不会更快变）；
-//   · 写策略（批准/忽略）后立刻失效两份缓存 —— 页面要能马上看到那一行消失/出现。
-
-/** 关键服务实例清单；`grant` 过滤可选（`none` / `granted` / `denied`）。 */
-export function useKeyServices(filter?: KeyServiceFilter, enabled = true) {
-  const [, setAuthVersion] = useState(0);
-  useEffect(() => {
-    const onAuthChanged = () => setAuthVersion((version) => version + 1);
-    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-    return () =>
-      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-  }, []);
-  const hasToken = Boolean(getAdminApiToken());
-  return useQuery({
-    queryKey: [
-      "key-services",
-      filter?.grant ?? "all",
-      filter?.hostId ?? "",
-      filter?.stage ?? "",
-      filter?.serviceType ?? "",
-    ],
-    queryFn: () => fetchKeyServices(filter),
-    enabled: hasToken && enabled,
-    refetchInterval: hasToken && enabled ? 30_000 : false,
-  });
-}
+// 数据来自网关订阅端发布的快照（每轮 DSNAP 刷新，≈5 分钟），所以列表 30s 轮询就够。
+//
+// 机队级的候选队列与预授权策略随机队页一并下线：授权的最小单位是**实例**，
+// 所以只留「按主机取实例」与「实例级授权」两条；网关侧的 `/key-services`、
+// `/key-services/candidates`、`/key-collection-policies` 仍然存在（见 `api/admin.ts`）。
 
 /** 单台主机的关键服务（主机页 tab 用）；快照 ≈ 5 分钟一轮，30s 轮询足够。 */
 export function useAgentKeyServices(agentId: string) {
@@ -2330,41 +2305,6 @@ export function useAgentKeyServices(agentId: string) {
   });
 }
 
-/** 候选：未表态且仍在场的实例（人工批准队列）。 */
-export function useKeyServiceCandidates(enabled = true) {
-  const [, setAuthVersion] = useState(0);
-  useEffect(() => {
-    const onAuthChanged = () => setAuthVersion((version) => version + 1);
-    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-    return () =>
-      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-  }, []);
-  const hasToken = Boolean(getAdminApiToken());
-  return useQuery({
-    queryKey: ["key-service-candidates"],
-    queryFn: () => fetchKeyServiceCandidates(),
-    enabled: hasToken && enabled,
-    refetchInterval: hasToken && enabled ? 30_000 : false,
-  });
-}
-
-/** 生效的预授权策略 + 内置默认集。 */
-export function useKeyCollectionPolicies() {
-  const [, setAuthVersion] = useState(0);
-  useEffect(() => {
-    const onAuthChanged = () => setAuthVersion((version) => version + 1);
-    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-    return () =>
-      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-  }, []);
-  const hasToken = Boolean(getAdminApiToken());
-  return useQuery({
-    queryKey: ["key-collection-policies"],
-    queryFn: () => fetchKeyCollectionPolicies(),
-    enabled: hasToken,
-  });
-}
-
 /** 实例级人工授权（单行或批量）：允许 / 禁止 / 恢复默认。 */
 export function usePutKeyServiceGrants() {
   const queryClient = useQueryClient();
@@ -2372,20 +2312,6 @@ export function usePutKeyServiceGrants() {
     mutationFn: (command: KeyServiceGrantCommand) => putKeyServiceGrants(command),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["key-services"] });
-      void queryClient.invalidateQueries({ queryKey: ["key-service-candidates"] });
-    },
-  });
-}
-
-/** 删除一条策略（删到空集 = 关掉全部预授权）。 */
-export function useDeleteKeyCollectionPolicy() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (policyId: string) => deleteKeyCollectionPolicy(policyId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["key-collection-policies"] });
-      void queryClient.invalidateQueries({ queryKey: ["key-services"] });
-      void queryClient.invalidateQueries({ queryKey: ["key-service-candidates"] });
     },
   });
 }

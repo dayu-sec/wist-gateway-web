@@ -449,13 +449,7 @@ export function SubsystemAgentHostListPage({}: SubsystemAgentHostListPageProps) 
                           className={styles.detailLink}
                           to={`/agents/${encodeURIComponent(row.agentId)}/work`}
                         >
-                          {t("采集工作", "Collection work")}
-                        </Link>
-                        <Link
-                          className={styles.detailLink}
-                          to={`/agents/${encodeURIComponent(row.agentId)}/purpose`}
-                        >
-                          {t("用途", "Purpose")}
+                          {t("系统采集", "System collection")}
                         </Link>
                         <Link
                           className={styles.detailLink}

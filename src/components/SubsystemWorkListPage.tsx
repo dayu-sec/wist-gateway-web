@@ -6,7 +6,7 @@ import { summarizeAddresses } from "../lib/format";
 import styles from "./SubsystemWorkListPage.module.css";
 
 /**
- * 采集工作**入口页**：列出机队，每台点进它自己的「采集工作」页。
+ * 系统采集**入口页**：列出机队，每台点进它自己的「系统采集」页。
  *
  * 为什么不在这里直接列出「每台在采什么」：那份事实在每台 agent 手里（它自报的
  * `state/work.json` 子集），一台一次查询 —— 入口页替机队做 N 次请求，机队一大就成了
@@ -28,7 +28,7 @@ export function SubsystemWorkListPage() {
   return (
     <div className={styles.container}>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>{t("采集工作", "Collection work")}</h1>
+        <h1 className={styles.pageTitle}>{t("系统采集", "System collection")}</h1>
         <p className={styles.pageSummary}>
           {t(
             "每台 Agent 手上的工作由它自己上报：这一页选一台，进去看它在采哪些文件、手里有哪些常驻工作与一次性工作。授权侧（网关期望它做什么）也在同一页上，两者对照着看。",

@@ -207,6 +207,36 @@ export interface RecentOnlineRegisteredAgent {
   cpuCores?: number;
   adminLatencyMs?: number;
   metricsHistory?: AgentMetricSample[];
+  /** agentd 自观测的补充读数；老网关没有这个键时各项都是「不知道」。 */
+  selfObservation: AgentSelfObservationView;
+}
+
+/** 采集记账的一项：`targetKind × outcome` 的目标数（最近一批）。 */
+export interface AgentCollectTargetCountView {
+  /** `host` / `process` / `container`。 */
+  targetKind: string;
+  /** `succeeded` / `failed` / `dropped`。 */
+  outcome: string;
+  count: number;
+}
+
+/**
+ * agentd 自观测里**不进趋势图**的三项补充读数。
+ *
+ * 缺省含义各不相同，页面不能一律当 0：
+ * - `uplinkMetricsFailed*` / `collectTargets` 来自 VictoriaMetrics，`undefined` / 空 =
+ *   VM 里没有这条序列（老版本 agentd，或没配 VM）；
+ * - 采集记账里计数为 0 的项 agentd **不上送**，所以「没有 dropped 这一项」= 最近没有丢弃；
+ * - `discoveryPolicyVersion` 来自注册表上报，与「发现」页的 `applied_policy_version`
+ *   同一个字段；`undefined` = 这台 agent 还没拿到策略表。
+ */
+export interface AgentSelfObservationView {
+  /** 进程生命周期内「指标帧上送失败」累计（counter，agentd 重启归零）。 */
+  uplinkMetricsFailedTotal?: number;
+  /** 上面那个计数器最近 1 小时内的增量 —— 只有它该进「需要关注」。 */
+  uplinkMetricsFailedIncrease?: number;
+  collectTargets: AgentCollectTargetCountView[];
+  discoveryPolicyVersion?: number;
 }
 
 export interface AgentOverview {
@@ -910,6 +940,36 @@ function normalizeRuntimeStatus(payload: any): AgentRuntimeStatusView {
   };
 }
 
+function normalizeSelfObservation(payload: any): AgentSelfObservationView {
+  const raw = payload?.self_observation ?? payload?.selfObservation;
+  // 老网关没有这个键：整体缺省成「什么都不知道」，不是形状错误（与 hostname 同口径）。
+  if (!raw || typeof raw !== "object") {
+    return { collectTargets: [] };
+  }
+  const rawTargets = raw.collect_targets ?? raw.collectTargets ?? [];
+  return {
+    uplinkMetricsFailedTotal:
+      raw.uplink_metrics_failed_total ?? raw.uplinkMetricsFailedTotal,
+    uplinkMetricsFailedIncrease:
+      raw.uplink_metrics_failed_increase ?? raw.uplinkMetricsFailedIncrease,
+    discoveryPolicyVersion:
+      raw.discovery_policy_version ?? raw.discoveryPolicyVersion,
+    collectTargets: Array.isArray(rawTargets)
+      ? rawTargets.map((item: any) => ({
+          targetKind: requiredString(
+            item?.target_kind ?? item?.targetKind,
+            "selfObservation.collectTargets.targetKind",
+          ),
+          outcome: requiredString(
+            item?.outcome,
+            "selfObservation.collectTargets.outcome",
+          ),
+          count: requiredNumber(item?.count, "selfObservation.collectTargets.count"),
+        }))
+      : [],
+  };
+}
+
 function normalizeRecentOnlineAgent(payload: any): RecentOnlineRegisteredAgent {
   const source = payload.source ?? "real";
   if (source !== "real" && source !== "example") {
@@ -960,6 +1020,7 @@ function normalizeRecentOnlineAgent(payload: any): RecentOnlineRegisteredAgent {
       cpuCores: sample.cpu_cores ?? sample.cpuCores,
       adminLatencyMs: sample.admin_latency_ms ?? sample.adminLatencyMs,
     })),
+    selfObservation: normalizeSelfObservation(payload),
   };
 }
 
@@ -7323,13 +7384,10 @@ export interface KeyServiceView {
   stage: string;
   /** `none` | `granted` | `denied`。 */
   grant: string;
-  /** `manual`（人工单行/批量）/ `default`（策略默认或未表态）。 */
-  grantSource: string;
   /** `off` | `on` | `paused` | `failing`（**实际**采集状态）。 */
   collection: string;
   /** `off` | `on` | `paused`（状态机**希望**采集器做什么）。 */
   intent: string;
-  policyId: string | null;
   missedRounds: number;
   firstSeenAt: string;
   updatedAt: string;
@@ -7347,30 +7405,6 @@ export interface KeyServiceListView {
   generatedAt: string;
   counts: KeyServiceCountsView;
   services: KeyServiceView[];
-}
-
-export interface KeyCollectionPolicyScopeView {
-  tenantIds: string[];
-  environmentIds: string[];
-  hostIds: string[];
-}
-
-export interface KeyCollectionPolicyView {
-  policyId: string;
-  scope: KeyCollectionPolicyScopeView;
-  serviceTypes: string[];
-  /** `grant` | `deny` | `pending`。 */
-  action: string;
-  expiresAt: string | null;
-  maxInstances: number | null;
-  createdBy: string;
-  createdAt: string;
-}
-
-export interface KeyCollectionPolicyListView {
-  policies: KeyCollectionPolicyView[];
-  builtinDefaults: KeyCollectionPolicyView[];
-  coveredServiceTypes: string[];
 }
 
 function normalizeKeyServiceExposure(
@@ -7456,14 +7490,8 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
     lastSeen: requiredString(record.last_seen, `${fieldName}.last_seen`),
     stage: requiredString(record.stage, `${fieldName}.stage`),
     grant: requiredString(record.grant, `${fieldName}.grant`),
-    // 旧网关不返回 `grant_source`：按「没有手动例外」处理。
-    grantSource:
-      typeof record.grant_source === "string" && record.grant_source.trim() !== ""
-        ? record.grant_source
-        : "default",
     collection: requiredString(record.collection, `${fieldName}.collection`),
     intent: requiredString(record.intent, `${fieldName}.intent`),
-    policyId: nullableString(record.policy_id, `${fieldName}.policy_id`),
     missedRounds: requiredNumber(
       record.missed_rounds,
       `${fieldName}.missed_rounds`,
@@ -7494,79 +7522,6 @@ export function normalizeKeyServiceList(payload: unknown): KeyServiceListView {
       (service, index) => normalizeKeyService(service, `keyServices.services[${index}]`),
     ),
   };
-}
-
-function normalizeKeyCollectionPolicy(
-  value: unknown,
-  fieldName: string,
-): KeyCollectionPolicyView {
-  const record = requiredRecord(value, fieldName);
-  const scope = requiredRecord(record.scope, `${fieldName}.scope`);
-  return {
-    policyId: requiredString(record.policy_id, `${fieldName}.policy_id`),
-    scope: {
-      tenantIds: optionalStringArray(scope, ["tenant_ids"], `${fieldName}.scope.tenantIds`),
-      environmentIds: optionalStringArray(
-        scope,
-        ["environment_ids"],
-        `${fieldName}.scope.environmentIds`,
-      ),
-      hostIds: optionalStringArray(scope, ["host_ids"], `${fieldName}.scope.hostIds`),
-    },
-    serviceTypes: requiredArray(
-      record.service_types,
-      `${fieldName}.service_types`,
-    ).map((item, index) =>
-      requiredString(item, `${fieldName}.service_types[${index}]`),
-    ),
-    action: requiredString(record.action, `${fieldName}.action`),
-    expiresAt: nullableString(record.expires_at, `${fieldName}.expires_at`),
-    maxInstances:
-      record.max_instances === null || record.max_instances === undefined
-        ? null
-        : requiredNumber(record.max_instances, `${fieldName}.max_instances`),
-    createdBy: requiredString(record.created_by, `${fieldName}.created_by`),
-    createdAt: requiredString(record.created_at, `${fieldName}.created_at`),
-  };
-}
-
-export function normalizeKeyCollectionPolicyList(
-  payload: unknown,
-): KeyCollectionPolicyListView {
-  const root = requiredRecord(payload, "keyCollectionPolicies");
-  return {
-    policies: requiredArray(root.policies, "keyCollectionPolicies.policies").map(
-      (policy, index) =>
-        normalizeKeyCollectionPolicy(
-          policy,
-          `keyCollectionPolicies.policies[${index}]`,
-        ),
-    ),
-    builtinDefaults: optionalArray(root, ["builtin_defaults"], "keyCollectionPolicies.builtinDefaults").map(
-      (policy, index) =>
-        normalizeKeyCollectionPolicy(
-          policy,
-          `keyCollectionPolicies.builtinDefaults[${index}]`,
-        ),
-    ),
-    coveredServiceTypes: optionalStringArray(
-      root,
-      ["covered_service_types"],
-      "keyCollectionPolicies.coveredServiceTypes",
-    ),
-  };
-}
-
-function optionalArray(
-  record: Record<string, unknown>,
-  keys: string[],
-  fieldName: string,
-): any[] {
-  const key = keys.find((candidate) =>
-    Object.prototype.hasOwnProperty.call(record, candidate),
-  );
-  if (key === undefined || record[key] === null) return [];
-  return requiredArray(record[key], fieldName);
 }
 
 /** 关键服务列表过滤（全部可选，AND）。 */
@@ -7628,23 +7583,4 @@ export async function fetchKeyServiceCandidates(): Promise<KeyServiceListView> {
     "/api/v1/admin/key-services/candidates",
   );
   return normalizeKeyServiceList(payload);
-}
-
-/** 生效策略 + 内置默认集。 */
-export async function fetchKeyCollectionPolicies(): Promise<KeyCollectionPolicyListView> {
-  const payload = await requestJson<unknown>(
-    "/api/v1/admin/key-collection-policies",
-  );
-  return normalizeKeyCollectionPolicyList(payload);
-}
-
-/** 删除一条策略（删到空集 = 关掉全部预授权）。 */
-export async function deleteKeyCollectionPolicy(
-  policyId: string,
-): Promise<KeyCollectionPolicyListView> {
-  const payload = await requestJson<unknown>(
-    `/api/v1/admin/key-collection-policies/${encodeURIComponent(policyId)}`,
-    { method: "DELETE" },
-  );
-  return normalizeKeyCollectionPolicyList(payload);
 }

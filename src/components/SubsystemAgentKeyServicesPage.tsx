@@ -1,7 +1,7 @@
+import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Link } from "react-router-dom";
 import { ApiError, getAdminApiToken } from "../api";
-import { useAgentKeyServices, usePutKeyServiceGrants } from "../hooks";
+import { useAgentKeyServices, useAgentWork, usePutKeyServiceGrants } from "../hooks";
 import { t } from "../i18n";
 import {
   formatKeyServiceTimestamp,
@@ -12,7 +12,10 @@ import {
   keyServiceGrantText,
   keyServiceIsInternal,
 } from "../lib/keyService";
+import { serviceFamilyOf } from "../lib/collectionScopes";
 import { useRowSelection } from "../lib/rowSelection";
+import { collectionDetailText, collectionStatusLabel, standingStatusLabel } from "./agentWorkStatus";
+import type { AgentLocalCollectionView } from "../types";
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentKeyServicesPage.module.css";
 
@@ -62,19 +65,90 @@ export function SubsystemAgentKeyServicesPage() {
   const { agentId = "" } = useParams<{ agentId: string }>();
   const list = useAgentKeyServices(agentId);
   const putGrants = usePutKeyServiceGrants();
+  const work = useAgentWork(agentId);
   const selection = useRowSelection();
+  const [view, setView] = useState<"instances" | "collection">("instances");
+  const [filterTypes, setFilterTypes] = useState<string[] | null>(null);
 
   const rows = list.data?.services ?? [];
   const counts = list.data?.counts;
-  const rowKeys = rows.map((service) => service.key);
+  const visibleRows = filterTypes
+    ? rows.filter((service) => filterTypes.includes(service.serviceType))
+    : rows;
+  const rowKeys = visibleRows.map((service) => service.key);
   const selectedKeys = selection.selectedKeys(rowKeys);
-  // 「恢复默认」只对人工作过的实例有意义；否则只是把已有默认又提交一遍（updated=0）。
+  // 「恢复默认」（= 删掉这条人工决定）只对已表态的实例有意义；
+  // 未表态的实例本来就没有例外可删，提交它只会得到 updated=0。
   const selectedManualKeys = rows
     .filter(
       (service) =>
-        selection.isSelected(service.key) && service.grantSource === "manual",
+        selection.isSelected(service.key) && service.grant !== "none",
     )
     .map((service) => service.key);
+
+  // 服务面的「下发状态」来自工作视图（网关期望 + 本机自报），按 family 索引：
+  // 关键服务记录里的 `collection` 只表示采集器启停，不等于工作是否失败。
+  const workStatus = useMemo(() => {
+    const map = new Map<
+      string,
+      { status: string; collection: AgentLocalCollectionView | null }
+    >();
+    for (const item of work.data?.standing ?? []) {
+      const local = work.data?.local?.standing.find(
+        (entry) => entry.workId === item.workId,
+      );
+      map.set(item.family, {
+        status: item.status,
+        collection: local?.collection ?? null,
+      });
+    }
+    return map;
+  }, [work.data]);
+
+  // 「服务采集」：按服务面聚合本机实例（授权与是否真的在采）。
+  const faceGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        family: string | null;
+        types: Set<string>;
+        total: number;
+        collectable: number;
+        granted: number;
+        collecting: number;
+      }
+    >();
+    for (const service of rows) {
+      const family = serviceFamilyOf(service.serviceType);
+      const key = family ?? "";
+      const group =
+        groups.get(key) ??
+        {
+          family,
+          types: new Set<string>(),
+          total: 0,
+          collectable: 0,
+          granted: 0,
+          collecting: 0,
+        };
+      group.types.add(service.serviceType);
+      group.total += 1;
+      if (service.collectable) group.collectable += 1;
+      if (service.grant === "granted") group.granted += 1;
+      if (service.collection === "on") group.collecting += 1;
+      groups.set(key, group);
+    }
+    return [...groups.values()].sort((left, right) =>
+      (left.family ?? "~").localeCompare(right.family ?? "~"),
+    );
+  }, [rows]);
+
+  const collectionChip = (status: string) =>
+    status === "failed"
+      ? styles.chipCrit
+      : status === "degraded"
+        ? styles.chipWarn
+        : styles.chipOk;
 
   const decide = (action: "grant" | "deny" | "inherit", keys: string[]) => {
     if (keys.length === 0) return;
@@ -105,14 +179,40 @@ export function SubsystemAgentKeyServicesPage() {
                 })
               : ""}
             {t(
-              "从这台机器的发现快照识别出的服务实例。「已授权」只表示允许采集；实际是否在采取决于凭据与探针。",
-              "Service instances identified from this machine's discovery snapshot. Granted only means collection is allowed; whether it actually runs depends on credentials and probes.",
-            )}{" "}
-            <Link className={styles.crossLink} to="/key-services">
-              {t("机队候选与策略", "Fleet candidates & policies")} →
-            </Link>
+              "从这台机器的发现快照识别出的服务实例。「已授权」只表示允许采集；实际是否在采取决于凭据与探针。勾选实例后在表格上方统一授权。",
+              "Service instances identified from this machine's discovery snapshot. Granted only means collection is allowed; whether it actually runs depends on credentials and probes. Select instances to grant or deny them in bulk above the table.",
+            )}
           </p>
         </AgentPageHeader>
+
+        <div className={styles.subTabs} role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "instances"}
+            className={`${styles.subTab} ${view === "instances" ? styles.subTabActive : ""}`}
+            onClick={() => {
+              selection.clear();
+              setFilterTypes(null);
+              setView("instances");
+            }}
+          >
+            {t("服务实例", "Service instances")}
+            <span className={styles.subTabCount}>{counts?.total ?? 0}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "collection"}
+            className={`${styles.subTab} ${view === "collection" ? styles.subTabActive : ""}`}
+            onClick={() => {
+              selection.clear();
+              setView("collection");
+            }}
+          >
+            {t("服务采集", "Service collection")}
+          </button>
+        </div>
 
         {list.isError ? (
           <div className={styles.errorBanner} role="alert">
@@ -136,6 +236,8 @@ export function SubsystemAgentKeyServicesPage() {
           </div>
         ) : null}
 
+        {view === "instances" ? (
+          <>
         {!getAdminApiToken() ? (
           <div className={styles.empty} role="status">
             <strong>{t("未设置 Admin Token", "No Admin Token")}</strong>
@@ -164,7 +266,36 @@ export function SubsystemAgentKeyServicesPage() {
           </div>
         ) : null}
 
-        {rows.length > 0 ? (
+        {filterTypes ? (
+          <div className={styles.filterChip}>
+            {t("筛选：{types}", "Filter: {types}", {
+              types: filterTypes.join(" / "),
+            })}
+            <button
+              type="button"
+              className={styles.linkButton}
+              onClick={() => setFilterTypes(null)}
+            >
+              {t("清除", "Clear")}
+            </button>
+          </div>
+        ) : null}
+
+        {filterTypes && visibleRows.length === 0 ? (
+          <div className={styles.empty}>
+            <strong>
+              {t("该采集面下没有实例", "No instances for this family")}
+            </strong>
+            <span>
+              {t(
+                "清掉筛选可以看到全部服务实例。",
+                "Clear the filter to see every service instance.",
+              )}
+            </span>
+          </div>
+        ) : null}
+
+        {rows.length > 0 && visibleRows.length > 0 ? (
           <>
             {selectedKeys.length > 0 ? (
               <div className={styles.batchBar} role="region" aria-label={t("批量授权", "Batch grant")}>
@@ -226,12 +357,10 @@ export function SubsystemAgentKeyServicesPage() {
                     <th>{t("授权", "Grant")}</th>
                     <th>{t("采集", "Collection")}</th>
                     <th>{t("状态", "State")}</th>
-                    <th className={styles.actionsHead}>{t("操作", "Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((service) => {
-                    const manual = service.grantSource === "manual";
+                  {visibleRows.map((service) => {
                     return (
                       <tr
                         key={service.key}
@@ -266,15 +395,7 @@ export function SubsystemAgentKeyServicesPage() {
                           </span>
                         </td>
                         <td className={styles.mono}>{keyServiceEndpointsText(service)}</td>
-                        <td
-                          title={
-                            service.policyId
-                              ? t("来自策略：{id}", "From policy: {id}", { id: service.policyId })
-                              : undefined
-                          }
-                        >
-                          {keyServiceGrantText(service)}
-                        </td>
+                        <td>{keyServiceGrantText(service)}</td>
                         <td title={keyServiceBlockedReason(service) || undefined}>
                           {keyServiceCollectionText(service)}
                         </td>
@@ -287,44 +408,7 @@ export function SubsystemAgentKeyServicesPage() {
                             "—"
                           )}
                         </td>
-                        <td className={styles.actionsCell}>
-                          <div className={styles.actionsRow}>
-                          {service.grant !== "granted" ? (
-                            <button
-                              type="button"
-                              className={styles.primaryButton}
-                              disabled={putGrants.isPending}
-                              onClick={() => decide("grant", [service.key])}
-                            >
-                              {t("允许", "Allow")}
-                            </button>
-                          ) : null}
-                          {service.grant !== "denied" ? (
-                            <button
-                              type="button"
-                              className={styles.secondaryButton}
-                              disabled={putGrants.isPending}
-                              onClick={() => decide("deny", [service.key])}
-                            >
-                              {t("禁止", "Deny")}
-                            </button>
-                          ) : null}
-                          {manual ? (
-                            <button
-                              type="button"
-                              className={styles.secondaryButton}
-                              disabled={putGrants.isPending}
-                              title={t(
-                                "清除该实例的人工决定，回到类型默认",
-                                "Clear the manual decision and fall back to the type default",
-                              )}
-                              onClick={() => decide("inherit", [service.key])}
-                            >
-                              {t("恢复默认", "Default")}
-                            </button>
-                          ) : null}
-                          </div>
-                        </td>
+
                       </tr>
                     );
                   })}
@@ -333,6 +417,110 @@ export function SubsystemAgentKeyServicesPage() {
             </div>
           </>
         ) : null}
+
+          </>
+        ) : (
+          <section
+            className={styles.facesPanel}
+            aria-labelledby="agent-service-collection-title"
+          >
+            <header className={styles.facesHead}>
+              <h2
+                className={styles.facesTitle}
+                id="agent-service-collection-title"
+              >
+                {t("服务采集", "Service collection")}
+              </h2>
+              <span className={styles.facesHint}>
+                {t(
+                  "一个采集面一张卡：下发状态来自网关期望 + agentd 自报；授权按实例做，点「查看实例」回到服务实例并筛出该面。",
+                  "One card per collection family: dispatch status combines the gateway expectation and the agent's self-report; grants are per instance — click “View instances” to filter the instance list by this family.",
+                )}
+              </span>
+            </header>
+            {faceGroups.length === 0 ? (
+              <div className={styles.empty}>
+                <strong>
+                  {t("还没有可聚合的服务实例", "No service instances to group yet")}
+                </strong>
+                <span>
+                  {t(
+                    "需要 Admin Token，且这台机器已上报发现快照；服务实例出现后，这里按采集面聚合。",
+                    "An Admin Token is required and this host must have reported a discovery snapshot; once service instances appear they are grouped by collection family here.",
+                  )}
+                </span>
+              </div>
+            ) : null}
+            <ul className={styles.familyCards}>
+              {faceGroups.map((group) => {
+                const info = group.family
+                  ? workStatus.get(group.family)
+                  : undefined;
+                const collection = info?.collection ?? null;
+                const types = [...group.types].sort();
+                return (
+                  <li key={group.family ?? "none"} className={styles.familyCard}>
+                    <div className={styles.familyHead}>
+                      <span className={styles.familyName}>
+                        {group.family ?? t("暂无采集面", "No collector yet")}
+                      </span>
+                      {group.family === null ? (
+                        <span className={styles.chipMuted}>
+                          {t("该类型暂无采集面", "No collector for this type")}
+                        </span>
+                      ) : info ? (
+                        <>
+                          <span className={styles.chipMuted}>
+                            {standingStatusLabel(info.status)}
+                          </span>
+                          {collection?.status ? (
+                            <span className={collectionChip(collection.status)}>
+                              {collectionStatusLabel(collection.status)}
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className={styles.chipMuted}>
+                          {t("未下发", "Not dispatched")}
+                        </span>
+                      )}
+                    </div>
+                    <p className={styles.familyMeta}>
+                      {t(
+                        "{types} × {n} · {collectable} 可采 · {granted} 已授权 · {collecting} 采集中",
+                        "{types} × {n} · {collectable} collectable · {granted} granted · {collecting} collecting",
+                        {
+                          types: types.join(" / "),
+                          n: group.total,
+                          collectable: group.collectable,
+                          granted: group.granted,
+                          collecting: group.collecting,
+                        },
+                      )}
+                    </p>
+                    {collection ? (
+                      <p className={styles.familyDetail}>
+                        {collectionDetailText(collection)}
+                      </p>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={styles.linkButton}
+                      onClick={() => {
+                        setFilterTypes(types);
+                        setView("instances");
+                      }}
+                    >
+                      {t("查看 {n} 个实例 →", "View {n} instances →", {
+                        n: group.total,
+                      })}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </div>
     </div>
   );

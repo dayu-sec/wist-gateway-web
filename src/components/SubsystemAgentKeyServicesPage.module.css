@@ -147,32 +147,6 @@
   font-size: 11.5px;
 }
 
-.actionsHead {
-  position: sticky;
-  right: 0;
-  background: var(--surface);
-  text-align: right;
-}
-
-.actionsCell {
-  position: sticky;
-  right: 0;
-  background: var(--surface);
-  white-space: nowrap;
-}
-
-/* 按钮排在单元格里的 flex 行：td 本身保持 table-cell，sticky 才能稳定生效。 */
-.actionsRow {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* 选中行的高亮要盖住 sticky 单元格自己的底色。 */
-.rowSelected .actionsCell {
-  background: var(--accent-soft);
-}
-
 .primaryButton,
 .secondaryButton {
   min-height: 26px;
@@ -277,4 +251,158 @@
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* 服务实例 / 服务采集 子 tab */
+.subTabs {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.subTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.subTabActive {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.subTabCount {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 11px;
+  text-align: center;
+}
+
+.facesPanel {
+  margin-top: 12px;
+}
+
+.facesHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.facesTitle {
+  margin: 0;
+  font-size: 15px;
+}
+
+.facesHint {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 服务采集：一个采集面一张卡（与系统采集的卡片语言一致）。 */
+.familyCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.familyCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.familyHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.familyName {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.familyMeta {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.familyDetail {
+  margin: 0;
+  color: var(--crit);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.chipMuted,
+.chipOk,
+.chipWarn,
+.chipCrit {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chipMuted {
+  color: var(--text-3);
+}
+
+.chipOk {
+  border-color: var(--ok-border);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.chipWarn {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.chipCrit {
+  border-color: var(--crit-border);
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+
+/* 从卡片下钻到实例列表时的筛选提示 */
+.filterChip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
 }

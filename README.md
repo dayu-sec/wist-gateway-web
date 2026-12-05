@@ -125,8 +125,8 @@ React Query 缓存里，不会重新拉。
 | `/hosts` | 主机列表 |
 | `/pipeline` | 数据链路（吞吐 / 配置与规则） |
 | `/logs` | 日志观测（下拉选文件 + tail 数据面输出；支持 `grep` 式行过滤） |
-| `/work` | 采集工作（按主机查看在采什么、授权/暂停/撤回） |
-| `/key-services` | 关键服务（服务实例 / 待授权候选 / 采集默认；实例级授权 + 批量） |
+| `/work` | 系统采集（按主机查看在采什么、授权/暂停/撤回） |
+
 | `/harvest` | 云资产采集（host worker 状态 / 采集计划 / 手动触发与记录） |
 | `/collection-grants` | 授权（两个 tab：采集面授权 = 按面选主机批量下发；调查授权 = 按主机勾选调查面，即时生效） |
 | `/fleet` | Agent 机队（在册 Agent，含离线；删除离线机器，不可恢复） |
@@ -135,9 +135,8 @@ React Query 缓存里，不会重新拉。
 | `/upgrade` | Agent 升级（灰度发布计划） |
 | `/upgrade/:planId` | 升级计划详情 |
 | `/agents/:agentId/metrics` | 主机指标详情 |
-| `/agents/:agentId/key-services` | 关键服务（这台机器识别出的服务实例；单行或批量允许/禁止/恢复默认） |
-| `/agents/:agentId/purpose` | Agent 用途 |
-| `/agents/:agentId/work` | 采集工作（在采什么 / 授权 / 暂停 / 撤回） |
+| `/agents/:agentId/key-services` | 关键服务（这台机器识别出的服务实例；勾选后批量允许/禁止/恢复默认） |
+| `/agents/:agentId/work` | 系统采集（在采什么 / 授权 / 暂停 / 撤回） |
 | `/agents/:agentId/log-sources` | 自定义采集目录（目录 + 可选后缀，配置即授权） |
 | `/agents/:agentId/investigations` | 一次性调查（下发只读取证 + 看 wparse 落盘的报告） |
 

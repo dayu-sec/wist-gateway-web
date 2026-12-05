@@ -1,6 +1,11 @@
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   FAMILY_GROUPS,
+  FAMILY_SCOPES,
+  familyScope,
   groupFamilies,
 } from "../src/components/collectionFamilyGroups";
 
@@ -122,4 +127,66 @@ for (const group of FAMILY_GROUPS) {
 
 assert.deepEqual(groupFamilies([]), [], "空列表不造分组");
 
-console.log("family groups: OK（26 面全覆盖 / 未知落「其他」/ 顺序与守恒）");
+// ── 大类 tab：系统 / 服务 ────────────────────────────────────────────────
+//
+// 与设计稿 `collection-faces-ia.md` 同口径：服务面 = 跟着**服务实例**走的
+// 那四个面（数据库指标 / 数据库服务 / 消息队列指标 / 网络服务），其余都是系统面。
+// 这份名单要与 `src/lib/collectionScopes.ts` 的 `SERVICE_FAMILIES` 一致；
+// 这里钉的是「一个面只能归一个大类、而且不能漏」—— 漏了就点不到那个 tab。
+const SERVICE_FAMILIES = [
+  "DatabaseMetrics",
+  "DatabaseService",
+  "MessageQueueMetrics",
+  "NetworkService",
+];
+
+assert.deepEqual(
+  FAMILY_SCOPES.map((scope) => scope.id),
+  ["system", "service"],
+  "tab 顺序固定：系统在前（底座），服务在后",
+);
+
+const scopedOwner = new Map<string, string>();
+for (const family of CATALOG_FAMILIES) {
+  const id = familyScope(family);
+  assert.ok(
+    !scopedOwner.has(family),
+    `${family} 同时落进两个大类（${scopedOwner.get(family)} / ${id}）`,
+  );
+  scopedOwner.set(family, id);
+}
+assert.deepEqual(
+  [...scopedOwner.entries()]
+    .filter(([, scope]) => scope === "service")
+    .map(([family]) => family)
+    .sort(),
+  [...SERVICE_FAMILIES].sort(),
+  "服务面只能是这四个（多一个/少一个都说明前端与网关的 family 判定漂了）",
+);
+assert.equal(
+  [...scopedOwner.values()].filter((scope) => scope === "system").length,
+  CATALOG_FAMILIES.length - SERVICE_FAMILIES.length,
+  "两个 tab 的计数相加必须等于词表总数（tab 里不能瘪掉面）",
+);
+
+console.log(
+  "family groups: OK（26 面全覆盖 / 未知落「其他」/ 顺序与守恒 / 系统-服务两个 tab）",
+);
+
+// ── 两个页面必须共用同一个大类 tab 控件 ──────────────────────────────────────
+//
+// 「采集授权」与「知识库 → 采集面」都按系统/服务切。之前两边各写一份样式，
+// 一处改文案、一处改配色就开始漂 —— 这里钉住“只认共用组件”，不认自己画一份。
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const readSource = (relative: string) =>
+  readFileSync(join(root, relative), "utf8");
+for (const page of [
+  "src/components/SubsystemCollectionGrantPage.tsx",
+  "src/components/ContentFamilyOverview.tsx",
+]) {
+  const source = readSource(page);
+  assert.ok(
+    source.includes('from "./CollectionScopeTabs"'),
+    `${page} 没有用共用的大类 tab（会与另一个页面漂成两套）`,
+  );
+}

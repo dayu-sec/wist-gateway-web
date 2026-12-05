@@ -180,7 +180,18 @@
   color: var(--text-3);
 }
 
-/* 每行最多 5 个，超出换行；窄屏按断点降列，不横向滚动。 */
+/* 大类 tab 的外边距在调用方给：两个页面卡片的内边距不同。 */
+.scopeTabRow {
+  margin-top: 12px;
+}
+
+.familyScopeNote {
+  margin: 8px 0 0;
+  color: var(--text-4);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
 .familyGroups {
   display: flex;
   flex-direction: column;
@@ -211,6 +222,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 每行最多 5 个，超出换行；窄屏按断点降列，不横向滚动。 */
 .familyStrip {
   display: grid;
   /* 保持“每行大约 5 个”的观感，但不再硬写 5 列：窄窗口下自动减列，

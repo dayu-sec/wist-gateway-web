@@ -310,7 +310,7 @@ function IconUpgrade() {
   );
 }
 
-/** 采集工作：带勾选的行列表形 —— 「这台机器在干什么」的清单。 */
+/** 系统采集：带勾选的行列表形 —— 「这台机器在干什么」的清单。 */
 function IconWork() {
   return (
     <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -328,32 +328,6 @@ function IconWork() {
         strokeWidth="1.4"
         strokeLinecap="round"
       />
-    </svg>
-  );
-}
-
-/** 采集授权：盾牌 + 勾 —— 「从一个采集面给多台主机放行」。 */
-function IconKeyService() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      <rect
-        x="2"
-        y="2.4"
-        width="12"
-        height="11.2"
-        rx="1.6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M4.6 5.6h6.8M4.6 8h6.8M4.6 10.4h3.6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-      <circle cx="11.4" cy="10.4" r="1.1" fill="currentColor" />
     </svg>
   );
 }
@@ -595,7 +569,7 @@ function IconApproval() {
 function navGroups(): { label: string; items: NavItem[] }[] {
   // 分组按**任务阶段**（观测 → 采集 → 机器 → 网关），不按技术模块：
   //   · 采集组内部就是一条工作流：知识库（有什么可采）→ 采集指南（目标系统怎么授权）
-  //     → 采集授权（派给哪些机器）→ 采集工作（在采吗）→ 采集日志（为什么没采到）；
+  //     → 采集授权（派给哪些机器）→ 系统采集（在采吗）→ 采集日志（为什么没采到）；
   //   · 「网关状态 / 网关配置 / 链接上级」都是**网关自己**（活着吗 / 对外是什么 / 连到谁），
   //     不再拆在「监控」与「设置」两组。
   return [
@@ -643,18 +617,13 @@ function navGroups(): { label: string; items: NavItem[] }[] {
           icon: <IconGuide />,
         },
         {
-          to: "/key-services",
-          label: t("关键服务", "Key services"),
-          icon: <IconKeyService />,
-        },
-        {
           to: "/collection-grants",
           label: t("采集授权", "Collection grants"),
           icon: <IconGrant />,
         },
         {
           to: "/work",
-          label: t("采集工作", "Collection work"),
+          label: t("系统采集", "System collection"),
           icon: <IconWork />,
         },
         // 云资产采集：宿主 harvest worker 拉取采集计划、手动触发与记录。

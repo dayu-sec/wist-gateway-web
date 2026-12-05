@@ -352,7 +352,7 @@ export function SubsystemAgentCommandQueuePage() {
               {t("Agent 列表", "Agent fleet")} <span aria-hidden="true">→</span>
             </Link>
             <Link className={styles.crossLink} to="/work">
-              {t("采集工作", "Collection work")}{" "}
+              {t("系统采集", "System collection")}{" "}
               <span aria-hidden="true">→</span>
             </Link>
           </div>

@@ -1,6 +1,7 @@
 .container {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* 五等份：主卡占两份、其余三张各一份 —— 主次靠宽度差表达，而不是靠四张一样大。 */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: stretch;
   gap: 12px;
   width: 100%;
@@ -9,22 +10,32 @@
   padding: 0 24px;
 }
 
-/* KPI 卡只留「标签 + 数字」：数字和标签居中，去掉解释性小字后不再需要底部留白。 */
+/* 主卡跨两列。 */
+.container > :first-child {
+  grid-column: span 2;
+}
+
+/* 磁贴内容靠左对齐、贴顶：居中会把「标签—数值」拆成两团，四张卡的数值基线也对不齐。 */
 .container > div {
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: flex-start;
   gap: 4px;
   min-height: 88px;
-  text-align: center;
+  text-align: left;
 }
 
 @media (max-width: 1020px) {
   .container {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* 主卡独占一行，三张次卡在下面并排 —— 中等宽度下主卡挤成半行会读不出占比条。 */
+  .container > :first-child {
+    grid-column: 1 / -1;
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   .container {
     grid-template-columns: 1fr;
   }

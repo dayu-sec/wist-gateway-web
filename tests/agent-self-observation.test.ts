@@ -1,0 +1,190 @@
+import { normalizeOverview } from "../src/api/admin";
+import {
+  hasUplinkFailure,
+  summarizeCollectTargets,
+} from "../src/lib/agentSelfObservation";
+
+// 契约测试：agentd 自观测补充三项（指标帧上送失败 / 采集记账 / 发现策略版本）
+// 从网关响应到页面的整条链路。
+//
+// 锁住四件容易漂移的事：
+//   1. 归一化必须透传 snake_case 与 camelCase 两种键（网关给 snake，老网关/代理可能给 camel）；
+//   2. 「没有」不能被补成 0 —— 老网关整个没有 `self_observation` 键，页面要显示「—」
+//      而不是「失败 0 次 / 采集成功 0 个」；
+//   3. 采集记账按 `target_kind × outcome` 汇总；agentd 对计数为 0 的项**不上送**，所以
+//      「没有 dropped 这一项」= 最近没有丢弃，不是丢数；
+//   4. 只有上送失败的**窗口内增量**构成告警信号 —— 累计值在 agentd 重启后归零，
+//      拿累计判警会把「三年前失败过 3 次」一直挂在「需要关注」里。
+//
+// Usage: npm run test:agent-self-observation
+
+function check(cond: boolean, message: string): void {
+  if (!cond) throw new Error(message);
+}
+
+const BASE_METRICS = {
+  total_agents: 1,
+  online_agents: 1,
+  unhealthy_agents: 0,
+  last_seen_lag_seconds: 0,
+};
+
+function agentWith(selfObservation?: unknown): Record<string, unknown> {
+  const agent: Record<string, unknown> = {
+    agent_id: "agent-node-a",
+    instance_id: "node-a",
+    version: "v0.9.1",
+    registered_at: "2026-12-01T00:00:00Z",
+    online_since: "2026-12-05T00:00:00Z",
+    online_duration_seconds: 10,
+    source: "real",
+  };
+  if (selfObservation !== undefined) {
+    agent.self_observation = selfObservation;
+  }
+  return agent;
+}
+
+function normalizeAgent(selfObservation?: unknown) {
+  const overview = normalizeOverview({
+    metrics: BASE_METRICS,
+    recent_online_agents: [agentWith(selfObservation)],
+    abnormal_agents: [],
+  });
+  return overview.recentOnlineAgents[0];
+}
+
+// 1) snake_case 透传
+{
+  const agent = normalizeAgent({
+    uplink_metrics_failed_total: 12,
+    uplink_metrics_failed_increase: 3,
+    discovery_policy_version: 7,
+    collect_targets: [
+      { target_kind: "host", outcome: "succeeded", count: 1 },
+      { target_kind: "process", outcome: "succeeded", count: 340 },
+      { target_kind: "process", outcome: "failed", count: 2 },
+      { target_kind: "container", outcome: "dropped", count: 5 },
+    ],
+  });
+  const observation = agent.selfObservation;
+  check(observation.uplinkMetricsFailedTotal === 12, "累计应透传");
+  check(observation.uplinkMetricsFailedIncrease === 3, "增量应透传");
+  check(observation.discoveryPolicyVersion === 7, "策略版本应透传");
+  check(observation.collectTargets.length === 4, "采集记账应逐条透传");
+  check(
+    observation.collectTargets[1].targetKind === "process" &&
+      observation.collectTargets[1].outcome === "succeeded" &&
+      observation.collectTargets[1].count === 340,
+    "采集记账的三个字段都要透传",
+  );
+}
+
+// 2) camelCase 同样认（老网关 / 代理改写过键名）
+{
+  const agent = normalizeAgent({
+    uplinkMetricsFailedTotal: 4,
+    uplinkMetricsFailedIncrease: 0,
+    discoveryPolicyVersion: 2,
+    collectTargets: [{ targetKind: "host", outcome: "succeeded", count: 1 }],
+  });
+  check(agent.selfObservation.uplinkMetricsFailedTotal === 4, "camelCase 累计");
+  check(
+    agent.selfObservation.uplinkMetricsFailedIncrease === 0,
+    "camelCase 增量：0 是真读数，必须保留",
+  );
+  check(agent.selfObservation.discoveryPolicyVersion === 2, "camelCase 策略版本");
+  check(
+    agent.selfObservation.collectTargets[0].targetKind === "host",
+    "camelCase 采集记账",
+  );
+}
+
+// 3) 老网关整个没有这个键：不能抛错，也不能补 0
+{
+  const agent = normalizeAgent(undefined);
+  check(
+    agent.selfObservation.uplinkMetricsFailedTotal === undefined,
+    "缺键时累计必须是 undefined，不是 0",
+  );
+  check(
+    agent.selfObservation.uplinkMetricsFailedIncrease === undefined,
+    "缺键时增量必须是 undefined",
+  );
+  check(
+    agent.selfObservation.discoveryPolicyVersion === undefined,
+    "缺键时策略版本必须是 undefined",
+  );
+  check(
+    agent.selfObservation.collectTargets.length === 0,
+    "缺键时采集记账为空数组",
+  );
+  const summary = summarizeCollectTargets(agent.selfObservation.collectTargets);
+  check(!summary.known, "没有记账时 known=false，页面显示「—」");
+  check(summary.succeeded === 0 && summary.failed === 0, "计数保持 0");
+  check(!hasUplinkFailure(agent.selfObservation), "没有读数不构成告警");
+}
+
+// 4) 汇总：按 kind 拆开，总数相加
+{
+  const summary = summarizeCollectTargets([
+    { targetKind: "host", outcome: "succeeded", count: 1 },
+    { targetKind: "process", outcome: "succeeded", count: 340 },
+    { targetKind: "process", outcome: "failed", count: 2 },
+    { targetKind: "container", outcome: "dropped", count: 5 },
+  ]);
+  check(summary.known, "有条目就是 known");
+  check(summary.succeeded === 341, "成功数跨 kind 相加");
+  check(summary.failed === 2, "失败数跨 kind 相加");
+  check(summary.dropped === 5, "丢弃数跨 kind 相加");
+  check(summary.byKind.length === 3, "按 kind 分三组");
+  const process = summary.byKind.find((bucket) => bucket.kind === "process");
+  check(
+    process?.succeeded === 340 && process?.failed === 2,
+    "process 一组里成功与失败都在",
+  );
+}
+
+// 5) 「只有 succeeded」= 没有失败（agentd 不上送 0 计数，不是丢数）
+{
+  const summary = summarizeCollectTargets([
+    { targetKind: "host", outcome: "succeeded", count: 12 },
+  ]);
+  check(summary.known, "known");
+  check(summary.failed === 0, "没有 failed 条目就是 0 失败");
+  check(summary.dropped === 0, "没有 dropped 条目就是 0 丢弃");
+}
+
+// 6) 告警只看增量，不看累计
+{
+  check(
+    hasUplinkFailure({
+      uplinkMetricsFailedTotal: 999,
+      uplinkMetricsFailedIncrease: 0,
+      collectTargets: [],
+    }) === false,
+    "累计很大但窗口内没新增 → 不告警",
+  );
+  check(
+    hasUplinkFailure({
+      uplinkMetricsFailedTotal: 1,
+      uplinkMetricsFailedIncrease: 1,
+      collectTargets: [],
+    }) === true,
+    "窗口内有新增 → 告警",
+  );
+  check(hasUplinkFailure(undefined) === false, "没有读数 → 不告警");
+}
+
+// 7) 未知 outcome 不计入任何一项，但也不会让整组崩掉
+{
+  const summary = summarizeCollectTargets([
+    { targetKind: "host", outcome: "succeeded", count: 3 },
+    { targetKind: "host", outcome: "skipped", count: 9 },
+  ]);
+  check(summary.succeeded === 3, "未知 outcome 不影响成功数");
+  check(summary.failed === 0 && summary.dropped === 0, "未知 outcome 不进失败/丢弃");
+  check(summary.byKind.length === 1, "kind 仍然登记");
+}
+
+console.log("agent self observation contract ok");

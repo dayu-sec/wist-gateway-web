@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
-import styles from "./SubsystemRecentOnlineRegisteredAgentPanel.module.css";
-import { SubsystemRecentOnlineRegisteredAgentCardGrid } from "./SubsystemRecentOnlineRegisteredAgentCardGrid";
+import styles from "./SubsystemAgentFleetPanel.module.css";
+import { SubsystemAgentFleetCardGrid } from "./SubsystemAgentFleetCardGrid";
+import { SubsystemAgentFleetTable } from "./SubsystemAgentFleetTable";
 import { splitByOnline } from "../lib/agentOnline";
 import {
   bucketVersions,
@@ -11,15 +12,15 @@ import {
 } from "../lib/agentVersions";
 import type { RecentOnlineRegisteredAgent } from "../api";
 
-interface SubsystemRecentOnlineRegisteredAgentPanelProps {
+interface SubsystemAgentFleetPanelProps {
   agents?: RecentOnlineRegisteredAgent[];
   /** 网关登记的 Agent 总数：小于列表长度说明这里被上限截断了，页面要**说出来**。 */
   total?: number;
   loading?: boolean;
-  children?: React.ReactNode;
 }
 
 type OnlineTab = "online" | "offline";
+type FleetView = "table" | "cards";
 
 /**
  * 版本筛选（chip 形态）。
@@ -28,9 +29,9 @@ type OnlineTab = "online" | "offline";
  * 而「还有哪几台没升」只能靠逐张卡扫「版本」那一格。有了这个筛选，
  * 选旧版本剩下的就是待升级名单。
  *
- * 数量跟着当前「在线 / 离线」那一组算，所以 chip 上的数字永远等于点进去看到的张数。
- * **只有一个版本时也渲染** —— 那个时点它就是「全机队都在同一档」的证据；藏起来反而
- * 让人以为筛选没生效、或者根本没做这个功能。
+ * 数量跟着当前「在线 / 离线」那一组算，所以 chip 上的数字永远等于点进去看到的条数。
+ * **只有一个版本时不渲染**（改用一句「全部运行 x.y.z」）：那时「全部版本 4」和「0.51.0 4」
+ * 两枚 chip 说的是同一件事，纯占位；改成一句话反而把「全机队同一档」这个结论直接说了出来。
  */
 function VersionTabs({
   options,
@@ -41,8 +42,7 @@ function VersionTabs({
   value: string;
   onChange: (value: string) => void;
 }) {
-  // 一个 Agent 都没有时不渲染（加载中 / 空机队）。
-  if (options.length === 0) return null;
+  if (options.length < 2) return null;
   const total = options.reduce((sum, option) => sum + option.count, 0);
   const entries = [
     { key: "", label: t("全部版本", "All versions"), count: total },
@@ -82,10 +82,9 @@ function VersionTabs({
 /**
  * 在线 / 离线 切换（tab 形态，一次只列一组）。
  *
- * 为什么离线要单独一页：「最近上线注册 Agent」会一直留着已经掉线的机器，
- * 而它们和在线机器长得几乎一样（只有右上角那个胶囊不同），十几张卡里混进一台
- * 24 小时没上报的，扫视时会被当成健康的；离线机器的「离线多久」那条胶囊又最长，
- * 会把同一行的机器名 / ID 挤窄。分页之后「在线」这一页就是纯粹的当前机队。
+ * 为什么离线要单独一页：列表里会一直留着已经掉线的机器，而它们和在线机器长得几乎一样
+ * （只有状态那一格不同），十几行里混进一台 24 小时没上报的，扫视时会被当成健康的。
+ * 分页之后「在线」这一页就是纯粹的当前机队。
  *
  * 数量为 0 的一侧保留但禁用 —— 「离线 0」本身就是一条有用的健康信息，
  * 直接不渲染会让控件在「全在线 / 有离线」两种状态下长得不一样。
@@ -133,17 +132,58 @@ function OnlineTabs({
   );
 }
 
-export function SubsystemRecentOnlineRegisteredAgentPanel({
+/** 表格 / 卡片：扫机队用表格，看单台走势用卡片（趋势图只在卡片里）。 */
+function ViewSwitch({
+  value,
+  onChange,
+}: {
+  value: FleetView;
+  onChange: (value: FleetView) => void;
+}) {
+  const entries: { key: FleetView; label: string }[] = [
+    { key: "table", label: t("表格", "Table") },
+    { key: "cards", label: t("卡片", "Cards") },
+  ];
+  return (
+    <div
+      className={styles.tabs}
+      role="tablist"
+      aria-label={t("列表视图", "List view")}
+    >
+      {entries.map((entry) => (
+        <button
+          key={entry.key}
+          type="button"
+          role="tab"
+          aria-selected={entry.key === value}
+          className={entry.key === value ? styles.tabActive : styles.tab}
+          onClick={() => onChange(entry.key)}
+        >
+          {entry.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 机队面板：在线 / 离线两组 × 版本筛选 × 表格 / 卡片两种视图。
+ *
+ * 头部只有两层：① 标题 + 在线/离线 + 视图切换 ② 版本 chip + 截断说明。
+ * 「N 个」计数胶囊删掉了 —— 它和 tab 上的数字永远相等，是同一句话说两遍。
+ */
+export function SubsystemAgentFleetPanel({
   agents = [],
   total,
   loading,
-}: SubsystemRecentOnlineRegisteredAgentPanelProps) {
+}: SubsystemAgentFleetPanelProps) {
   // 只列出一部分时必须说清楚（以前截断到 6 张且一声不响，7 台的网关看起来就像少了一台）。
   const truncated = typeof total === "number" && total > agents.length;
 
   const [tab, setTab] = useState<OnlineTab>("online");
   const [versionTab, setVersionTab] = useState<string>("");
-  // 一次渲染只取一次「现在」：分组与卡片上的胶囊必须基于同一个时刻，
+  const [view, setView] = useState<FleetView>("table");
+  // 一次渲染只取一次「现在」：分组与行上的状态必须基于同一个时刻，
   // 否则正好卡在 5 分钟边界的机器会同时出现在两页的说法里。
   const nowMs = Date.now();
   const { online, offline } = splitByOnline(agents, nowMs);
@@ -170,58 +210,89 @@ export function SubsystemRecentOnlineRegisteredAgentPanel({
     ? visible.filter((agent) => versionKey(agent.version) === activeVersion)
     : visible;
 
+  const singleVersion =
+    versionOptions.length === 1 && versionOptions[0].key !== UNKNOWN_VERSION
+      ? versionOptions[0].key
+      : null;
+  const hasExample = agents.some((agent) => agent.source === "example");
+  const emptyText =
+    effectiveTab === "offline"
+      ? t(
+          "没有离线的 Agent：最近上线过的机器现在都还在上报",
+          "No offline agent: every recently online machine is still reporting",
+        )
+      : t("现在没有在线的 Agent", "No agent is online right now");
+
   return (
     <section className={styles.container}>
       <div className={styles.header}>
         <div className={styles.headerMain}>
-          <h2 className={styles.title}>
-            {t("最近上线注册 Agent", "Recently online registered agents")}
-          </h2>
-          {agents.length > 0 ? (
-            <OnlineTabs
-              onlineCount={online.length}
-              offlineCount={offline.length}
-              value={effectiveTab}
-              onChange={setTab}
-            />
+          <h2 className={styles.title}>{t("机队", "Fleet")}</h2>
+          <OnlineTabs
+            onlineCount={online.length}
+            offlineCount={offline.length}
+            value={effectiveTab}
+            onChange={setTab}
+          />
+          {hasExample ? (
+            <span
+              className={styles.exampleNote}
+              title={t(
+                "列表里混有演示数据，不是真实资产",
+                "The list contains demo data, not real assets",
+              )}
+            >
+              {t("含示例数据", "Includes sample data")}
+            </span>
           ) : null}
         </div>
-        <span className={styles.count}>
-          {loading
-            ? t("加载中", "Loading")
-            : t("{n} 个", "{n} items", { n: shown.length })}
-        </span>
+        <ViewSwitch value={view} onChange={setView} />
       </div>
-      <VersionTabs
-        options={versionOptions}
-        value={activeVersion}
-        onChange={setVersionTab}
-      />
-      <SubsystemRecentOnlineRegisteredAgentCardGrid
-        items={shown}
-        loading={loading}
-        nowMs={nowMs}
-        emptyText={
-          effectiveTab === "offline"
-            ? t(
-                "没有离线的 Agent：最近上线过的机器现在都还在上报",
-                "No offline agent: every recently online machine is still reporting",
-              )
-            : t("现在没有在线的 Agent", "No agent is online right now")
-        }
-      />
-      {!loading && truncated ? (
-        <p className={styles.truncatedNote}>
-          {t(
-            "这里只列最近上线的 {shown} 台（共 {total} 台）：",
-            "Showing the {shown} most recently online (of {total}):",
-            { shown: agents.length, total },
-          )}{" "}
-          <Link className={styles.truncatedLink} to="/fleet">
-            {t("去「Agent 机队」看全部", "see all under Agent fleet")}
-          </Link>
-        </p>
+
+      {versionOptions.length > 1 || singleVersion || truncated ? (
+        <div className={styles.subHeader}>
+          <VersionTabs
+            options={versionOptions}
+            value={activeVersion}
+            onChange={setVersionTab}
+          />
+          {singleVersion ? (
+            <span className={styles.singleVersion}>
+              {t("全部运行 {version}", "All running {version}", {
+                version: singleVersion,
+              })}
+            </span>
+          ) : null}
+          {truncated ? (
+            <p className={styles.truncatedNote}>
+              {t(
+                "这里只列最近上线的 {shown} 台（共 {total} 台）：",
+                "Showing the {shown} most recently online (of {total}):",
+                { shown: agents.length, total },
+              )}{" "}
+              <Link className={styles.truncatedLink} to="/fleet">
+                {t("去「Agent 列表」看全部", "see all under Agent fleet")}
+              </Link>
+            </p>
+          ) : null}
+        </div>
       ) : null}
+
+      {view === "table" ? (
+        <SubsystemAgentFleetTable
+          items={shown}
+          loading={loading}
+          nowMs={nowMs}
+          emptyText={emptyText}
+        />
+      ) : (
+        <SubsystemAgentFleetCardGrid
+          items={shown}
+          loading={loading}
+          nowMs={nowMs}
+          emptyText={emptyText}
+        />
+      )}
     </section>
   );
 }

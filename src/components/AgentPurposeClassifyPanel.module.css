@@ -1,0 +1,112 @@
+/* 「归档用途判定」：贴在派活被挡住的地方，样式与系统采集页的卡片同一套 token。 */
+.classifyPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.classifyHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.classifyTitle {
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.classifyHint {
+  color: var(--text-4);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.classifyBlocked {
+  padding: 10px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.classifyForm {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.classifyField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-4);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.classifyInput {
+  min-height: 32px;
+  min-width: 220px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.classifyInput:focus-visible {
+  border-color: var(--accent-border);
+  box-shadow: var(--ring);
+  outline: none;
+}
+
+.classifyButton {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.classifyButton:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.classifyButton:disabled {
+  border-color: var(--border-strong);
+  background: var(--border-strong);
+  color: var(--text-4);
+  cursor: not-allowed;
+}
+
+.classifyButton:focus-visible {
+  box-shadow: var(--ring);
+  outline: none;
+}
+
+.classifyError {
+  color: var(--crit);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.classifyOk {
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 600;
+}

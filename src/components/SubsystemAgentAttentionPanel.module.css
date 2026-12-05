@@ -1,0 +1,258 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 0 24px;
+  /* 按内容区实际宽度换行（视口宽度要减掉 236px 侧边栏，不可靠）。 */
+  container-type: inline-size;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.title {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.count {
+  padding: 2px 9px;
+  border: 1px solid var(--crit-border);
+  border-radius: 999px;
+  background: var(--crit-soft);
+  color: var(--crit);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+/* 行式而不是卡片式：这一块要的是「一眼扫完 + 每行都有动作」，卡片会把动作挤到第二屏。 */
+.row {
+  --row-accent: var(--warn);
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) auto auto auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 16px;
+  border-top: 1px solid var(--border);
+  position: relative;
+}
+
+.row:first-child {
+  border-top: none;
+}
+
+.row::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--row-accent);
+}
+
+.rowCrit {
+  --row-accent: var(--crit);
+}
+
+.rowWarn {
+  --row-accent: var(--warn);
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hostname {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agentId {
+  overflow: hidden;
+  color: var(--text-4);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 一台机器可以同时有多个原因（离线 + 上送失败），所以原因是一组胶囊而不是一个。
+   限宽让第二枚胶囊换行，而不是把身份列挤没。 */
+.reasons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 340px;
+}
+
+.reasonCrit,
+.reasonWarn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.reasonCrit {
+  border: 1px solid var(--crit-border);
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+
+.reasonWarn {
+  border: 1px solid var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.version {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lastSeen {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lastSeenLabel {
+  color: var(--text-4);
+  font-family: var(--font);
+  font-size: 11px;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.primaryLink {
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.primaryLink:hover {
+  text-decoration: underline;
+}
+
+.secondaryLink {
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.secondaryLink:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.more {
+  margin: 0 2px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.moreLink {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+.moreLink:hover {
+  text-decoration: underline;
+}
+
+/* 中等宽度：版本列先让位（版本在机队列表里还能看到），压成紧凑的两行 ——
+   身份 + 原因一行，最后上报 + 动作一行。显式指定位置，否则 5 个子项在 3 列网格里
+   会自然流成三行，行高翻倍。 */
+@container (max-width: 860px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+
+  .version {
+    display: none;
+  }
+
+  .identity {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* 原因胶囊现在是 `.reasons` 的子项，不再是网格项；位置由 `.reasons` 决定。 */
+  .reasons {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: flex-end;
+    max-width: none;
+  }
+
+  .lastSeen {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .actions {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+}
+
+/* 窄屏：整行退化成两段 —— 身份 + 原因一行，动作另起一行。 */
+@container (max-width: 520px) {
+  .lastSeen {
+    grid-column: 1 / -1;
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

@@ -14,7 +14,6 @@ import { SubsystemHarvestPage } from "./components/SubsystemHarvestPage";
 import { SubsystemKafkaAccessPage } from "./components/SubsystemKafkaAccessPage";
 import { SubsystemAgentHostMetricsPage } from "./components/SubsystemAgentHostMetricsPage";
 import { SubsystemAgentMetricsLabelsPage } from "./components/SubsystemAgentMetricsLabelsPage";
-import { SubsystemAgentPurposePage } from "./components/SubsystemAgentPurposePage";
 import { SubsystemAgentHostPage } from "./components/SubsystemAgentHostPage";
 import { SubsystemPipelinePage } from "./components/SubsystemPipelinePage";
 import { SubsystemAgentWorkPage } from "./components/SubsystemAgentWorkPage";
@@ -30,7 +29,7 @@ import { SubsystemAgentApprovalPage } from "./components/SubsystemAgentApprovalP
 import { SubsystemAgentRevocationPage } from "./components/SubsystemAgentRevocationPage";
 import { SubsystemAgentUpgradeDetailPage } from "./components/SubsystemAgentUpgradeDetailPage";
 import { SubsystemWorkListPage } from "./components/SubsystemWorkListPage";
-import { SubsystemKeyServicePage } from "./components/SubsystemKeyServicePage";
+
 import { SubsystemAgentKeyServicesPage } from "./components/SubsystemAgentKeyServicesPage";
 
 export function App() {
@@ -94,7 +93,9 @@ export function App() {
         <Route path="/logs" element={<SubsystemAgentLogsPage />} />
         <Route path="/work" element={<SubsystemWorkListPage />} />
         {/* 关键服务：从发现快照识别出的服务实例 + 待授权候选 + 预授权策略。 */}
-        <Route path="/key-services" element={<SubsystemKeyServicePage />} />
+        {/* 机队级关键服务页已删：实例清单与授权都在主机页的「关键服务」里，
+            旧书签统一落到主机列表去挑机器。 */}
+        <Route path="/key-services" element={<Navigate to="/hosts" replace />} />
         {/* 云资产采集：宿主 harvest worker + 采集计划 + 手动触发（从 网关配置页抽出来归到采集组）*/}
         <Route path="/harvest" element={<SubsystemHarvestPage />} />
         <Route
@@ -128,7 +129,7 @@ export function App() {
         />
         <Route
           path="/agents/:agentId/purpose"
-          element={<SubsystemAgentPurposePage />}
+          element={<Navigate to="work" replace />}
         />
         <Route
           path="/agents/:agentId/work"

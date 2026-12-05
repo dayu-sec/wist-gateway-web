@@ -1,0 +1,191 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 0 24px;
+  /* 表格按**内容区实际宽度**收列，而不是按视口宽度：侧边栏占掉 236px、860 以下又会折成
+     横排导航，视口宽度和可用宽度不是一回事（1100 宽的视口只剩 816px 可用）。 */
+  container-type: inline-size;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.title {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* 标题与 tab 同一行：标题说「这是什么」，tab 说「看哪一组」。
+   窄屏放不下时整行换行，而不是把 tab 里的词掰成两行。 */
+.headerMain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 第二层：版本 chip / 截断说明。两者都靠左起排，说明靠右 —— 筛选是操作，说明是脚注。 */
+.subHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.tabs {
+  display: flex;
+  /* 不许被挤：标题一长就把它压成竖排（解析规则那节踩过同样的坑）。 */
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.tab,
+.tabActive {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 4px 9px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.tab:hover:not(:disabled) {
+  background: var(--overlay-soft);
+  color: var(--text);
+}
+
+/* 数量为 0 的一侧禁用但保留：「离线 0」本身就是一条有用的健康信息。 */
+.tab:disabled {
+  color: var(--text-4);
+  opacity: 0.5;
+}
+
+.tabActive {
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.tabCount {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--overlay);
+  color: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 版本筛选（chip）：与上面的 在线/离线 分段控件分开 ----------
+
+   上面那个是「看哪一组」（二选一，套在容器里）；这里是「按哪个版本收敛」
+   （值可能很多、还可能随上报变化），所以做成不套容器的描边 chip。 */
+.versionTabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.versionTab,
+.versionTabActive {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.versionTab:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.versionTabActive {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.versionTabCount {
+  color: inherit;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 只有一个版本时用一句话代替 chip：结论直接说，不用点。 */
+.singleVersion {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 示例数据只在面板头部提示一次，不再每张卡挂一枚「示例」胶囊。 */
+.exampleNote {
+  padding: 2px 9px;
+  border: 1px solid var(--warn-border);
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 卡片被上限截断时的说明行：别让「少了几台」变成需要运维自己去猜的事。 */
+.truncatedNote {
+  margin: 0 0 0 auto;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.truncatedLink {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+.truncatedLink:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .truncatedNote {
+    margin-left: 0;
+  }
+}

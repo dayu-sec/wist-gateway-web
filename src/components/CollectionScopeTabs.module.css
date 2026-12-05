@@ -1,0 +1,54 @@
+/* 采集面大类 tab（系统 / 服务）。比页面内的二级筛选（平台 / 就绪度）高一级：
+   更大的胶囊、衬底色，避免看起来像并列的两排筛选。 */
+.scopeTabs {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-3);
+}
+
+.scopeTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.scopeTab:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.scopeTabActive,
+.scopeTabActive:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.scopeTab:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.scopeTabCount {
+  color: var(--text-4);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scopeTabActive .scopeTabCount {
+  color: var(--text-3);
+}

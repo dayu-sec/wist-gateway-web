@@ -4,7 +4,9 @@ import type { ContentCatalogView } from "../types/views";
 import { t } from "../i18n";
 import { selectionText } from "./agentWorkStatus";
 import { adminApiErrorMessage } from "./adminApiError";
-import { machineClassLabel } from "./SubsystemAgentPurposeView";
+import { machineClassLabel } from "../lib/machineClass";
+import { CollectionScopeTabs } from "./CollectionScopeTabs";
+import { familyScope, type FamilyScopeId } from "./collectionFamilyGroups";
 import {
   collectionFamilyName,
   collectionFamilySummary,
@@ -241,6 +243,8 @@ export function ContentFamilyOverview({
   error,
 }: ContentFamilyOverviewProps) {
   const [filter, setFilter] = useState<FamilyFilter>("all");
+  // 大类（系统 / 服务）：与「采集授权」同一口径，同一套控件。
+  const [scopeTab, setScopeTab] = useState<FamilyScopeId>("system");
   // 展开的详情：按面记住（可以同时展开多个，方便对比两个面各自采什么）。
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   function toggleFamily(id: string) {
@@ -256,10 +260,24 @@ export function ContentFamilyOverview({
     [catalog],
   );
   const rows = useMemo(() => buildFamilyOverview(catalog), [catalog]);
-  const counts = useMemo(() => familyFilterCounts(rows), [rows]);
+  // tab 与就绪度 chip 都在当前大类里算；顶部「共 N 个面」仍然是目录全貌。
+  const scopedRows = useMemo(
+    () => rows.filter((row) => familyScope(row.family.id) === scopeTab),
+    [rows, scopeTab],
+  );
+  const scopeCounts = useMemo(() => {
+    const map = new Map<FamilyScopeId, number>();
+    for (const row of rows) {
+      const id = familyScope(row.family.id);
+      map.set(id, (map.get(id) ?? 0) + 1);
+    }
+    return map;
+  }, [rows]);
+  const counts = useMemo(() => familyFilterCounts(scopedRows), [scopedRows]);
+  const totals = useMemo(() => familyFilterCounts(rows), [rows]);
   const visible = useMemo(
-    () => filterFamilyOverview(rows, filter),
-    [rows, filter],
+    () => filterFamilyOverview(scopedRows, filter),
+    [scopedRows, filter],
   );
 
   return (
@@ -325,15 +343,23 @@ export function ContentFamilyOverview({
               })}
             </span>
             <span>
-              {t("共 {n} 个面", "{n} families", { n: counts.all })}
-              {counts.unconfigured > 0
+              {t("共 {n} 个面", "{n} families", { n: totals.all })}
+              {totals.unconfigured > 0
                 ? t(
                     "（另有 {n} 个面无采集单元，默认不显示：已废弃或尚未配置，点「仅定义」查看）",
                     " ({n} more have no collection unit and are hidden by default — deprecated or not yet configured; use “Defined only” to see them)",
-                    { n: counts.unconfigured },
+                    { n: totals.unconfigured },
                   )
                 : null}
             </span>
+          </div>
+
+          <div className={styles.scopeRow}>
+            <CollectionScopeTabs
+              value={scopeTab}
+              onChange={setScopeTab}
+              counts={scopeCounts}
+            />
           </div>
 
           <div

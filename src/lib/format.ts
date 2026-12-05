@@ -262,6 +262,25 @@ export function formatClock(seconds?: number | null): string {
 }
 
 /**
+ * RFC3339 时刻 → 「月/日 时:分」。
+ *
+ * 总览页的列表里出现过三份各写一遍的 `Intl.DateTimeFormat`（卡片、异常卡、表格），
+ * 格式一改就要改三处 —— 收在这里，列表类组件统一用它。**不带年份**：总览看的是
+ * 「最近」，跨年的老机器在别处（Agent 列表 / 主机详情）能看到完整时间。
+ */
+export function formatDateTimeShort(value?: string | null): string {
+  if (!value) return EMPTY;
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return EMPTY;
+  return new Intl.DateTimeFormat(dateLocale(), {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(at);
+}
+
+/**
  * 网卡地址的展示摘要。
  *
  * `ip_addresses` 是注册表里的**原样**记录（agentd 报什么存什么，形如 `en0 192.168.3.178/24`）。

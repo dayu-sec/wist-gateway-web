@@ -1,0 +1,256 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px 12px;
+}
+
+.identity {
+  min-width: 0;
+}
+
+.hostname {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* IP 与 agentId 挤在同一行：两者都是「这是哪台机器」的补充，主角是主机名。 */
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 3px;
+}
+
+.ip {
+  flex: 0 0 auto;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ipMore {
+  color: var(--text-4);
+  font-size: 10.5px;
+}
+
+.agentId {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-4);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge,
+.offlineBadge {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.badge {
+  border: 1px solid var(--ok-border);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.offlineBadge {
+  border: 1px solid var(--crit-border);
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+
+/* 四格等宽等高：CPU 的两个口径各占一格，不再把「单核 / 整机」塞进一格把行撑高。 */
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metricLabel {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metricValue {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* agentd 自观测补充三项：策略版本 / 上送失败 / 采集记账。
+   做成「标签 + 值」的行而不是指标格 —— 它们是**事实**而不是量表，值的长短不一
+   （采集记账要按 kind 拆开），塞进等宽格会到处截断。 */
+.selfObs {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 12px;
+  padding: 10px 14px 11px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+}
+
+.selfObsLabel {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.selfObsValue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.selfObsMuted {
+  color: var(--text-4);
+}
+
+.selfObsCrit {
+  color: var(--crit);
+  font-weight: 700;
+}
+
+.selfObsWarn {
+  color: var(--warn);
+  font-weight: 700;
+}
+
+.trend {
+  display: flex;
+  gap: 14px;
+  padding: 11px 14px 12px;
+  border-top: 1px solid var(--border);
+}
+.trendItem {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.trendLabel {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 9px 14px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.facts {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.version {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.factSep {
+  color: var(--text-4);
+}
+
+.registered {
+  white-space: nowrap;
+}
+
+.links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.metricsLink {
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.metricsLink:hover {
+  text-decoration: underline;
+}
+
+/* 「系统采集」是次级入口：与主机指标同屏但不抢主色。 */
+.purposeLink {
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.purposeLink:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+@media (max-width: 520px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
