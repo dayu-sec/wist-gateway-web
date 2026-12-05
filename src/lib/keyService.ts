@@ -60,8 +60,32 @@ export function keyServiceCollectable(service: KeyServiceView): boolean {
   );
 }
 
+/** 失败原因太长会撑破表格：截断后再展示（完整文本在 agent 日志里）。 */
+function shorten(text: string, max = 40): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
 /** 「采集」一列：实际状态 + 不可采的原因合在一起（不再拆两列占宽度）。 */
 export function keyServiceCollectionText(service: KeyServiceView): string {
+  // agentd 实测优先：这是「这台机上这个库到底采没采上」的唯一一手事实。
+  // 旧网关 / 没上报过 → `observedCollection` 为 null，回落到下面的旧文案。
+  const observed = service.observedCollection;
+  if (observed) {
+    switch (observed.status) {
+      case "succeeded":
+        return t("采集中", "Collecting");
+      case "failed":
+        return observed.error
+          ? t("采集失败：{error}", "Failing: {error}", {
+              error: shorten(observed.error),
+            })
+          : t("采集失败", "Failing");
+      case "pending":
+        return t("采集准备中", "Preparing");
+      default:
+        break;
+    }
+  }
   switch (service.collection) {
     case "on":
       return t("采集中", "Collecting");

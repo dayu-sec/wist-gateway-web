@@ -156,6 +156,7 @@ const internalView: KeyServiceView = {
   stage: "active",
   grant: "granted",
   collection: "off",
+  observedCollection: null,
   intent: "on",
   missedRounds: 0,
   firstSeenAt: "2026-12-04T09:00:00Z",
@@ -207,6 +208,70 @@ assert(
     keyServiceGrantText(internalView) === "已授权" &&
     keyServiceGrantText({ ...internalView, grant: "none" }) === "未表态",
   "授权列只分已授权 / 已拒绝 / 未表态（策略机制已删，不再加手动/默认后缀）",
+);
+
+// ①d agentd 实测的逐目标结果优先（旧网关不返回 → null，回落到旧文案）。
+assert(
+  postgres.observedCollection === null,
+  "旧网关没有 observed_collection：必须归一化成 null，而不是镜像或报错",
+);
+const observedList = normalizeKeyServiceList({
+  ...listPayload,
+  services: [
+    {
+      ...listPayload.services[0],
+      observed_collection: {
+        status: "succeeded",
+        observed_at: "2026-12-04T10:00:05Z",
+      },
+    },
+    {
+      ...listPayload.services[0],
+      observed_collection: {
+        status: "failed",
+        error: "connection refused",
+        observed_at: "2026-12-04T10:00:05Z",
+      },
+    },
+  ],
+});
+assert(
+  observedList.services[0].observedCollection?.status === "succeeded" &&
+    observedList.services[0].observedCollection?.error === null &&
+    observedList.services[0].observedCollection?.observedAt ===
+      "2026-12-04T10:00:05Z",
+  "observed_collection 归一化丢了字段（成功时 error 是缺失键，应为 null）",
+);
+assert(
+  keyServiceCollectionText(observedList.services[0]) === "采集中",
+  "实测 succeeded 应显示「采集中」，不再回落「未采 · 待下发」",
+);
+assert(
+  keyServiceCollectionText(observedList.services[1]) ===
+    "采集失败：connection refused",
+  "实测 failed 要把原因带出来",
+);
+assert(
+  keyServiceCollectionText({
+    ...postgres,
+    observedCollection: {
+      status: "failed",
+      error: "x".repeat(60),
+      observedAt: "2026-12-04T10:00:05Z",
+    },
+  }).endsWith("…"),
+  "过长的采集错误要截断（不能撑破表格）",
+);
+assert(
+  keyServiceCollectionText({
+    ...postgres,
+    observedCollection: {
+      status: "pending",
+      error: null,
+      observedAt: "2026-12-04T10:00:05Z",
+    },
+  }) === "采集准备中",
+  "pending 不是失败，文案也不能说成失败",
 );
 
 // ③ 请求路径 / 方法 / 请求体。

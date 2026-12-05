@@ -7365,6 +7365,16 @@ export interface KeyServiceIdentityView {
   value: string;
 }
 
+/** agentd 实测的逐实例采集结果（`local_work.standing[].collection.targets`）。 */
+export interface ObservedCollectionView {
+  /** `succeeded` | `failed` | `pending`（采集器原样给的）。 */
+  status: string;
+  /** 失败原因；成功/旧采集器时为空。 */
+  error: string | null;
+  /** 采集器最近一次观测的时刻。 */
+  observedAt: string;
+}
+
 /** 一台机器上的一个关键服务实例（服务信息 + 状态机字段）。 */
 export interface KeyServiceView {
   key: string;
@@ -7386,6 +7396,8 @@ export interface KeyServiceView {
   grant: string;
   /** `off` | `on` | `paused` | `failing`（**实际**采集状态）。 */
   collection: string;
+  /** agentd 实测的**这个实例**最近一轮采集结果；`null` = 没报过 / 没匹配上。 */
+  observedCollection: ObservedCollectionView | null;
   /** `off` | `on` | `paused`（状态机**希望**采集器做什么）。 */
   intent: string;
   missedRounds: number;
@@ -7455,6 +7467,24 @@ function normalizeKeyServiceIdentity(
   };
 }
 
+function normalizeObservedCollection(
+  value: unknown,
+  fieldName: string,
+): ObservedCollectionView | null {
+  // 旧网关不返回这个字段：那时是 `undefined`，不是“没采”—— 返回 null 让展示回落到旧逻辑。
+  if (value === null || value === undefined) return null;
+  const record = requiredRecord(value, fieldName);
+  return {
+    status: requiredString(record.status, `${fieldName}.status`),
+    // `error` 是 `#[serde(skip_serializing_if)]`，成功时整个键缺失。
+    error:
+      record.error === null || record.error === undefined
+        ? null
+        : requiredString(record.error, `${fieldName}.error`),
+    observedAt: requiredString(record.observed_at, `${fieldName}.observed_at`),
+  };
+}
+
 function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView {
   const record = requiredRecord(value, fieldName);
   const endpoints = requiredArray(record.endpoints, `${fieldName}.endpoints`).map(
@@ -7491,6 +7521,10 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
     stage: requiredString(record.stage, `${fieldName}.stage`),
     grant: requiredString(record.grant, `${fieldName}.grant`),
     collection: requiredString(record.collection, `${fieldName}.collection`),
+    observedCollection: normalizeObservedCollection(
+      record.observed_collection,
+      `${fieldName}.observed_collection`,
+    ),
     intent: requiredString(record.intent, `${fieldName}.intent`),
     missedRounds: requiredNumber(
       record.missed_rounds,
