@@ -60,6 +60,7 @@ import {
   fetchKeyServices,
   type KeyServiceGrantCommand,
   putKeyServiceGrants,
+  requestDatabaseCollection,
 
   fetchKnowledge,
   fetchKnowledgeLocks,
@@ -2310,6 +2311,22 @@ export function usePutKeyServiceGrants() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (command: KeyServiceGrantCommand) => putKeyServiceGrants(command),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["key-services"] });
+    },
+  });
+}
+
+/** 提交数据库采集审批（每个实例一张单；审批通过并开通完成后才真正授权）。 */
+export function useRequestDatabaseCollection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requests: { key: string; reason?: string }[]) =>
+      Promise.all(
+        requests.map((request) =>
+          requestDatabaseCollection(request.key, request.reason),
+        ),
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["key-services"] });
     },

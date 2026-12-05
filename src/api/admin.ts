@@ -7561,6 +7561,50 @@ export async function putKeyServiceGrants(
   };
 }
 
+/**
+ * 数据库采集审批：网关把实例编成一份 `db.provision.apply` 计划，
+ * 走与处置审批完全相同的「审批 → 签发 → 下发」链路。
+ */
+export interface CollectionApprovalResult {
+  approvalId: string;
+  agentId: string;
+  key: string;
+  engine: string;
+  serviceKey: string;
+  riskLevel: string;
+}
+
+export async function requestDatabaseCollection(
+  key: string,
+  reason?: string,
+): Promise<CollectionApprovalResult> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/key-services/collection-requests",
+    {
+      method: "POST",
+      body: JSON.stringify(reason ? { key, reason } : { key }),
+    },
+  );
+  const root = requiredRecord(payload, "collectionApproval");
+  return {
+    approvalId: requiredString(
+      root.approval_id,
+      "collectionApproval.approval_id",
+    ),
+    agentId: requiredString(root.agent_id, "collectionApproval.agent_id"),
+    key: requiredString(root.key, "collectionApproval.key"),
+    engine: requiredString(root.engine, "collectionApproval.engine"),
+    serviceKey: requiredString(
+      root.service_key,
+      "collectionApproval.service_key",
+    ),
+    riskLevel: requiredString(
+      root.risk_level,
+      "collectionApproval.risk_level",
+    ),
+  };
+}
+
 /** 实例清单（`?grant=` / `?host_id=` 等可只取子集）。 */
 export async function fetchKeyServices(
   filter?: KeyServiceFilter,

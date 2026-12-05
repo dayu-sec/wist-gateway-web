@@ -1,5 +1,5 @@
 import type { KeyServiceView } from "../api";
-import { dateLocale, t } from "../i18n";
+import { t } from "../i18n";
 
 /**
  * 关键服务的**展示**（主机内的「关键服务」tab 用）。
@@ -148,18 +148,4 @@ export function keyServiceEndpointsText(service: KeyServiceView): string {
         `${endpoint.bindIp}:${endpoint.port}/${endpoint.protocol}`,
     )
     .join(" · ");
-}
-
-/** 时间列统一到「月/日 时:分」；空值与坏值都渲染成 `—`。 */
-export function formatKeyServiceTimestamp(value: string): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return new Intl.DateTimeFormat(dateLocale(), {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(parsed);
 }

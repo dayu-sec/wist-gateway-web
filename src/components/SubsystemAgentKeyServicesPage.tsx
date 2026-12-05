@@ -1,10 +1,14 @@
 import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { ApiError, getAdminApiToken } from "../api";
-import { useAgentKeyServices, useAgentWork, usePutKeyServiceGrants } from "../hooks";
+import {
+  useAgentKeyServices,
+  useAgentWork,
+  usePutKeyServiceGrants,
+  useRequestDatabaseCollection,
+} from "../hooks";
 import { t } from "../i18n";
 import {
-  formatKeyServiceTimestamp,
   keyServiceAbnormalStage,
   keyServiceBlockedReason,
   keyServiceCollectionText,
@@ -29,6 +33,9 @@ import styles from "./SubsystemAgentKeyServicesPage.module.css";
  * 授权与采集正交（设计稿 `key-service-collection.md`）：
  * 「已授权」不等于「在采」；`intent` 是状态机希望采什么，`collection` 是实际状态。
  */
+/** 需要「审批 + 自动开通账号」的数据库服务类型。 */
+const DATABASE_SERVICE_TYPES = new Set(["postgres", "mysql", "doris"]);
+
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401) {
@@ -65,6 +72,7 @@ export function SubsystemAgentKeyServicesPage() {
   const { agentId = "" } = useParams<{ agentId: string }>();
   const list = useAgentKeyServices(agentId);
   const putGrants = usePutKeyServiceGrants();
+  const requestCollection = useRequestDatabaseCollection();
   const work = useAgentWork(agentId);
   const selection = useRowSelection();
   const [view, setView] = useState<"instances" | "collection">("instances");
@@ -77,6 +85,16 @@ export function SubsystemAgentKeyServicesPage() {
     : rows;
   const rowKeys = visibleRows.map((service) => service.key);
   const selectedKeys = selection.selectedKeys(rowKeys);
+  const serviceTypeByKey = useMemo(
+    () => new Map(rows.map((service) => [service.key, service.serviceType])),
+    [rows],
+  );
+  // 全是数据库实例时「允许采集」实际是发起审批：按钮文案要跟行为一致。
+  const selectedOnlyDatabase =
+    selectedKeys.length > 0 &&
+    selectedKeys.every((key) =>
+      DATABASE_SERVICE_TYPES.has(serviceTypeByKey.get(key) ?? ""),
+    );
   // 「恢复默认」（= 删掉这条人工决定）只对已表态的实例有意义；
   // 未表态的实例本来就没有例外可删，提交它只会得到 updated=0。
   const selectedManualKeys = rows
@@ -152,10 +170,29 @@ export function SubsystemAgentKeyServicesPage() {
 
   const decide = (action: "grant" | "deny" | "inherit", keys: string[]) => {
     if (keys.length === 0) return;
-    putGrants.mutate(
-      { keys, action },
-      { onSuccess: () => selection.clear() },
+    if (action !== "grant") {
+      putGrants.mutate(
+        { keys, action },
+        { onSuccess: () => selection.clear() },
+      );
+      return;
+    }
+    // 数据库实例不再直接写 grants.json：先发起采集审批，审批通过并开通账号后
+    // 才由网关置 granted。其它服务面没有探针，保持直接授权。
+    const databaseRequests = keys
+      .filter((key) => DATABASE_SERVICE_TYPES.has(serviceTypeByKey.get(key) ?? ""))
+      .map((key) => ({ key }));
+    const directKeys = keys.filter(
+      (key) => !databaseRequests.some((request) => request.key === key),
     );
+    if (directKeys.length > 0) {
+      putGrants.mutate({ keys: directKeys, action: "grant" });
+    }
+    if (databaseRequests.length > 0) {
+      requestCollection.mutate(databaseRequests, {
+        onSuccess: () => selection.clear(),
+      });
+    }
   };
 
   return (
@@ -172,17 +209,6 @@ export function SubsystemAgentKeyServicesPage() {
             </span>
           }
         >
-          <p>
-            {list.data?.generatedAt
-              ? t("快照时间：{time} · ", "Snapshot: {time} · ", {
-                  time: formatKeyServiceTimestamp(list.data.generatedAt),
-                })
-              : ""}
-            {t(
-              "从这台机器的发现快照识别出的服务实例。「已授权」只表示允许采集；实际是否在采取决于凭据与探针。勾选实例后在表格上方统一授权。",
-              "Service instances identified from this machine's discovery snapshot. Granted only means collection is allowed; whether it actually runs depends on credentials and probes. Select instances to grant or deny them in bulk above the table.",
-            )}
-          </p>
         </AgentPageHeader>
 
         <div className={styles.subTabs} role="tablist">
@@ -233,6 +259,35 @@ export function SubsystemAgentKeyServicesPage() {
         {putGrants.isError ? (
           <div className={styles.errorBanner} role="alert">
             {loadErrorMessage(putGrants.error)}
+          </div>
+        ) : null}
+
+        {requestCollection.isSuccess ? (
+          <div className={styles.notice} role="status">
+            {t(
+              "已提交采集审批：{ids}。审批需由审批人用私钥在 wist-approve 上外部签名（网关不自签）；通过并完成账号开通后，采集面会自动开启。",
+              "Collection approval requested: {ids}. The approver must sign it externally with their key in wist-approve (the gateway will not self-sign); collection starts automatically after approval and account provisioning.",
+              {
+                ids: requestCollection.data
+                  .map((item) => item.approvalId)
+                  .join(", "),
+              },
+            )}
+          </div>
+        ) : null}
+
+        {requestCollection.isError ? (
+          <div className={styles.errorBanner} role="alert">
+            {loadErrorMessage(requestCollection.error)}
+          </div>
+        ) : null}
+        {view === "instances" &&
+        rows.some((service) => DATABASE_SERVICE_TYPES.has(service.serviceType)) ? (
+          <div className={styles.notice} role="note">
+            {t(
+              "数据库实例的「申请采集」会生成一份开通计划：审批人必须用自己的私钥在 wist-approve 上外部签名，网关不会自签，页面上也没有「通过」按钮。",
+              "Requesting collection for a database instance creates a provisioning plan: the approver must sign it externally with their own key in wist-approve. The gateway will not self-sign it, and there is no in-page “approve” button.",
+            )}
           </div>
         ) : null}
 
@@ -305,15 +360,25 @@ export function SubsystemAgentKeyServicesPage() {
                 <button
                   type="button"
                   className={styles.primaryButton}
-                  disabled={putGrants.isPending}
+                  disabled={putGrants.isPending || requestCollection.isPending}
+                  title={
+                    selectedOnlyDatabase
+                      ? t(
+                          "数据库实例先提交采集审批；审批需审批人用私钥外部签名（网关不自签），通过并开通账号后自动开始采集。",
+                          "Database instances go through collection approval; the approver signs externally with their key (the gateway will not self-sign), and collection starts after approval and account provisioning.",
+                        )
+                      : undefined
+                  }
                   onClick={() => decide("grant", selectedKeys)}
                 >
-                  {t("允许采集", "Allow")}
+                  {selectedOnlyDatabase
+                    ? t("申请采集", "Request collection")
+                    : t("允许采集", "Allow")}
                 </button>
                 <button
                   type="button"
                   className={styles.secondaryButton}
-                  disabled={putGrants.isPending}
+                  disabled={putGrants.isPending || requestCollection.isPending}
                   onClick={() => decide("deny", selectedKeys)}
                 >
                   {t("禁止采集", "Deny")}
@@ -321,7 +386,11 @@ export function SubsystemAgentKeyServicesPage() {
                 <button
                   type="button"
                   className={styles.secondaryButton}
-                  disabled={putGrants.isPending || selectedManualKeys.length === 0}
+                  disabled={
+                    putGrants.isPending ||
+                    requestCollection.isPending ||
+                    selectedManualKeys.length === 0
+                  }
                   title={t(
                     "只清除选中实例里的人工决定；没有人工决定的实例不受影响",
                     "Only clears manual decisions among the selected instances",
