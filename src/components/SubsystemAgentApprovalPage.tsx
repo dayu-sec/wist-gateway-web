@@ -176,9 +176,11 @@ export function SubsystemAgentApprovalPage() {
   }): string | null {
     if (approval.issued) return null;
     if (approval.status === "pending") {
+      // 批准并签发：`approve` 默认就签名 + 下发（`--no-sign` 才只投票）。
       return `wist-approve approve ${approval.approvalId}`;
     }
     if (approval.status === "approved") {
+      // 已批准但没签成（别的机器批的 / 上次签名失败）：补签发。
       return `wist-approve sign ${approval.approvalId} --key <审批私钥>`;
     }
     return null;
