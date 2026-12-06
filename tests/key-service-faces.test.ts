@@ -73,11 +73,14 @@ const idle = service({
   evidence: ["container=wist-atlas-stack-postgres"],
   grant: "none",
 });
-// 4) 无宿主端口（容器没发布端口）→ 不可采。
+// 4) 既没宿主端口、也定位不到容器 → 真的采不到。
+//    （只在容器内网的实例已经可采了：agentd 进容器网络直采，见下面的可达性断言。）
 const unreachable = service({
   key: "host-a::postgres::wist-field-stack-cost-pg",
   collectable: false,
   endpoints: [],
+  containerId: null,
+  exposure: "internal",
 });
 
 const groups = groupKeyServicesByFamily([
@@ -296,7 +299,14 @@ assert.equal(
 assert.equal(
   keyServiceReachabilityOf(unreachable),
   "internal",
-  "无宿主端点 = 不可达",
+  "既没宿主端点也不是容器 = 不可达",
+);
+assert.equal(
+  keyServiceReachabilityOf(
+    service({ key: "x::postgres::container-pg", endpoints: [], exposure: "container" }),
+  ),
+  "container",
+  "没有宿主端口但有容器身份 = 可达（容器网络）",
 );
 assert.equal(
   keyServiceReachabilityOf(service({ key: "x::internal::1", exposure: "internal" })),

@@ -18,8 +18,8 @@ import {
   keyServiceCollectionReason,
   keyServiceCollectionTone,
   keyServiceEndpointsText,
+  keyServiceExposureLabel,
   keyServiceGrantText,
-  keyServiceIsInternal,
   keyServiceReachabilityLabel,
   keyServiceReachabilityOf,
 } from "../lib/keyService";
@@ -331,6 +331,9 @@ export function SubsystemServiceListPage() {
             <option value="published">
               {keyServiceReachabilityLabel("published")}
             </option>
+            <option value="container">
+              {keyServiceReachabilityLabel("container")}
+            </option>
             <option value="internal">
               {keyServiceReachabilityLabel("internal")}
             </option>
@@ -618,9 +621,9 @@ export function SubsystemServiceListPage() {
                             <span className={styles.typeName}>
                               {service.serviceType}
                             </span>
-                            {keyServiceIsInternal(service) ? (
+                            {service.exposure !== "published" ? (
                               <span className={styles.internalBadge}>
-                                {t("内部资源", "Internal")}
+                                {keyServiceExposureLabel(service.exposure)}
                               </span>
                             ) : null}
                           </div>

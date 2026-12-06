@@ -16,8 +16,8 @@ import {
   keyServiceCollectionText,
   keyServiceCollectionTone,
   keyServiceEndpointsText,
+  keyServiceExposureLabel,
   keyServiceGrantText,
-  keyServiceIsInternal,
 } from "../lib/keyService";
 import type { KeyServiceCollectionTone } from "../lib/keyService";
 import { useRowSelection } from "../lib/rowSelection";
@@ -436,9 +436,9 @@ export function SubsystemAgentKeyServicesPage() {
                             <span className={styles.typeName}>
                               {service.serviceType}
                             </span>
-                            {keyServiceIsInternal(service) ? (
+                            {service.exposure !== "published" ? (
                               <span className={styles.internalBadge}>
-                                {t("内部资源", "Internal")}
+                                {keyServiceExposureLabel(service.exposure)}
                               </span>
                             ) : null}
                           </div>

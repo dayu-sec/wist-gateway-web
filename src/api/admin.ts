@@ -7397,9 +7397,9 @@ export interface KeyServiceView {
   version: string | null;
   identity: KeyServiceIdentityView;
   endpoints: KeyServiceEndpointView[];
-  /** `published`（有宿主端点）/ `internal`（只在容器内网）。 */
+  /** `published`（有宿主端点）/ `container`（无宿主端口，agentd 进容器网络直采）/ `internal`（采不到）。 */
   exposure: string;
-  /** 有采集面且宿主可达（网关派生）；旧网关不返回时前端近似。 */
+  /** 有采集面且 agentd 能到达它（网关派生）；旧网关不返回时前端近似。 */
   collectable: boolean;
   containerId: string | null;
   evidence: string[];
@@ -7443,24 +7443,28 @@ export interface KeyServiceListView {
 function normalizeKeyServiceExposure(
   value: unknown,
   endpoints: KeyServiceEndpointView[],
+  containerId: string | null,
 ): string {
-  // 网关由 `endpoints` 派生 `exposure`；旧网关没这个字段时按同一口径自己推。
+  // 网关由 `endpoints` + `container_id` 派生 `exposure`；旧网关没这个字段时按同一口径自己推。
   if (typeof value === "string" && value.trim() !== "") {
     return value;
   }
-  return endpoints.length === 0 ? "internal" : "published";
+  if (endpoints.length > 0) return "published";
+  return containerId ? "container" : "internal";
 }
 
 function normalizeKeyServiceCollectable(
   value: unknown,
   serviceType: unknown,
   endpoints: KeyServiceEndpointView[],
+  containerId: string | null,
 ): boolean {
   if (typeof value === "boolean") return value;
   // 旧网关不返回 `collectable`：按已知探针面近似（发布顺序：网关先于前端）。
+  // 容器不需要宿主端口：agentd 进容器网络直采。
   const type = typeof serviceType === "string" ? serviceType : "";
   return (
-    endpoints.length > 0 &&
+    (endpoints.length > 0 || containerId !== null) &&
     ["postgres", "mysql", "doris", "kafka"].includes(type)
   );
 }
@@ -7534,6 +7538,11 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
     (endpoint, index) =>
       normalizeKeyServiceEndpoint(endpoint, `${fieldName}.endpoints[${index}]`),
   );
+  // 可达性/可采判定要读容器身份：先解析它，再算 exposure/collectable。
+  const containerId = nullableString(
+    record.container_id,
+    `${fieldName}.container_id`,
+  );
   return {
     key: requiredString(record.key, `${fieldName}.key`),
     hostId: requiredString(record.host_id, `${fieldName}.host_id`),
@@ -7547,16 +7556,14 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
       `${fieldName}.identity`,
     ),
     endpoints,
-    exposure: normalizeKeyServiceExposure(record.exposure, endpoints),
+    exposure: normalizeKeyServiceExposure(record.exposure, endpoints, containerId),
     collectable: normalizeKeyServiceCollectable(
       record.collectable,
       record.service_type,
       endpoints,
+      containerId,
     ),
-    containerId: nullableString(
-      record.container_id,
-      `${fieldName}.container_id`,
-    ),
+    containerId,
     evidence: requiredArray(record.evidence, `${fieldName}.evidence`).map(
       (line, index) => requiredString(line, `${fieldName}.evidence[${index}]`),
     ),

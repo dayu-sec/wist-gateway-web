@@ -137,15 +137,17 @@ assert(
   keyServiceStageLabel("active") === "在用",
   "stage=active 应显示「在用」：它不是采集状态，否则与实际采集列矛盾",
 );
-const internalView: KeyServiceView = {
+// 没有宿主端口、但有容器身份：agentd 读 `/proc/<pid>/net` 进容器网络直采 →
+// 这是「可达（容器网络）」，不能再标成「内部资源 / 采不到」（否则会让人去发端口）。
+const containerView: KeyServiceView = {
   key: "host-1::postgres::wist-field-stack-cost-pg",
   hostId: "host-1",
   serviceType: "postgres",
   version: "16.16",
   identity: { kind: "image", value: "postgres" },
   endpoints: [],
-  exposure: "internal",
-  collectable: false,
+  exposure: "container",
+  collectable: true,
   containerId: "c9",
   evidence: [
     "source=image_tag",
@@ -162,27 +164,35 @@ const internalView: KeyServiceView = {
   firstSeenAt: "2026-12-04T09:00:00Z",
   updatedAt: "2026-12-04T10:00:00Z",
 };
+// 既没有宿主端点、也定位不到容器：真的采不到。
+const unreachableView: KeyServiceView = {
+  ...containerView,
+  key: "host-1::postgres::5432",
+  containerId: null,
+  exposure: "internal",
+  collectable: false,
+  evidence: ["source=path_package"],
+};
 assert(
-  keyServiceContainerName(internalView) === "wist-field-stack-cost-pg",
+  keyServiceContainerName(containerView) === "wist-field-stack-cost-pg",
   "容器名应从 evidence 的 container= 行取",
 );
 assert(
-  keyServiceEndpointsText(internalView) ===
+  keyServiceEndpointsText(containerView) ===
     "wist-field-stack-cost-pg（容器内网）",
-  "内部资源的端点列要写容器名，否则多行看起来一模一样",
+  "容器实例的端点列要写容器名，否则多行看起来一模一样",
 );
 assert(
-  keyServiceEndpointsText({
-    ...internalView,
-    evidence: ["source=path_package"],
-  }) === "宿主无端点",
-  "拿不到容器名时不能凭空说「容器内网」",
+  keyServiceEndpointsText(unreachableView) === "宿主无端点",
+  "既没端点也没容器名时不能凭空说「容器内网」",
 );
 
 // ①c 「采集」一列：实际状态与不可采原因合在一起（不再拆两列）。
 assert(
   keyServiceCollectionText(postgres) === "未采 · 待下发" &&
-    keyServiceCollectionText(internalView) === "未采 · 无宿主端口 / 仅容器内网" &&
+    keyServiceCollectionText(containerView) === "未采 · 待下发" &&
+    keyServiceCollectionText(unreachableView) ===
+      "未采 · 采不到（无宿主端口，也不是容器）" &&
     keyServiceCollectionText({ ...postgres, serviceType: "nginx", collectable: false }) ===
       "未采 · 无采集面",
   "采集列的合并文案不对",
@@ -193,20 +203,21 @@ assert(
   "只有异常阶段才占位",
 );
 assert(
-  keyServiceBlockedReason(internalView) === "无宿主端口（仅容器内网）" &&
+  keyServiceBlockedReason(unreachableView) === "宿主无端点，也不是容器（采不到）" &&
     keyServiceBlockedReason({ ...postgres, collectable: false }) ===
       "该类型暂无采集面",
-  "不可采集的原因要分开：无宿主端口 / 无采集面",
+  "不可采集的原因要分开：真没出口 / 该类型无探针",
 );
 assert(
-  keyServiceBlockedReason(postgres) === "",
-  "可采集时不应给出阻塞原因",
+  keyServiceBlockedReason(postgres) === "" &&
+    keyServiceBlockedReason(containerView) === "",
+  "可采集时不应给出阻塞原因（容器也算可采）",
 );
 
 assert(
   keyServiceGrantText(postgres) === "已授权" &&
-    keyServiceGrantText(internalView) === "已授权" &&
-    keyServiceGrantText({ ...internalView, grant: "none" }) === "未表态",
+    keyServiceGrantText(containerView) === "已授权" &&
+    keyServiceGrantText({ ...containerView, grant: "none" }) === "未表态",
   "授权列只分已授权 / 已拒绝 / 未表态（策略机制已删，不再加手动/默认后缀）",
 );
 
@@ -455,15 +466,15 @@ const featureNav = read("src/components/AgentFeatureNav.tsx");
 const hostPage = read("src/components/SubsystemAgentKeyServicesPage.tsx");
 const keyServiceLib = read("src/lib/keyService.ts");
 
-// 内部资源（只在容器内网）：端点列不能空着，且要能和「已授权」区分开。
+// 容器内网 / 内部资源：端点列不能空着，且要能和「已授权」区分开。
 assert(
-  hostPage.includes("keyServiceIsInternal") &&
+  hostPage.includes("keyServiceExposureLabel") &&
     hostPage.includes("internalBadge") &&
     keyServiceLib.includes("容器内网") &&
     read("src/components/SubsystemAgentKeyServicesPage.module.css").includes(
       ".internalBadge",
     ),
-  "主机页要标出「内部资源」（文案 / 徽标样式）",
+  "主机页要标出「容器网络 / 内部资源」（文案 / 徽标样式）",
 );
 // 「采集意愿」/「可采集」/「实际采集」三列已合并为「采集」：实际状态 + 不可采原因。
 assert(

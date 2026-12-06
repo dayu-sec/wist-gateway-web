@@ -50,12 +50,12 @@ export function keyServiceGrantText(service: KeyServiceView): string {
   return keyServiceGrantLabel(service.grant);
 }
 
-/** 可采集：有采集面且有宿主端点（网关派生 `collectable`）。 */
+/** 可采集：有采集面，且 agentd 能到达它（宿主端点，或能进容器网络）。 */
 export function keyServiceCollectable(service: KeyServiceView): boolean {
   if (typeof service.collectable === "boolean") return service.collectable;
   // 旧网关没有该字段时的近似口径（发布顺序：网关先于前端）；探针清单以网关为准。
   return (
-    service.endpoints.length > 0 &&
+    (service.endpoints.length > 0 || service.containerId !== null) &&
     ["postgres", "mysql", "doris", "kafka"].includes(service.serviceType)
   );
 }
@@ -120,21 +120,44 @@ export function keyServiceCategoryLabel(category: KeyServiceCategory): string {
   }
 }
 
-/** 可达性：宿主能不能连到它（不是机器是否在线）。 */
-export type KeyServiceReachability = "published" | "internal";
+/** 可达性：agentd 能不能连上它（不是机器是否在线）。 */
+export type KeyServiceReachability = "published" | "container" | "internal";
 
+/**
+ * 实例的可达性，三态：
+ *
+ * - `published`：有宿主侧端点；
+ * - `container`：没有宿主端口，但有容器身份 —— agentd 读 `/proc/<pid>/net` 进容器网络直采；
+ * - `internal`：两者都没有，采不到。
+ */
 export function keyServiceReachabilityOf(
   service: KeyServiceView,
 ): KeyServiceReachability {
-  return keyServiceIsInternal(service) ? "internal" : "published";
+  switch (service.exposure) {
+    case "published":
+      return "published";
+    case "container":
+      return "container";
+    case "internal":
+      return "internal";
+    default:
+      // 旧网关：按同一口径自己推。
+      if (service.endpoints.length > 0) return "published";
+      return service.containerId ? "container" : "internal";
+  }
 }
 
 export function keyServiceReachabilityLabel(
   reachability: KeyServiceReachability,
 ): string {
-  return reachability === "internal"
-    ? t("不可达（仅容器内网）", "Unreachable (container network only)")
-    : t("可达（有宿主端口）", "Reachable (host port)");
+  switch (reachability) {
+    case "container":
+      return t("可达（容器网络）", "Reachable (container network)");
+    case "internal":
+      return t("不可达（采不到）", "Unreachable (not collectable)");
+    default:
+      return t("可达（有宿主端口）", "Reachable (host port)");
+  }
 }
 
 /** 失败原因太长会撑破表格：截断后再展示（完整文本在 agent 日志里）。 */
@@ -234,14 +257,19 @@ function collectionOutcome(service: KeyServiceView): CollectionOutcome {
 
   // ④ 兜底：不可采 / 待下发。
   if (!keyServiceCollectable(service)) {
+    // 「无宿主端口」不再是不可采的理由（容器能直采）：只有两个都没有才是真采不到。
+    if (service.endpoints.length === 0 && !service.containerId) {
+      return {
+        label: t(
+          "未采 · 采不到（无宿主端口，也不是容器）",
+          "Off · not collectable (no host port, no container)",
+        ),
+        tone: "muted",
+        failing: false,
+      };
+    }
     return {
-      label:
-        service.endpoints.length === 0
-          ? t(
-              "未采 · 无宿主端口 / 仅容器内网",
-              "Off · no host port (container network only)",
-            )
-          : t("未采 · 无采集面", "Off · no collector"),
+      label: t("未采 · 无采集面", "Off · no collector"),
       tone: "muted",
       failing: false,
     };
@@ -303,12 +331,16 @@ export function keyServiceAbnormalStage(service: KeyServiceView): string | null 
   }
 }
 
-/** 不可采集的原因（给 title 用）：无端点 = 无宿主端口；有端点 = 该类型暂无采集面。 */
+/** 不可采集的原因（给 title 用）：能定位容器就只是缺探针，否则是真没有出口。 */
 export function keyServiceBlockedReason(service: KeyServiceView): string {
   if (keyServiceCollectable(service)) return "";
-  return service.endpoints.length === 0
-    ? t("无宿主端口（仅容器内网）", "No host port (container network only)")
-    : t("该类型暂无采集面", "No collector for this type yet");
+  if (service.endpoints.length === 0 && !service.containerId) {
+    return t(
+      "宿主无端点，也不是容器（采不到）",
+      "No host endpoint and no container identity",
+    );
+  }
+  return t("该类型暂无采集面", "No collector for this type yet");
 }
 
 export function keyPolicyActionLabel(action: string): string {
@@ -324,6 +356,8 @@ export function keyPolicyActionLabel(action: string): string {
 
 export function keyServiceExposureLabel(exposure: string): string {
   switch (exposure) {
+    case "container":
+      return t("容器网络", "Container network");
     case "internal":
       return t("内部资源", "Internal");
     default:
@@ -331,9 +365,9 @@ export function keyServiceExposureLabel(exposure: string): string {
   }
 }
 
-/** 内部资源：只在容器内网，宿主没有任何端点 —— 授权可以给，但采不到。 */
+/** 真的采不到：既没有宿主端点，也定位不到容器。 */
 export function keyServiceIsInternal(service: KeyServiceView): boolean {
-  return service.exposure === "internal" || service.endpoints.length === 0;
+  return service.exposure === "internal";
 }
 
 /** 容器名：evidence 里的 `container=<name>`（部署者命名，重建不变）。 */
@@ -345,12 +379,14 @@ export function keyServiceContainerName(service: KeyServiceView): string | null 
 
 export function keyServiceEndpointsText(service: KeyServiceView): string {
   if (service.endpoints.length === 0) {
-    if (!keyServiceIsInternal(service)) return "—";
-    // 内部资源没有端点，容器名就是它的身份：不写出来三行长得一模一样，无法区分。
+    // 没有宿主端点时，容器名就是它的身份：三行长得一模一样会无法区分。
     const name = keyServiceContainerName(service);
-    return name
-      ? t("{name}（容器内网）", "{name} (container network)", { name })
-      : t("宿主无端点", "No host endpoint");
+    if (name) {
+      return t("{name}（容器内网）", "{name} (container network)", { name });
+    }
+    if (service.containerId) return t("容器内网", "Container network");
+    if (!keyServiceIsInternal(service)) return "—";
+    return t("宿主无端点", "No host endpoint");
   }
   return service.endpoints
     .map(
