@@ -90,6 +90,23 @@ function IconHost() {
   );
 }
 
+function IconService() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <circle cx="3.2" cy="3.5" r="1.1" fill="currentColor" />
+      <circle cx="3.2" cy="8" r="1.1" fill="currentColor" />
+      <circle cx="3.2" cy="12.5" r="1.1" fill="currentColor" />
+      <path
+        d="M6.4 3.5h7.4M6.4 8h7.4M6.4 12.5h7.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function IconPipeline() {
   return (
     <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -586,6 +603,12 @@ function navGroups(): { label: string; items: NavItem[] }[] {
           to: "/hosts",
           label: t("主机指标", "Host metrics"),
           icon: <IconHost />,
+        },
+        {
+          // 跨主机的服务实例清单：主机页回答「这台机器上有什么」，这里回答「机队里有哪些」。
+          to: "/key-services",
+          label: t("服务列表", "Service list"),
+          icon: <IconService />,
         },
         // 资产清单（/software）已下线：软件资产统一在计算区 field 看，
         // 网关不再保留「按机器/按软件」的副本（两套口径迟早漂）。

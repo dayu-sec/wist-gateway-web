@@ -2306,6 +2306,24 @@ export function useAgentKeyServices(agentId: string) {
   });
 }
 
+/** 整个机队的关键服务实例（跨主机清单 + 实例级授权）。 */
+export function useKeyServices() {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = Boolean(getAdminApiToken());
+  return useQuery({
+    queryKey: ["key-services", "all"],
+    queryFn: () => fetchKeyServices(),
+    enabled,
+    refetchInterval: enabled ? 30_000 : false,
+  });
+}
+
 /** 实例级人工授权（单行或批量）：允许 / 禁止 / 恢复默认。 */
 export function usePutKeyServiceGrants() {
   const queryClient = useQueryClient();

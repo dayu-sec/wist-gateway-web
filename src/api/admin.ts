@@ -7377,11 +7377,15 @@ export interface ObservedCollectionView {
 
 /** 开通采集的审批 / 签发进度（网关按审批单事实派生，不解析采集器错误文本）。 */
 export interface ProvisioningView {
-  /** `pending` | `approved` | `issued` | `rejected` | `expired` | `unknown`。 */
+  /**
+   * `pending` | `approved` | `issued` | `rejected` | `expired` | `unknown` | `not_required`。
+   *
+   * `not_required` = 该类型不需要凭据投放（Kafka 等）；`approvalId` / `expiresAt` 为空。
+   */
   state: string;
-  /** 这张（最靠前的）单的 id。 */
+  /** 这张（最靠前的）单的 id。`not_required` 时为空串（网关不序列化）。 */
   approvalId: string;
-  /** 单的到期时刻。 */
+  /** 单的到期时刻。`not_required` 时为空串（网关不序列化）。 */
   expiresAt: string;
 }
 
@@ -7510,10 +7514,17 @@ function normalizeProvisioning(
   if (value === undefined) return undefined;
   if (value === null) return null;
   const record = requiredRecord(value, fieldName);
+  const state = requiredString(record.state, `${fieldName}.state`);
+  // `not_required` 不需要单子，网关会省略 id / 到期时刻；其它状态缺字段仍是契约漂移。
+  const optional = state === "not_required";
   return {
-    state: requiredString(record.state, `${fieldName}.state`),
-    approvalId: requiredString(record.approval_id, `${fieldName}.approval_id`),
-    expiresAt: requiredString(record.expires_at, `${fieldName}.expires_at`),
+    state,
+    approvalId: optional
+      ? (optionalString(record.approval_id) ?? "")
+      : requiredString(record.approval_id, `${fieldName}.approval_id`),
+    expiresAt: optional
+      ? (optionalString(record.expires_at) ?? "")
+      : requiredString(record.expires_at, `${fieldName}.expires_at`),
   };
 }
 

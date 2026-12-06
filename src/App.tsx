@@ -31,6 +31,7 @@ import { SubsystemAgentUpgradeDetailPage } from "./components/SubsystemAgentUpgr
 import { SubsystemWorkListPage } from "./components/SubsystemWorkListPage";
 
 import { SubsystemAgentKeyServicesPage } from "./components/SubsystemAgentKeyServicesPage";
+import { SubsystemServiceListPage } from "./components/SubsystemServiceListPage";
 
 export function App() {
   return (
@@ -92,10 +93,9 @@ export function App() {
         <Route path="/pipeline" element={<SubsystemPipelinePage />} />
         <Route path="/logs" element={<SubsystemAgentLogsPage />} />
         <Route path="/work" element={<SubsystemWorkListPage />} />
-        {/* 关键服务：从发现快照识别出的服务实例 + 待授权候选 + 预授权策略。 */}
-        {/* 机队级关键服务页已删：实例清单与授权都在主机页的「关键服务」里，
-            旧书签统一落到主机列表去挑机器。 */}
-        <Route path="/key-services" element={<Navigate to="/hosts" replace />} />
+        {/* 服务列表：整个机队识别出的关键服务实例 + 实例级授权（观测菜单）。 */}
+        {/* 主机页的「关键服务」回答「这台机器上有什么」；这里回答「机队里有哪些、谁还没授权」。 */}
+        <Route path="/key-services" element={<SubsystemServiceListPage />} />
         {/* 云资产采集：宿主 harvest worker + 采集计划 + 手动触发（从 网关配置页抽出来归到采集组）*/}
         <Route path="/harvest" element={<SubsystemHarvestPage />} />
         <Route

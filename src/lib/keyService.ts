@@ -60,9 +60,99 @@ export function keyServiceCollectable(service: KeyServiceView): boolean {
   );
 }
 
+/** 服务类别（页面筛选口径）。 */
+export type KeyServiceCategory =
+  | "database"
+  | "cache"
+  | "message_queue"
+  | "web_proxy"
+  | "other";
+
+/** 类别顺序：筛选下拉与类型分组共用同一顺序。 */
+export const KEY_SERVICE_CATEGORIES: KeyServiceCategory[] = [
+  "database",
+  "cache",
+  "message_queue",
+  "web_proxy",
+  "other",
+];
+
+/** 服务类型 → 类别。未登记的类型落到 `other`，不默认当成数据库。 */
+const CATEGORY_BY_TYPE: Record<string, KeyServiceCategory> = {
+  postgres: "database",
+  mysql: "database",
+  mongodb: "database",
+  clickhouse: "database",
+  doris: "database",
+  oracle: "database",
+  redis: "cache",
+  memcached: "cache",
+  kafka: "message_queue",
+  rabbitmq: "message_queue",
+  nats: "message_queue",
+  pulsar: "message_queue",
+  rocketmq: "message_queue",
+  nginx: "web_proxy",
+  httpd: "web_proxy",
+  caddy: "web_proxy",
+  haproxy: "web_proxy",
+  traefik: "web_proxy",
+  envoy: "web_proxy",
+  varnish: "web_proxy",
+};
+
+export function keyServiceCategoryOf(serviceType: string): KeyServiceCategory {
+  return CATEGORY_BY_TYPE[serviceType] ?? "other";
+}
+
+export function keyServiceCategoryLabel(category: KeyServiceCategory): string {
+  switch (category) {
+    case "database":
+      return t("数据库", "Databases");
+    case "cache":
+      return t("缓存", "Caches");
+    case "message_queue":
+      return t("消息中间件", "Message queues");
+    case "web_proxy":
+      return t("Web / 代理", "Web / proxy");
+    default:
+      return t("其他", "Other");
+  }
+}
+
+/** 可达性：宿主能不能连到它（不是机器是否在线）。 */
+export type KeyServiceReachability = "published" | "internal";
+
+export function keyServiceReachabilityOf(
+  service: KeyServiceView,
+): KeyServiceReachability {
+  return keyServiceIsInternal(service) ? "internal" : "published";
+}
+
+export function keyServiceReachabilityLabel(
+  reachability: KeyServiceReachability,
+): string {
+  return reachability === "internal"
+    ? t("不可达（仅容器内网）", "Unreachable (container network only)")
+    : t("可达（有宿主端口）", "Reachable (host port)");
+}
+
 /** 失败原因太长会撑破表格：截断后再展示（完整文本在 agent 日志里）。 */
 function shorten(text: string, max = 40): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+/**
+ * 需要「凭据开通」流程的服务类型。
+ *
+ * 网关只给这几种类型生成自动投放凭据（`collection_request::engine_for`）。
+ * Kafka 等类型不需要投放（采集面授权了就能自探直采），其 `provisioning` 是
+ * `not_required`（新网关）或 `null`（旧网关）—— **两者都不能读成「未开通」**。
+ */
+const PROVISIONED_SERVICE_TYPES = ["postgres", "mysql", "doris"];
+
+function serviceNeedsProvisioning(serviceType: string): boolean {
+  return PROVISIONED_SERVICE_TYPES.includes(serviceType);
 }
 
 /** 采集结论：标签 / 颜色 / 「是真失败吗」三样都从同一个判定派生。 */
@@ -112,14 +202,19 @@ function collectionOutcome(service: KeyServiceView): CollectionOutcome {
         tone: "muted",
         failing: false,
       };
+    // 该类型**不需要**开通（Kafka 等）：继续往下判实测结果，不伪造「未开通」。
+    case "not_required":
+      break;
     default:
       break;
   }
   // 新网关明确说「没有绑在这个实例上的单」：已授权且可采，那就是还没开通过。
+  // 但只有**有开通流程的类型**才适用（Kafka 永远没有单，否则会恒显「未开通」）。
   // 手放凭据的人也会看到「未开通」，点一次申请就能修好，方向仍是错的。
   // `provisioning === undefined` = 旧网关没这个字段，不能这么说。
   if (
     service.provisioning === null &&
+    serviceNeedsProvisioning(service.serviceType) &&
     service.grant === "granted" &&
     keyServiceCollectable(service)
   ) {
@@ -142,7 +237,10 @@ function collectionOutcome(service: KeyServiceView): CollectionOutcome {
     return {
       label:
         service.endpoints.length === 0
-          ? t("未采 · 宿主不可达", "Off · unreachable")
+          ? t(
+              "未采 · 无宿主端口 / 仅容器内网",
+              "Off · no host port (container network only)",
+            )
           : t("未采 · 无采集面", "Off · no collector"),
       tone: "muted",
       failing: false,
@@ -205,11 +303,11 @@ export function keyServiceAbnormalStage(service: KeyServiceView): string | null 
   }
 }
 
-/** 不可采集的原因（给 title 用）：无端点 = 宿主不可达；有端点 = 该类型暂无采集面。 */
+/** 不可采集的原因（给 title 用）：无端点 = 无宿主端口；有端点 = 该类型暂无采集面。 */
 export function keyServiceBlockedReason(service: KeyServiceView): string {
   if (keyServiceCollectable(service)) return "";
   return service.endpoints.length === 0
-    ? t("宿主不可达（内部资源）", "Unreachable from the host (internal)")
+    ? t("无宿主端口（仅容器内网）", "No host port (container network only)")
     : t("该类型暂无采集面", "No collector for this type yet");
 }
 

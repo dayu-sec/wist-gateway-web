@@ -182,7 +182,7 @@ assert(
 // ①c 「采集」一列：实际状态与不可采原因合在一起（不再拆两列）。
 assert(
   keyServiceCollectionText(postgres) === "未采 · 待下发" &&
-    keyServiceCollectionText(internalView) === "未采 · 宿主不可达" &&
+    keyServiceCollectionText(internalView) === "未采 · 无宿主端口 / 仅容器内网" &&
     keyServiceCollectionText({ ...postgres, serviceType: "nginx", collectable: false }) ===
       "未采 · 无采集面",
   "采集列的合并文案不对",
@@ -193,10 +193,10 @@ assert(
   "只有异常阶段才占位",
 );
 assert(
-  keyServiceBlockedReason(internalView) === "宿主不可达（内部资源）" &&
+  keyServiceBlockedReason(internalView) === "无宿主端口（仅容器内网）" &&
     keyServiceBlockedReason({ ...postgres, collectable: false }) ===
       "该类型暂无采集面",
-  "不可采集的原因要分开：宿主不可达 / 无采集面",
+  "不可采集的原因要分开：无宿主端口 / 无采集面",
 );
 assert(
   keyServiceBlockedReason(postgres) === "",
@@ -406,35 +406,48 @@ assert(
   "grant body must be { keys, action }",
 );
 
-// ④ 机队页已删：/key-services 只给旧书签一个重定向，导航 / 面包屑 / README 都不再列它。
+// ④ 服务列表页：/key-services 是**跨主机**清单 + 实例级授权（观测菜单）。
 //
-// 为什么删：实例清单与授权都已经在主机页的「关键服务」里（含服务采集子 tab），
-// 机队页剩余的两件事（跨主机候选队列、预授权策略）都不再存在 ——
-// 候选队列按主机看，预授权策略机制已从网关删除。
+// 主机页的「关键服务」回答「这台机器上有什么」；这一页回答「整个机队识别出了
+// 哪些服务、谁还没授权」。数据来自同一份 `/key-services` 快照（不带 host_id）。
 const app = read("src/App.tsx");
 const nav = read("src/components/SubsystemAdminTopNavigation.tsx");
 const statusBar = read("src/components/AppStatusBar.tsx");
 const readme = read("README.md");
+const serviceListPage = read("src/components/SubsystemServiceListPage.tsx");
 assert(
-  !existsSync(join(root, "src/components/SubsystemKeyServicePage.tsx")) &&
-    !app.includes("<SubsystemKeyServicePage />"),
-  "机队级关键服务页应已删除（文件 + 路由挂载）",
+  existsSync(join(root, "src/components/SubsystemServiceListPage.tsx")) &&
+    app.includes("<SubsystemServiceListPage />"),
+  "服务列表页应存在并挂到路由",
 );
 assert(
-  /path="\/key-services"[\s\S]{0,120}Navigate to="\/hosts"/.test(app),
-  "/key-services 应重定向到 /hosts（旧书签不能落在空白页）",
+  /path="\/key-services"[\s\S]{0,80}<SubsystemServiceListPage \/>/.test(app),
+  "/key-services 应挂到服务列表页（不再重定向到 /hosts）",
 );
-assert(!nav.includes('to: "/key-services"'), "侧边栏不应再有 /key-services 入口");
 assert(
-  !statusBar.includes('case "/key-services"'),
-  "面包屑不应再有 /key-services 的 case（否则也是死代码）",
+  nav.includes('to: "/key-services"'),
+  "观测菜单应有「服务列表」入口",
 );
-assert(!readme.includes("| `/key-services` |"), "README 路由表不应再有 /key-services");
 assert(
-  !read("src/components/SubsystemAgentKeyServicesPage.tsx").includes(
-    'to="/key-services"',
-  ),
-  "主机页不应再链回已删除的机队页",
+  statusBar.includes('case "/key-services"'),
+  "面包屑应有 /key-services 的 case",
+);
+assert(
+  readme.includes("| `/key-services` |"),
+  "README 路由表应有 /key-services",
+);
+// 跨主机查询与授权动作必须是这一页自己的能力，不能只搭个表格。
+assert(
+  serviceListPage.includes("useKeyServices") &&
+    serviceListPage.includes("usePutKeyServiceGrants") &&
+    serviceListPage.includes("useRequestDatabaseCollection"),
+  "服务列表页应同时有跨主机查询、实例级授权与数据库采集审批",
+);
+assert(
+  serviceListPage.includes("reachabilityFilter") &&
+    serviceListPage.includes("categoryFilter") &&
+    serviceListPage.includes("KEY_SERVICE_CATEGORIES"),
+  "服务列表页应提供可达性（可达/不可达）与服务类别（数据库/消息中间件…）筛选",
 );
 
 // ⑤ 主机页 tab：关键服务只剩这一个入口。
@@ -552,5 +565,5 @@ assert(
 );
 
 console.log(
-  "key-service page contract: OK (归一化 / 请求形状 / 主机页入口 / 机队页与策略已下线)",
+  "key-service page contract: OK (归一化 / 请求形状 / 主机页入口 / 服务列表页)",
 );

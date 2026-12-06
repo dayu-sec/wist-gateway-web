@@ -81,6 +81,11 @@ function describeRoute(pathname: string): RouteMeta {
   switch (pathname) {
     case "/hosts":
       return { section: "monitoring", crumbs: [t("主机指标", "Host metrics")] };
+    case "/key-services":
+      return {
+        section: "monitoring",
+        crumbs: [t("服务列表", "Service list")],
+      };
     case "/pipeline":
       return {
         section: "monitoring",

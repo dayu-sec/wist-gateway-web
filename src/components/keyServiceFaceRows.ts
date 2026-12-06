@@ -52,7 +52,7 @@ export function keyServiceIsFailing(service: KeyServiceView): boolean {
 /**
  * 实例排序：问题优先。
  *
- * 0 失败 → 1 可采但没在采 → 2 在采 → 3 采不到（宿主不可达 / 无采集面）。
+ * 0 失败 → 1 可采但没在采 → 2 在采 → 3 采不到（无宿主端口 / 无采集面）。
  * 运维打开这张卡是为了看「哪儿坏了」，把绿的排在前面等于让人往下翻。
  */
 export function keyServiceInstanceRank(service: KeyServiceView): number {

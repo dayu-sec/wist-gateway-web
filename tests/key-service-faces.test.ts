@@ -5,7 +5,12 @@ import {
   keyServiceInstanceLabel,
   keyServiceInstanceRank,
 } from "../src/components/keyServiceFaceRows";
-import { keyServiceCollectionLabel, keyServiceCollectionReason } from "../src/lib/keyService";
+import {
+  keyServiceCategoryOf,
+  keyServiceCollectionLabel,
+  keyServiceCollectionReason,
+  keyServiceReachabilityOf,
+} from "../src/lib/keyService";
 
 /**
  * 「服务采集」页的聚合契约。
@@ -68,7 +73,7 @@ const idle = service({
   evidence: ["container=wist-atlas-stack-postgres"],
   grant: "none",
 });
-// 4) 宿主不可达（容器没发布端口）→ 不可采。
+// 4) 无宿主端口（容器没发布端口）→ 不可采。
 const unreachable = service({
   key: "host-a::postgres::wist-field-stack-cost-pg",
   collectable: false,
@@ -211,6 +216,92 @@ assert.equal(
   keyServiceCollectionLabel(service({ key: "x::postgres::1" })),
   "未采 · 待下发",
   "旧网关（字段缺失）不能断言「未开通」"
+);
+
+// 7) Kafka 没有凭据开通流程：`not_required`（新网关）/ `null`（旧网关）都不是「未开通」。
+//
+// 把它说成「未开通」会让人一直去点「申请采集」，而这条链路只需要授权。
+const kafkaCollecting = service({
+  key: "host-a::kafka::9092",
+  serviceType: "kafka",
+  containerId: null,
+  endpoints: [{ protocol: "tcp", bindIp: "0.0.0.0", port: 9092 }],
+  provisioning: { state: "not_required", approvalId: "", expiresAt: "" },
+  observedCollection: { status: "succeeded", error: null, observedAt: OBSERVED_AT },
+});
+assert.equal(keyServiceCollectionLabel(kafkaCollecting), "采集中");
+
+const kafkaFailing = service({
+  key: "host-a::kafka::9093",
+  serviceType: "kafka",
+  containerId: null,
+  endpoints: [{ protocol: "tcp", bindIp: "0.0.0.0", port: 9093 }],
+  provisioning: { state: "not_required", approvalId: "", expiresAt: "" },
+  observedCollection: {
+    status: "failed",
+    error: "broker 连不上：connection refused",
+    observedAt: OBSERVED_AT,
+  },
+});
+assert.equal(
+  keyServiceCollectionLabel(kafkaFailing),
+  "采集失败",
+  "Kafka 真失败要说失败，不能因为「没有单」就被盖成未开通"
+);
+assert.equal(
+  keyServiceCollectionReason(kafkaFailing),
+  "broker 连不上：connection refused"
+);
+
+const kafkaLegacy = service({
+  key: "host-a::kafka::9094",
+  serviceType: "kafka",
+  containerId: null,
+  endpoints: [{ protocol: "tcp", bindIp: "0.0.0.0", port: 9094 }],
+  provisioning: null,
+});
+assert.equal(
+  keyServiceCollectionLabel(kafkaLegacy),
+  "未采 · 待下发",
+  "旧网关对 Kafka 也返回 null，不能读成未开通"
+);
+
+// 8) 服务类别 / 可达性筛选口径（页面下拉与测试共用同一份映射）。
+const categories: [string, string][] = [
+  ["postgres", "database"],
+  ["mysql", "database"],
+  ["doris", "database"],
+  ["mongodb", "database"],
+  ["clickhouse", "database"],
+  ["oracle", "database"],
+  ["redis", "cache"],
+  ["memcached", "cache"],
+  ["kafka", "message_queue"],
+  ["rabbitmq", "message_queue"],
+  ["nats", "message_queue"],
+  ["pulsar", "message_queue"],
+  ["rocketmq", "message_queue"],
+  ["nginx", "web_proxy"],
+  ["envoy", "web_proxy"],
+  ["something-new", "other"],
+];
+for (const [type, expected] of categories) {
+  assert.equal(keyServiceCategoryOf(type), expected, `${type} 应归类为 ${expected}`);
+}
+assert.equal(
+  keyServiceReachabilityOf(collecting),
+  "published",
+  "有宿主端点 = 可达",
+);
+assert.equal(
+  keyServiceReachabilityOf(unreachable),
+  "internal",
+  "无宿主端点 = 不可达",
+);
+assert.equal(
+  keyServiceReachabilityOf(service({ key: "x::internal::1", exposure: "internal" })),
+  "internal",
+  "exposure=internal 与端点为空同一口径",
 );
 
 console.log("key-service faces: OK");

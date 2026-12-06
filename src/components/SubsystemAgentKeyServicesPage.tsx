@@ -33,9 +33,9 @@ import styles from "./SubsystemAgentKeyServicesPage.module.css";
 /**
  * 主机页里的「关键服务」tab（`/agents/:id/key-services`）。
  *
- * 与全局「关键服务」页的关系：
- * - 全局页回答「整个机队该批准谁」，带候选队列与策略管理；
- * - 这里回答「**这台机器**上识别出了什么」，只读 + 就地批准/忽略（写的是同一批主机级策略）。
+ * 与观测菜单的「服务列表」（`/key-services`）分工：
+ * - 服务列表回答「**整个机队**识别出了哪些服务、谁还没授权」；
+ * - 这里回答「**这台机器**上识别出了什么」，只读 + 就地批准/忽略。
  *
  * 授权与采集正交（设计稿 `key-service-collection.md`）：
  * 「已授权」不等于「在采」；`intent` 是状态机希望采什么，`collection` 是实际状态。
