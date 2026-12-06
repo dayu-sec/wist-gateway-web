@@ -1,7 +1,7 @@
 {
   "name": "wist-gateway-web",
   "private": true,
-  "version": "0.53.0",
+  "version": "0.54.0",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -49,6 +49,7 @@
     "test:investigation-grants": "tsx tests/investigation-grant-state.test.ts",
     "test:collection-preflight": "tsx tests/collection-preflight-contract.test.ts",
     "test:key-service-page": "tsx tests/key-service-page-contract.test.ts",
+    "test:key-service-faces": "tsx tests/key-service-faces.test.ts",
     "test:advertise-url": "tsx tests/advertise-url-contract.test.ts",
     "preview": "vite preview",
     "test:agent-work": "tsx tests/agent-work-contract.test.ts",
