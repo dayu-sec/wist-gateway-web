@@ -11,14 +11,20 @@ import { t } from "../i18n";
 import {
   keyServiceAbnormalStage,
   keyServiceBlockedReason,
+  keyServiceCollectionLabel,
   keyServiceCollectionText,
+  keyServiceCollectionTone,
   keyServiceEndpointsText,
   keyServiceGrantText,
   keyServiceIsInternal,
 } from "../lib/keyService";
-import { serviceFamilyOf } from "../lib/collectionScopes";
+import type { KeyServiceCollectionTone } from "../lib/keyService";
 import { useRowSelection } from "../lib/rowSelection";
 import { collectionDetailText, collectionStatusLabel, standingStatusLabel } from "./agentWorkStatus";
+import {
+  groupKeyServicesByFamily,
+  keyServiceInstanceLabel,
+} from "./keyServiceFaceRows";
 import type { AgentLocalCollectionView } from "../types";
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentKeyServicesPage.module.css";
@@ -35,6 +41,17 @@ import styles from "./SubsystemAgentKeyServicesPage.module.css";
  */
 /** 需要「审批 + 自动开通账号」的数据库服务类型。 */
 const DATABASE_SERVICE_TYPES = new Set(["postgres", "mysql", "doris"]);
+
+/** 卡片里内联展示的实例行数；超出的是噪声（完整列表点下方下钻）。 */
+const INLINE_INSTANCE_ROWS = 6;
+
+/** 实例级状态色与标签同源（`keyServiceCollectionTone`）：不会出现红徽标写着「待审批」。 */
+const CHIP_BY_TONE: Record<KeyServiceCollectionTone, string> = {
+  ok: styles.chipOk,
+  warn: styles.chipWarn,
+  crit: styles.chipCrit,
+  muted: styles.chipMuted,
+};
 
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -124,42 +141,10 @@ export function SubsystemAgentKeyServicesPage() {
   }, [work.data]);
 
   // 「服务采集」：按服务面聚合本机实例（授权与是否真的在采）。
-  const faceGroups = useMemo(() => {
-    const groups = new Map<
-      string,
-      {
-        family: string | null;
-        types: Set<string>;
-        total: number;
-        collectable: number;
-        granted: number;
-        collecting: number;
-      }
-    >();
-    for (const service of rows) {
-      const family = serviceFamilyOf(service.serviceType);
-      const key = family ?? "";
-      const group =
-        groups.get(key) ??
-        {
-          family,
-          types: new Set<string>(),
-          total: 0,
-          collectable: 0,
-          granted: 0,
-          collecting: 0,
-        };
-      group.types.add(service.serviceType);
-      group.total += 1;
-      if (service.collectable) group.collectable += 1;
-      if (service.grant === "granted") group.granted += 1;
-      if (service.collection === "on") group.collecting += 1;
-      groups.set(key, group);
-    }
-    return [...groups.values()].sort((left, right) =>
-      (left.family ?? "~").localeCompare(right.family ?? "~"),
-    );
-  }, [rows]);
+  //
+  // 聚合口径（尤其「N 采集中」）在 `keyServiceFaceRows` 里固化成纯函数并有契约测试：
+  // 实测优先，`collection` 只在旧网关没上报时回落。
+  const faceGroups = useMemo(() => groupKeyServicesByFamily(rows), [rows]);
 
   const collectionChip = (status: string) =>
     status === "failed"
@@ -502,8 +487,8 @@ export function SubsystemAgentKeyServicesPage() {
               </h2>
               <span className={styles.facesHint}>
                 {t(
-                  "一个采集面一张卡：下发状态来自网关期望 + agentd 自报；授权按实例做，点「查看实例」回到服务实例并筛出该面。",
-                  "One card per collection family: dispatch status combines the gateway expectation and the agent's self-report; grants are per instance — click “View instances” to filter the instance list by this family.",
+                  "一个采集面一张卡，卡内按实例列出实际状态（agentd 逐目标上报）。授权仍按实例做；点「查看实例」回到服务实例并筛出该面。",
+                  "One card per collection family, listing each instance's actual state from the agent's per-target report. Grants stay per instance — click “View instances” to filter the instance list by this family.",
                 )}
               </span>
             </header>
@@ -566,7 +551,57 @@ export function SubsystemAgentKeyServicesPage() {
                           collecting: group.collecting,
                         },
                       )}
+                      {group.failing > 0 ? (
+                        <>
+                          {" · "}
+                          <span className={styles.familyFailing}>
+                            {t("{n} 失败", "{n} failing", { n: group.failing })}
+                          </span>
+                        </>
+                      ) : null}
                     </p>
+                    {/* 分实例：面级聚合指不出「哪个库没采上」，而 agentd 已经逐目标上报。 */}
+                    <ul className={styles.instanceList}>
+                      {group.instances.slice(0, INLINE_INSTANCE_ROWS).map((service) => {
+                        const failed =
+                          service.observedCollection?.status === "failed";
+                        const error = failed
+                          ? service.observedCollection?.error
+                          : null;
+                        return (
+                          <li key={service.key} className={styles.instanceRow}>
+                            <span
+                              className={styles.instanceName}
+                              title={service.key}
+                            >
+                              {keyServiceInstanceLabel(service)}
+                            </span>
+                            <span className={CHIP_BY_TONE[keyServiceCollectionTone(service)]}>
+                              {keyServiceCollectionLabel(service)}
+                            </span>
+                            {service.grant !== "granted" ? (
+                              <span className={styles.instanceGrant}>
+                                {keyServiceGrantText(service)}
+                              </span>
+                            ) : null}
+                            {error ? (
+                              <span className={styles.instanceReason} title={error}>
+                                {error}
+                              </span>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                      {group.instances.length > INLINE_INSTANCE_ROWS ? (
+                        <li className={styles.instanceMore}>
+                          {t(
+                            "还有 {n} 个实例（见下方完整列表）",
+                            "{n} more instance(s) — see the full list below",
+                            { n: group.instances.length - INLINE_INSTANCE_ROWS },
+                          )}
+                        </li>
+                      ) : null}
+                    </ul>
                     {collection ? (
                       <p className={styles.familyDetail}>
                         {collectionDetailText(collection)}

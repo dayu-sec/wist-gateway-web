@@ -65,43 +65,118 @@ function shorten(text: string, max = 40): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-/** 「采集」一列：实际状态 + 不可采的原因合在一起（不再拆两列占宽度）。 */
-export function keyServiceCollectionText(service: KeyServiceView): string {
-  // agentd 实测优先：这是「这台机上这个库到底采没采上」的唯一一手事实。
-  // 旧网关 / 没上报过 → `observedCollection` 为 null，回落到下面的旧文案。
+/** 采集结论：标签 / 颜色 / 「是真失败吗」三样都从同一个判定派生。 */
+export type KeyServiceCollectionTone = "ok" | "warn" | "crit" | "muted";
+
+interface CollectionOutcome {
+  label: string;
+  tone: KeyServiceCollectionTone;
+  /** 真的坏了。**只有这种**才把 agentd 的错误文本贴到页面上。 */
+  failing: boolean;
+}
+
+/**
+ * 单个实例的采集结论（唯一判定处）。
+ *
+ * 优先级：
+ * 1. 实测成功 —— 已经有数据在采，别的都不用说；
+ * 2. 开通流程（待审批 / 待签发 / 已驳回 / 已过期 / 未开通）—— 凭据还没投放时 agentd
+ *    必然报「读不到密码文件」，那是流程的**预期结果**，报成「采集失败」只会让人去修一个
+ *    正在正常流转的流程；
+ * 3. 真失败 / 准备中 / 暂停 / 不可采。
+ */
+function collectionOutcome(service: KeyServiceView): CollectionOutcome {
   const observed = service.observedCollection;
-  if (observed) {
-    switch (observed.status) {
-      case "succeeded":
-        return t("采集中", "Collecting");
-      case "failed":
-        return observed.error
-          ? t("采集失败：{error}", "Failing: {error}", {
-              error: shorten(observed.error),
-            })
-          : t("采集失败", "Failing");
-      case "pending":
-        return t("采集准备中", "Preparing");
-      default:
-        break;
-    }
+  const requested = service.provisioning?.state;
+
+  // ① 一手事实优先。旧网关 / 没上报过 → `observedCollection` 为 null，回落 `collection`。
+  if (observed?.status === "succeeded" || (!observed && service.collection === "on")) {
+    return { label: t("采集中", "Collecting"), tone: "ok", failing: false };
   }
-  switch (service.collection) {
-    case "on":
-      return t("采集中", "Collecting");
-    case "failing":
-      return t("采集失败", "Failing");
-    case "paused":
-      return t("已暂停", "Paused");
+
+  // ② 开通流程："等人" 与 "没开通过" 都不是故障。
+  switch (requested) {
+    case "pending":
+      return { label: t("待审批", "Awaiting approval"), tone: "warn", failing: false };
+    case "approved":
+      return { label: t("待签发", "Awaiting signature"), tone: "warn", failing: false };
+    case "rejected":
+      return {
+        label: t("未开通 · 上次申请已驳回", "Not provisioned · request rejected"),
+        tone: "muted",
+        failing: false,
+      };
+    case "expired":
+      return {
+        label: t("未开通 · 上次申请已过期", "Not provisioned · request expired"),
+        tone: "muted",
+        failing: false,
+      };
     default:
       break;
   }
-  if (!keyServiceCollectable(service)) {
-    return service.endpoints.length === 0
-      ? t("未采 · 宿主不可达", "Off · unreachable")
-      : t("未采 · 无采集面", "Off · no collector");
+  // 新网关明确说「没有绑在这个实例上的单」：已授权且可采，那就是还没开通过。
+  // 手放凭据的人也会看到「未开通」，点一次申请就能修好，方向仍是错的。
+  // `provisioning === undefined` = 旧网关没这个字段，不能这么说。
+  if (
+    service.provisioning === null &&
+    service.grant === "granted" &&
+    keyServiceCollectable(service)
+  ) {
+    return { label: t("未开通", "Not provisioned"), tone: "muted", failing: false };
   }
-  return t("未采 · 待下发", "Off · pending dispatch");
+
+  // ③ 真失败（已签发 / 与审批无关）。
+  if (observed?.status === "failed" || (!observed && service.collection === "failing")) {
+    return { label: t("采集失败", "Failing"), tone: "crit", failing: true };
+  }
+  if (observed?.status === "pending") {
+    return { label: t("采集准备中", "Preparing"), tone: "muted", failing: false };
+  }
+  if (!observed && service.collection === "paused") {
+    return { label: t("已暂停", "Paused"), tone: "muted", failing: false };
+  }
+
+  // ④ 兜底：不可采 / 待下发。
+  if (!keyServiceCollectable(service)) {
+    return {
+      label:
+        service.endpoints.length === 0
+          ? t("未采 · 宿主不可达", "Off · unreachable")
+          : t("未采 · 无采集面", "Off · no collector"),
+      tone: "muted",
+      failing: false,
+    };
+  }
+  return {
+    label: t("未采 · 待下发", "Off · pending dispatch"),
+    tone: "muted",
+    failing: false,
+  };
+}
+
+/** 「采集」一列的**短标签**（不含失败原因）：表格、卡片里的徒标都用它。 */
+export function keyServiceCollectionLabel(service: KeyServiceView): string {
+  return collectionOutcome(service).label;
+}
+
+/** 徒标颜色：与标签同源，不再另外判一遍（否则会出现红徒标写着「待审批」）。 */
+export function keyServiceCollectionTone(
+  service: KeyServiceView,
+): KeyServiceCollectionTone {
+  return collectionOutcome(service).tone;
+}
+
+/** 「采集」一列：短标签 +（**真失败**时）原因。 */
+export function keyServiceCollectionText(service: KeyServiceView): string {
+  const outcome = collectionOutcome(service);
+  const error = service.observedCollection?.error;
+  if (outcome.failing && error) {
+    return t("采集失败：{error}", "Failing: {error}", {
+      error: shorten(error),
+    });
+  }
+  return outcome.label;
 }
 
 /** 阶段只在「异常」时占位：候选/在用已经由授权列说明了。 */

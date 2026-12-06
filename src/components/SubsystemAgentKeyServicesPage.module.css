@@ -357,6 +357,62 @@
   line-height: 1.6;
 }
 
+/* 面级聚合里的「N 失败」：与卡片右上角的「部分失败」同一口径，但不新开一行。 */
+.familyFailing {
+  color: var(--crit);
+  font-weight: 600;
+}
+
+/* 卡内的**逐实例**列表：名字一列（可截断）、状态徒标一列，失败原因换行占满整行。 */
+.instanceList {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.instanceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 5px 0;
+  border-top: 1px dashed var(--border);
+  font-size: 11.5px;
+}
+
+.instanceName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 未授权的实例把授权状态带出来，但不抢徒标的颜色。 */
+.instanceGrant {
+  color: var(--text-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.instanceReason {
+  flex: 1 1 100%;
+  color: var(--crit);
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.instanceMore {
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+  color: var(--text-3);
+  font-size: 11px;
+}
+
 .chipMuted,
 .chipOk,
 .chipWarn,

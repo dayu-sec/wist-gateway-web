@@ -1,0 +1,199 @@
+import { strict as assert } from "node:assert";
+import type { KeyServiceView } from "../src/api";
+import {
+  groupKeyServicesByFamily,
+  keyServiceInstanceLabel,
+  keyServiceInstanceRank,
+} from "../src/components/keyServiceFaceRows";
+import { keyServiceCollectionLabel } from "../src/lib/keyService";
+
+/**
+ * 「服务采集」页的聚合契约。
+ *
+ * 这里固化的是一句最容易说错的话：「N 个采集中」。`collection` 是采集器启停的旧字段
+ * （阶段 3 恒为 `off`），一手事实是 agentd 逐目标上报的 `observedCollection`。
+ * 现场就踩过：三个实例真的在采，卡片却写着「0 采集中」。
+ */
+
+function service(
+  overrides: Partial<KeyServiceView> & { key: string },
+): KeyServiceView {
+  return {
+    hostId: "host-a",
+    serviceType: "postgres",
+    version: "16",
+    identity: { kind: "image", value: "postgres" },
+    endpoints: [{ protocol: "tcp", bindIp: "127.0.0.1", port: 55439 }],
+    exposure: "published",
+    collectable: true,
+    containerId: "abc",
+    evidence: [],
+    lastSeen: "2026-12-06T00:00:00Z",
+    stage: "active",
+    grant: "granted",
+    collection: "off",
+    observedCollection: null,
+    intent: "on",
+    missedRounds: 0,
+    firstSeenAt: "2026-12-05T00:00:00Z",
+    updatedAt: "2026-12-06T00:00:00Z",
+    ...overrides,
+  };
+}
+
+const OBSERVED_AT = "2026-12-06T03:42:21Z";
+
+// 1) 实测优先：`collection` 还是 `off`，但 agentd 说采上了 → 必须计入「采集中」。
+const collecting = service({
+  key: "host-a::postgres::55439",
+  containerId: "c1",
+  evidence: ["container=warp-hub-dev-pg"],
+  observedCollection: { status: "succeeded", error: null, observedAt: OBSERVED_AT },
+});
+// 2) 失败：带原因，必须单独计数并排在最前。
+const failing = service({
+  key: "host-a::postgres::55432",
+  containerId: "c2",
+  evidence: ["container=wist-center-stack-postgres"],
+  observedCollection: {
+    status: "failed",
+    error: "读不到密码文件 /etc/wist-agentd/secrets/postgres/container-wist-center-stack-postgres/password",
+    observedAt: OBSERVED_AT,
+  },
+});
+// 3) 可采但还没采上（无实测结果）。
+const idle = service({
+  key: "host-a::postgres::55433",
+  containerId: "c3",
+  evidence: ["container=wist-atlas-stack-postgres"],
+  grant: "none",
+});
+// 4) 宿主不可达（容器没发布端口）→ 不可采。
+const unreachable = service({
+  key: "host-a::postgres::wist-field-stack-cost-pg",
+  collectable: false,
+  endpoints: [],
+});
+
+const groups = groupKeyServicesByFamily([
+  collecting,
+  failing,
+  idle,
+  unreachable,
+  service({
+    key: "host-a::nginx::18082",
+    serviceType: "nginx",
+    containerId: "c9",
+    collectable: false,
+    endpoints: [{ protocol: "tcp", bindIp: "0.0.0.0", port: 18082 }],
+  }),
+]);
+
+const database = groups.find((group) => group.family === "DatabaseMetrics");
+assert.ok(database, "数据库实例必须归到 DatabaseMetrics");
+assert.equal(database.total, 4);
+assert.equal(database.collectable, 3, "没发布端口的实例不算可采");
+assert.equal(database.granted, 3);
+assert.equal(
+  database.collecting,
+  1,
+  "`collection=off` 但有实测 succeeded 的实例必须计入「采集中」（否则页面永远是 0）",
+);
+assert.equal(database.failing, 1, "失败实例要单独计数");
+
+// 分实例：全部保留（聚合只是汇总，不是过滤）。
+assert.equal(
+  database.instances.length,
+  4,
+  "面级聚合不能把实例吃掉，否则指不出是哪一个没采上",
+);
+
+// 排序：问题优先。
+assert.deepEqual(
+  database.instances.map((item) => item.key),
+  [
+    "host-a::postgres::55432", // 失败
+    "host-a::postgres::55433", // 可采未采
+    "host-a::postgres::55439", // 在采
+    "host-a::postgres::wist-field-stack-cost-pg", // 采不到
+  ],
+  "失败排最前，运维打开这张卡是为了看哪儿坏了",
+);
+assert.equal(keyServiceInstanceRank(failing), 0);
+assert.equal(keyServiceInstanceRank(unreachable), 3);
+
+// 实例展示名：容器名优先（重建不变），没有容器名才退回宿主端点。
+assert.equal(keyServiceInstanceLabel(collecting), "warp-hub-dev-pg");
+assert.equal(
+  keyServiceInstanceLabel(
+    service({
+      key: "host-a::postgres::5432",
+      containerId: null,
+      endpoints: [{ protocol: "tcp", bindIp: "10.0.0.5", port: 5432 }],
+    }),
+  ),
+  "10.0.0.5:5432/tcp",
+);
+
+// 没有采集面的类型：单独成组，`family = null`，且不计入可采。
+const none = groups.find((group) => group.family === null);
+assert.ok(none, "nginx 这类没有采集面的实例要单独成组，而不是被塞进某个面");
+assert.equal(none.total, 1);
+assert.equal(none.collectable, 0);
+assert.equal(none.collecting, 0);
+
+// 旧网关（没上报 observedCollection）：回落到 `collection`。
+const legacy = groupKeyServicesByFamily([
+  service({ key: "host-a::postgres::5432", collection: "on" }),
+  service({ key: "host-a::mysql::3306", serviceType: "mysql", collection: "failing" }),
+]).find((group) => group.family === "DatabaseMetrics");
+assert.ok(legacy);
+assert.equal(legacy.total, 2);
+assert.equal(legacy.collecting, 1, "旧网关只能靠 `collection` 判定");
+assert.equal(legacy.failing, 1);
+
+// 5) 待审批 / 未开通不算「失败」。
+//
+// 凭据还没投放时 agentd 也会报「读不到密码文件」 —— 那是流程的预期结果。
+// 把它们计入「N 失败」，卡片会同时显示「待审批」和「1 失败」，自相矛盾。
+const awaiting = service({
+  key: "host-a::postgres::55440",
+  containerId: "c5",
+  evidence: ["container=wist-new-pg"],
+  grant: "none",
+  provisioning: {
+    state: "pending",
+    approvalId: "apv-1",
+    expiresAt: "2026-12-07T00:00:00Z",
+  },
+  observedCollection: {
+    status: "failed",
+    error: "读不到密码文件",
+    observedAt: OBSERVED_AT,
+  },
+});
+const awaitingGroup = groupKeyServicesByFamily([awaiting])[0];
+assert.equal(awaitingGroup.failing, 0, "待审批不能计入「N 失败」");
+assert.equal(awaitingGroup.collecting, 0);
+assert.equal(
+  keyServiceInstanceRank(awaiting),
+  1,
+  "待审批属于「可采但还没在采」，不是失败"
+);
+assert.equal(keyServiceCollectionLabel(awaiting), "待审批");
+
+// 6) 网关说「没有单」且已授权可采 → 未开通（灰色，引导去申请）。
+const notProvisioned = service({
+  key: "host-a::postgres::55441",
+  containerId: "c6",
+  evidence: ["container=wist-idle-pg"],
+  provisioning: null,
+});
+assert.equal(keyServiceCollectionLabel(notProvisioned), "未开通");
+assert.equal(
+  keyServiceCollectionLabel(service({ key: "x::postgres::1" })),
+  "未采 · 待下发",
+  "旧网关（字段缺失）不能断言「未开通」"
+);
+
+console.log("key-service faces: OK");

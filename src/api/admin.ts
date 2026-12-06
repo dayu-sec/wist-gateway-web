@@ -7375,6 +7375,16 @@ export interface ObservedCollectionView {
   observedAt: string;
 }
 
+/** 开通采集的审批 / 签发进度（网关按审批单事实派生，不解析采集器错误文本）。 */
+export interface ProvisioningView {
+  /** `pending` | `approved` | `issued` | `rejected` | `expired` | `unknown`。 */
+  state: string;
+  /** 这张（最靠前的）单的 id。 */
+  approvalId: string;
+  /** 单的到期时刻。 */
+  expiresAt: string;
+}
+
 /** 一台机器上的一个关键服务实例（服务信息 + 状态机字段）。 */
 export interface KeyServiceView {
   key: string;
@@ -7398,6 +7408,13 @@ export interface KeyServiceView {
   collection: string;
   /** agentd 实测的**这个实例**最近一轮采集结果；`null` = 没报过 / 没匹配上。 */
   observedCollection: ObservedCollectionView | null;
+  /**
+   * 开通采集的审批进度。
+   *
+   * `null` = 网关说「没有绑在这个实例上的单」；`undefined` = 旧网关没这个字段
+   * （两者要分开：前者可以说「未开通」，后者只能说「不知道」）。
+   */
+  provisioning?: ProvisioningView | null;
   /** `off` | `on` | `paused`（状态机**希望**采集器做什么）。 */
   intent: string;
   missedRounds: number;
@@ -7485,6 +7502,21 @@ function normalizeObservedCollection(
   };
 }
 
+function normalizeProvisioning(
+  value: unknown,
+  fieldName: string,
+): ProvisioningView | null | undefined {
+  // 旧网关不返回这个字段：`undefined` = 不知道，不能等同于「没有单」（那会说成「未开通」）。
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const record = requiredRecord(value, fieldName);
+  return {
+    state: requiredString(record.state, `${fieldName}.state`),
+    approvalId: requiredString(record.approval_id, `${fieldName}.approval_id`),
+    expiresAt: requiredString(record.expires_at, `${fieldName}.expires_at`),
+  };
+}
+
 function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView {
   const record = requiredRecord(value, fieldName);
   const endpoints = requiredArray(record.endpoints, `${fieldName}.endpoints`).map(
@@ -7524,6 +7556,10 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
     observedCollection: normalizeObservedCollection(
       record.observed_collection,
       `${fieldName}.observed_collection`,
+    ),
+    provisioning: normalizeProvisioning(
+      record.provisioning,
+      `${fieldName}.provisioning`,
     ),
     intent: requiredString(record.intent, `${fieldName}.intent`),
     missedRounds: requiredNumber(

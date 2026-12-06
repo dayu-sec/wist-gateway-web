@@ -274,6 +274,92 @@ assert(
   "pending 不是失败，文案也不能说成失败",
 );
 
+// ②b 开通审批进度（`provisioning`）：把「等人 / 没开通」从「采集失败」里分出来。
+//
+// 现场：凭据还没投放时 agentd 必然报「读不到密码文件」，那不是故障，是流程的预期结果。
+const provisioningCase = (
+  state: string | null,
+  observed?: { status: string; error: string },
+) =>
+  normalizeKeyServiceList({
+    ...listPayload,
+    services: [
+      {
+        ...listPayload.services[0],
+        provisioning:
+          state === null
+            ? null
+            : {
+                state,
+                approval_id: `apv-${state}`,
+                expires_at: "2026-12-07T00:00:00Z",
+              },
+        ...(observed
+          ? {
+              observed_collection: {
+                status: observed.status,
+                error: observed.error,
+                observed_at: "2026-12-04T10:00:05Z",
+              },
+            }
+          : {}),
+      },
+    ],
+  }).services[0];
+
+const credentialMissing = {
+  status: "failed",
+  error: "读不到密码文件 /etc/wist-agentd/secrets/postgres/x/password（该实例未投放凭据）",
+};
+
+const pendingView = provisioningCase("pending", credentialMissing);
+assert(
+  pendingView.provisioning?.state === "pending" &&
+    pendingView.provisioning?.approvalId === "apv-pending" &&
+    pendingView.provisioning?.expiresAt === "2026-12-07T00:00:00Z",
+  "provisioning 归一化丢了字段",
+);
+assert(
+  keyServiceCollectionText(pendingView) === "待审批",
+  "有待审单时不能报「采集失败」（凭据还没投放，失败是预期结果）",
+);
+assert(
+  keyServiceCollectionText(provisioningCase("approved", credentialMissing)) ===
+    "待签发",
+  "已批未签发要说「待签发」，不能与「待审批」混为一谈",
+);
+assert(
+  keyServiceCollectionText(provisioningCase("rejected", credentialMissing)) ===
+    "未开通 · 上次申请已驳回",
+  "被驳回后应该引导重新申请，而不是让人去修库",
+);
+assert(
+  keyServiceCollectionText(provisioningCase("expired", credentialMissing)) ===
+    "未开通 · 上次申请已过期",
+  "过期同理",
+);
+assert(
+  keyServiceCollectionText(provisioningCase(null, credentialMissing)) ===
+    "未开通",
+  "网关说「没有单」且已授权可采 → 未开通",
+);
+const issuedText = keyServiceCollectionText(provisioningCase("issued", credentialMissing));
+assert(
+  issuedText.startsWith("采集失败：读不到密码文件") && issuedText.endsWith("…"),
+  `已签发过还失败：那是真故障，要带（截断后的）原因，实际：${issuedText}`,
+);
+assert(
+  keyServiceCollectionText(
+    provisioningCase("pending", { status: "succeeded", error: "" }),
+  ) === "采集中",
+  "实测成功优先：已经有数据在采，就不该显示还在等审批",
+);
+assert(
+  // 旧网关（没这个字段）：只能说「待下发」，不能断定「未开通」。
+  keyServiceCollectionText(postgres) === "未采 · 待下发",
+  "旧网关缺 provisioning 时不能把实例说成「未开通」",
+);
+
 // ③ 请求路径 / 方法 / 请求体。
 const calls: { url: string; init?: RequestInit }[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -450,8 +536,9 @@ const workView = read("src/components/SubsystemAgentWorkView.tsx");
 assert(
   hostPage.includes('t("服务实例", "Service instances")') &&
     hostPage.includes('t("服务采集", "Service collection")') &&
-    hostPage.includes("serviceFamilyOf"),
-  "主机页缺少 服务实例 / 服务采集 子 tab",
+    // 分面聚合已抽成纯函数（可在 tests/key-service-faces.test.ts 里直接跑）。
+    read("src/components/keyServiceFaceRows.ts").includes("serviceFamilyOf"),
+  "主机页缺少 服务实例 / 服务采集 子 tab（或服务面分组没接上）",
 );
 assert(
   workView.includes("isServiceFamily") &&

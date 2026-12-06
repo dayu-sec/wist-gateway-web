@@ -187,3 +187,8 @@ jobs:
       # 批准写的是策略（scope 转 snake_case）、删除按 policy_id，以及路由/导航/面包屑/README 四处一致。
       - name: Test (key-service page contract)
         run: npm run test:key-service-page
+
+      # 「服务采集」页的分实例聚合：实测优先（`collection` 恒为 off 时也要能数出「采集中」）、
+      # 失败目标保留并排在最前、无采集面的类型单独成组。
+      - name: Test (key-service collection faces)
+        run: npm run test:key-service-faces
