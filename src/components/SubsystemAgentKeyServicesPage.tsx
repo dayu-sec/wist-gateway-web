@@ -12,6 +12,7 @@ import {
   keyServiceAbnormalStage,
   keyServiceBlockedReason,
   keyServiceCollectionLabel,
+  keyServiceCollectionReason,
   keyServiceCollectionText,
   keyServiceCollectionTone,
   keyServiceEndpointsText,
@@ -563,11 +564,11 @@ export function SubsystemAgentKeyServicesPage() {
                     {/* 分实例：面级聚合指不出「哪个库没采上」，而 agentd 已经逐目标上报。 */}
                     <ul className={styles.instanceList}>
                       {group.instances.slice(0, INLINE_INSTANCE_ROWS).map((service) => {
-                        const failed =
-                          service.observedCollection?.status === "failed";
-                        const error = failed
-                          ? service.observedCollection?.error
-                          : null;
+                        // 只有「真失败」才贴 agentd 的错误文本：待审批 / 未开通时
+                        // 「读不到密码文件」是流程的预期结果，贴出来只会让人去修库。
+                        // 与徒标同源（`keyServiceCollectionTone`），不会两边说法不一致。
+                        const tone = keyServiceCollectionTone(service);
+                        const reason = keyServiceCollectionReason(service);
                         return (
                           <li key={service.key} className={styles.instanceRow}>
                             <span
@@ -576,7 +577,7 @@ export function SubsystemAgentKeyServicesPage() {
                             >
                               {keyServiceInstanceLabel(service)}
                             </span>
-                            <span className={CHIP_BY_TONE[keyServiceCollectionTone(service)]}>
+                            <span className={CHIP_BY_TONE[tone]}>
                               {keyServiceCollectionLabel(service)}
                             </span>
                             {service.grant !== "granted" ? (
@@ -584,9 +585,9 @@ export function SubsystemAgentKeyServicesPage() {
                                 {keyServiceGrantText(service)}
                               </span>
                             ) : null}
-                            {error ? (
-                              <span className={styles.instanceReason} title={error}>
-                                {error}
+                            {reason ? (
+                              <span className={styles.instanceReason} title={reason}>
+                                {reason}
                               </span>
                             ) : null}
                           </li>
@@ -609,7 +610,7 @@ export function SubsystemAgentKeyServicesPage() {
                     ) : null}
                     <button
                       type="button"
-                      className={styles.linkButton}
+                      className={`${styles.linkButton} ${styles.familyLink}`}
                       onClick={() => {
                         setFilterTypes(types);
                         setView("instances");

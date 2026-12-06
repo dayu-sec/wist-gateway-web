@@ -179,6 +179,19 @@ export function keyServiceCollectionText(service: KeyServiceView): string {
   return outcome.label;
 }
 
+/**
+ * 实例行要不要单独贴 agentd 的错误文本。
+ *
+ * **只有真失败才贴**：待审批 / 未开通时 agentd 也会报「读不到密码文件」，那是流程的
+ * 预期结果；贴出来会让卡片变成「未开通 · 上次申请已驳回 + 一大段红色报错」的自相矛盾体。
+ */
+export function keyServiceCollectionReason(
+  service: KeyServiceView,
+): string | null {
+  if (keyServiceCollectionTone(service) !== "crit") return null;
+  return service.observedCollection?.error ?? null;
+}
+
 /** 阶段只在「异常」时占位：候选/在用已经由授权列说明了。 */
 export function keyServiceAbnormalStage(service: KeyServiceView): string | null {
   switch (service.stage) {

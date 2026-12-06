@@ -331,6 +331,14 @@
   background: var(--surface);
 }
 
+/* 卡片底部的下钻入口：贴到底边。
+   同一行内卡片被 grid 拉成等高，只有这样两张卡的下钻入口才会在同一条基线上；
+   不贴底的话，内容少的那张会把按钮留在中间，看起来像两块高度对不齐的卡片。 */
+.familyLink {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
 .familyHead {
   display: flex;
   align-items: center;

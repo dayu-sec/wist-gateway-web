@@ -5,7 +5,7 @@ import {
   keyServiceInstanceLabel,
   keyServiceInstanceRank,
 } from "../src/components/keyServiceFaceRows";
-import { keyServiceCollectionLabel } from "../src/lib/keyService";
+import { keyServiceCollectionLabel, keyServiceCollectionReason } from "../src/lib/keyService";
 
 /**
  * 「服务采集」页的聚合契约。
@@ -181,6 +181,18 @@ assert.equal(
   "待审批属于「可采但还没在采」，不是失败"
 );
 assert.equal(keyServiceCollectionLabel(awaiting), "待审批");
+// 行内**不能**再贴「读不到密码文件」：卡片会变成「待审批 + 一大段红色报错」的自相矛盾体。
+assert.equal(
+  keyServiceCollectionReason(awaiting),
+  null,
+  "待审批不该贴 agentd 的错误文本"
+);
+// 真失败仍然要把原因带出来（否则运维只知道失败，不知道为什么）。
+assert.equal(
+  keyServiceCollectionReason(failing),
+  "读不到密码文件 /etc/wist-agentd/secrets/postgres/container-wist-center-stack-postgres/password",
+  "真失败必须带原因"
+);
 
 // 6) 网关说「没有单」且已授权可采 → 未开通（灰色，引导去申请）。
 const notProvisioned = service({
@@ -190,6 +202,11 @@ const notProvisioned = service({
   provisioning: null,
 });
 assert.equal(keyServiceCollectionLabel(notProvisioned), "未开通");
+assert.equal(
+  keyServiceCollectionReason(notProvisioned),
+  null,
+  "未开通同理：不贴「读不到密码文件」"
+);
 assert.equal(
   keyServiceCollectionLabel(service({ key: "x::postgres::1" })),
   "未采 · 待下发",
