@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { useAgentAdvertiseUrl } from "../hooks";
 import { t } from "../i18n";
 import {
+  DEFAULT_APPROVER_TRIPLE,
   approverInstallCommand,
   approverPlatforms,
-  detectApproverPlatform,
   type ApproverTriple,
 } from "../lib/approverInstall";
 import { CopyButton } from "./CopyButton";
@@ -26,11 +25,8 @@ export function ApproverInstallHint() {
   const base =
     (advertise.data?.url ?? "") || (advertise.data?.fallbackUrl ?? "");
 
-  const [triple, setTriple] = useState<ApproverTriple>(() =>
-    detectApproverPlatform(
-      typeof navigator === "undefined" ? "" : navigator.userAgent,
-    ),
-  );
+  // 默认固定选 Linux x86_64（审批机多为 Linux 跳板机）；不再按浏览器 UA 预选。
+  const [triple, setTriple] = useState<ApproverTriple>(DEFAULT_APPROVER_TRIPLE);
 
   const platforms = approverPlatforms();
   const command = base ? approverInstallCommand(base, triple) : "";
@@ -94,40 +90,6 @@ export function ApproverInstallHint() {
           <CopyButton text={command} label={t("复制命令", "Copy command")} />
         </div>
       )}
-
-      <ol className={styles.steps}>
-        <li>
-          {t(
-            "生成审批钥匙（私钥只留在本机，权限 0600）：",
-            "Generate the approval key (private key stays here, mode 0600):",
-          )}{" "}
-          <code>wist-approve key generate --out ~/.wist/approver.key</code>
-        </li>
-        <li>
-          {t(
-            "打印 key_id 与指纹，交给管理员登记到下方「审批公钥」：",
-            "Print the key_id and fingerprint, then have the admin register them under “Approver keys” below:",
-          )}{" "}
-          <code>wist-approve key show --key ~/.wist/approver.key</code>
-        </li>
-        <li>
-          {t(
-            "之后每一条审批单，直接跑表格「下一步」列里那条命令（投票 + 签名一步完成）。",
-            "After that, run the command in each row's “Next step” column (vote and sign in one go).",
-          )}
-        </li>
-      </ol>
-
-      <p className={styles.hint}>
-        {t(
-          "这条命令回 503 approver_package_unavailable，说明本网关还没登记审批终端安装包：到",
-          "If this command returns 503 approver_package_unavailable, this gateway has no approval CLI package registered yet: open the",
-        )}{" "}
-        <Link className={styles.hintLink} to="/install-package/approver">
-          {t("审批终端安装包", "Approval CLI packages")}
-        </Link>{" "}
-        {t("页登记三个平台。", "page and register the three platforms.")}
-      </p>
     </section>
   );
 }

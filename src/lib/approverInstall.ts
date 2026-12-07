@@ -59,14 +59,9 @@ export function approverInstallCommand(base: string, triple: ApproverTriple): st
 }
 
 /**
- * 从 UA 猜默认平台（只用来**预选**，用户随时可以改）。
+ * 默认平台：页面固定预选第一个（Linux x86_64）。
  *
- * macOS 一律选 arm64：本版只出 Apple 芯片制品，Intel Mac 上安装脚本会当场拒收并说明原因
- * （"这份安装命令是给 aarch64-apple-darwin 的，但本机是 Darwin x86_64"），比给一条
- * 根本跑不起来的命令好。
+ * 不按浏览器的 UA 预选：审批页通常是管理员在 Mac 上打开，而被审批的审批机
+ * 大多是 Linux 跳板机 —— 预选 darwin 会让拷走的命令在审批机上跑不起来。
  */
-export function detectApproverPlatform(userAgent: string): ApproverTriple {
-  if (/Mac OS X|Macintosh/i.test(userAgent)) return "aarch64-apple-darwin";
-  if (/aarch64|arm64/i.test(userAgent)) return "aarch64-unknown-linux-musl";
-  return "x86_64-unknown-linux-musl";
-}
+export const DEFAULT_APPROVER_TRIPLE: ApproverTriple = "x86_64-unknown-linux-musl";

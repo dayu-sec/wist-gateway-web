@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  DEFAULT_APPROVER_TRIPLE,
   APPROVER_TRIPLES,
   approverInstallCommand,
   approverPlatforms,
-  detectApproverPlatform,
 } from "../src/lib/approverInstall";
 
 // 契约测试：审批页上的「怎么装审批终端」。
@@ -85,32 +85,20 @@ assert(
   "基址两端的空白与多余斜杠都要去掉",
 );
 
-// ── 3. 平台预选（只预选，用户可改）──────────────────────────────────────────
+// ── 3. 平台预选 ───────────────────────────────────────────────
+const hint = readSource("../src/components/ApproverInstallHint.tsx");
+// 页面固定预选 Linux x86_64：审批页常是管理员在 Mac 上打开的，按 UA 预选会让拷走的
+// 命令在 Linux 审批机上跑不起来。
 assert(
-  detectApproverPlatform(
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
-  ) === "aarch64-apple-darwin",
-  "Mac 应预选 darwin（本版只出 Apple 芯片制品）",
+  DEFAULT_APPROVER_TRIPLE === "x86_64-unknown-linux-musl",
+  `默认平台必须是 Linux x86_64（现为 ${DEFAULT_APPROVER_TRIPLE}）`,
 );
 assert(
-  detectApproverPlatform(
-    "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36",
-  ) === "aarch64-unknown-linux-musl",
-  "Linux arm64 应预选 aarch64 musl",
-);
-assert(
-  detectApproverPlatform(
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
-  ) === "x86_64-unknown-linux-musl",
-  "Linux x86_64 应预选 x86_64 musl",
-);
-assert(
-  detectApproverPlatform("") === "x86_64-unknown-linux-musl",
-  "认不出 UA 时回退到最常见的 x86_64",
+  hint.includes("DEFAULT_APPROVER_TRIPLE"),
+  "页面必须用 DEFAULT_APPROVER_TRIPLE 做初始选中，不能自己写死或按 UA 猜",
 );
 
 // ── 4. 源码闸：基址来源 + 页面挂载 ──────────────────────────────────────────
-const hint = readSource("../src/components/ApproverInstallHint.tsx");
 assert(
   hint.includes("useAgentAdvertiseUrl"),
   "基址必须取管理面的「Agent 对外地址」（useAgentAdvertiseUrl）",
@@ -156,10 +144,6 @@ assert(
 assert(
   !page.includes("<ApproverPackageSection />"),
   "审批终端安装包的录入入口在「安装包」页，不该再出现在审批页",
-);
-assert(
-  hint.includes('to="/install-package/approver"'),
-  "审批页必须给出「审批终端安装包」页的交叉入口（否则 503 时现场无处可修）",
 );
 // 只读的约束仍然成立（与 approver-keys 那条源码闸同一理由）。
 for (const forbidden of [
