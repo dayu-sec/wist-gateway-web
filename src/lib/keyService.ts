@@ -410,21 +410,29 @@ export function keyServiceContainerName(service: KeyServiceView): string | null 
   return name ? name : null;
 }
 
-export function keyServiceEndpointsText(service: KeyServiceView): string {
+/**
+ * 端点列的**逐条**展示（一行一条）。
+ *
+ * 列宽应该由「最长的一条端点」决定，而不是由「有多少条」决定：用「 · 」拼成一行时，
+ * 一台宿主发布 4 个端口就能把那一格撑到 500px，整张表出横向滚动条、操作列被裁掉。
+ */
+export function keyServiceEndpointLines(service: KeyServiceView): string[] {
   if (service.endpoints.length === 0) {
     // 没有宿主端点时，容器名就是它的身份：三行长得一模一样会无法区分。
     const name = keyServiceContainerName(service);
     if (name) {
-      return t("{name}（容器内网）", "{name} (container network)", { name });
+      return [t("{name}（容器内网）", "{name} (container network)", { name })];
     }
-    if (service.containerId) return t("容器内网", "Container network");
-    if (!keyServiceIsInternal(service)) return "—";
-    return t("宿主无端点", "No host endpoint");
+    if (service.containerId) return [t("容器内网", "Container network")];
+    if (!keyServiceIsInternal(service)) return ["—"];
+    return [t("宿主无端点", "No host endpoint")];
   }
-  return service.endpoints
-    .map(
-      (endpoint) =>
-        `${endpoint.bindIp}:${endpoint.port}/${endpoint.protocol}`,
-    )
-    .join(" · ");
+  return service.endpoints.map(
+    (endpoint) => `${endpoint.bindIp}:${endpoint.port}/${endpoint.protocol}`,
+  );
+}
+
+/** 一条串（搜索、`title` 全文用）：与逐条展示同源，不会两处漂。 */
+export function keyServiceEndpointsText(service: KeyServiceView): string {
+  return keyServiceEndpointLines(service).join(" · ");
 }

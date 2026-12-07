@@ -18,6 +18,7 @@ import {
   keyServiceEndpointsText,
   keyServiceExposureLabel,
   keyServiceGrantText,
+  pendingCollectionApprovalId,
 } from "../lib/keyService";
 import type { KeyServiceCollectionTone } from "../lib/keyService";
 import { useRowSelection } from "../lib/rowSelection";
@@ -28,6 +29,7 @@ import {
 } from "./keyServiceFaceRows";
 import type { AgentLocalCollectionView } from "../types";
 import { AgentPageHeader } from "./AgentPageHeader";
+import { KeyServiceEndpointsCell } from "./KeyServiceEndpointsCell";
 import styles from "./SubsystemAgentKeyServicesPage.module.css";
 
 /**
@@ -263,9 +265,18 @@ export function SubsystemAgentKeyServicesPage() {
         ) : null}
 
         {requestCollection.isError ? (
-          <div className={styles.errorBanner} role="alert">
-            {loadErrorMessage(requestCollection.error)}
-          </div>
+          pendingCollectionApprovalId(requestCollection.error) === null ? (
+            <div className={styles.errorBanner} role="alert">
+              {loadErrorMessage(requestCollection.error)}
+            </div>
+          ) : (
+            <div className={styles.notice} role="status">
+              {t(
+                "有实例已有一张待审批的采集申请，不用重复提交；审批并开通账号后会自动开始采集。",
+                "Some instances already have a pending collection request; no need to resubmit — collection starts automatically once approved and the account is provisioned.",
+              )}
+            </div>
+          )
         ) : null}
         {view === "instances" &&
         rows.some((service) => DATABASE_SERVICE_TYPES.has(service.serviceType)) ? (
@@ -449,7 +460,12 @@ export function SubsystemAgentKeyServicesPage() {
                               : ""}
                           </span>
                         </td>
-                        <td className={styles.mono}>{keyServiceEndpointsText(service)}</td>
+                        <td
+                          className={styles.mono}
+                          title={keyServiceEndpointsText(service)}
+                        >
+                          <KeyServiceEndpointsCell service={service} />
+                        </td>
                         <td>{keyServiceGrantText(service)}</td>
                         <td title={keyServiceBlockedReason(service) || undefined}>
                           {keyServiceCollectionText(service)}

@@ -22,6 +22,7 @@ import {
   keyServiceGrantText,
   keyServiceReachabilityLabel,
   keyServiceReachabilityOf,
+  pendingCollectionApprovalId,
 } from "../lib/keyService";
 import type {
   KeyServiceCategory,
@@ -29,6 +30,7 @@ import type {
   KeyServiceReachability,
 } from "../lib/keyService";
 import { useRowSelection } from "../lib/rowSelection";
+import { KeyServiceEndpointsCell } from "./KeyServiceEndpointsCell";
 import pageStyles from "./SubsystemServiceListPage.module.css";
 import styles from "./SubsystemAgentKeyServicesPage.module.css";
 
@@ -108,6 +110,11 @@ export function SubsystemServiceListPage() {
 
   const rows = list.data?.services ?? [];
   const counts = list.data?.counts;
+  // 重复申请：网关回 409 = 这个实例已经有一张待审批的单。这是**流程状态**，不是错误，
+  // 不能用红错栏、更不能把带 64 位容器 ID 的原文直接贴给人看。
+  const pendingApproval = requestCollection.isError
+    ? pendingCollectionApprovalId(requestCollection.error)
+    : null;
 
   const hostNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -448,9 +455,27 @@ export function SubsystemServiceListPage() {
         ) : null}
 
         {requestCollection.isError ? (
-          <div className={styles.errorBanner} role="alert">
-            {loadErrorMessage(requestCollection.error)}
-          </div>
+          pendingApproval === null ? (
+            <div className={styles.errorBanner} role="alert">
+              {loadErrorMessage(requestCollection.error)}
+            </div>
+          ) : (
+            <div className={styles.notice} role="status">
+              {pendingApproval
+                ? t(
+                    "这个实例已有一张待审批的采集申请（{id}），不用重复提交；审批并开通账号后会自动开始采集。",
+                    "This instance already has a pending collection request ({id}); no need to resubmit — collection starts automatically once it is approved and the account is provisioned.",
+                    { id: pendingApproval },
+                  )
+                : t(
+                    "这个实例已有一张待审批的采集申请，不用重复提交；审批并开通账号后会自动开始采集。",
+                    "This instance already has a pending collection request; no need to resubmit — collection starts automatically once it is approved and the account is provisioned.",
+                  )}{" "}
+              <Link className={pageStyles.crossLink} to="/approvals">
+                {t("去审批页查看 →", "Open approvals →")}
+              </Link>
+            </div>
+          )
         ) : null}
 
         {!getAdminApiToken() ? (
@@ -585,6 +610,13 @@ export function SubsystemServiceListPage() {
                     const canGrant = isDatabase
                       ? service.grant !== "denied"
                       : service.grant !== "granted";
+                    // 已经在审批链路里的数据库实例：动作位直接显示「待审批 / 待签发」（可点去审批页），
+                    // 而不是继续挂一个点了就 409 的「申请采集」。
+                    const provisioningState = service.provisioning?.state;
+                    const awaitingApproval =
+                      isDatabase &&
+                      (provisioningState === "pending" ||
+                        provisioningState === "approved");
                     return (
                       <tr
                         key={service.key}
@@ -638,7 +670,7 @@ export function SubsystemServiceListPage() {
                           className={styles.mono}
                           title={keyServiceEndpointsText(service)}
                         >
-                          {keyServiceEndpointsText(service)}
+                          <KeyServiceEndpointsCell service={service} />
                         </td>
                         <td>{keyServiceGrantText(service)}</td>
                         <td title={reason}>
@@ -657,7 +689,17 @@ export function SubsystemServiceListPage() {
                         </td>
                         <td>
                           <div className={pageStyles.rowActions}>
-                            {canGrant ? (
+                            {awaitingApproval ? (
+                              <Link
+                                className={styles.linkButton}
+                                to="/approvals"
+                                title={service.provisioning?.approvalId || undefined}
+                              >
+                                {provisioningState === "pending"
+                                  ? t("待审批", "Pending")
+                                  : t("待签发", "Signing")}
+                              </Link>
+                            ) : canGrant ? (
                               <button
                                 type="button"
                                 className={styles.linkButton}

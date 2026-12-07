@@ -13,9 +13,11 @@ import {
   keyServiceBlockedReason,
   keyServiceCollectionText,
   keyServiceContainerName,
+  keyServiceEndpointLines,
   keyServiceEndpointsText,
   keyServiceGrantText,
   keyServiceStageLabel,
+  pendingCollectionApprovalId,
 } from "../src/lib/keyService";
 
 // 契约测试：关键服务页（实例 / 实例级授权）。
@@ -187,6 +189,24 @@ assert(
   "既没端点也没容器名时不能凭空说「容器内网」",
 );
 
+// 端点列逐条给出（一行一条）：列宽由最长的一条决定，不被「有多少条」撑开。
+const multiEndpoints: KeyServiceView = {
+  ...postgres,
+  endpoints: [
+    { protocol: "tcp", bindIp: "0.0.0.0", port: 80 },
+    { protocol: "tcp", bindIp: "::", port: 80 },
+    { protocol: "tcp", bindIp: "0.0.0.0", port: 443 },
+  ],
+};
+assert(
+  keyServiceEndpointLines(multiEndpoints).join("|") ===
+    "0.0.0.0:80/tcp|:::80/tcp|0.0.0.0:443/tcp" &&
+    keyServiceEndpointLines(containerView).length === 1 &&
+    keyServiceEndpointsText(multiEndpoints) ===
+      "0.0.0.0:80/tcp · :::80/tcp · 0.0.0.0:443/tcp",
+  "端点列要逐条给出（列宽由最长的一条决定），容器实例仍是一条",
+);
+
 // ①c 「采集」一列：实际状态与不可采原因合在一起（不再拆两列）。
 assert(
   keyServiceCollectionText(postgres) === "未采 · 待下发" &&
@@ -219,6 +239,26 @@ assert(
     keyServiceGrantText(containerView) === "已授权" &&
     keyServiceGrantText({ ...containerView, grant: "none" }) === "未表态",
   "授权列只分已授权 / 已拒绝 / 未表态（策略机制已删，不再加手动/默认后缀）",
+);
+
+// ①d 重复申请（409 `key_service_approval_pending`）：这是**流程状态**，不是系统错误。
+assert(
+  pendingCollectionApprovalId({
+    code: "key_service_approval_pending",
+    detail:
+      "host-1::mysql::96d5 already has a pending approval apv_host-1_1796612308_b4f53e19",
+  }) === "apv_host-1_1796612308_b4f53e19",
+  "要从 409 里抽出审批单号（页面用它说人话）",
+);
+assert(
+  pendingCollectionApprovalId({ code: "key_service_approval_pending" }) === "",
+  "是这种情况但报文没带单号 → 空串（旧网关）",
+);
+assert(
+  pendingCollectionApprovalId({ code: "other_code", detail: "boom" }) === null &&
+    pendingCollectionApprovalId(null) === null &&
+    pendingCollectionApprovalId("boom") === null,
+  "其它错误不能被当成「已有待审批单」",
 );
 
 // ①d agentd 实测的逐目标结果优先（旧网关不返回 → null，回落到旧文案）。
@@ -459,6 +499,32 @@ assert(
     serviceListPage.includes("categoryFilter") &&
     serviceListPage.includes("KEY_SERVICE_CATEGORIES"),
   "服务列表页应提供可达性（可达/不可达）与服务类别（数据库/消息中间件…）筛选",
+);
+
+// 端点列必须窄：列宽由**最长的一条端点**决定，而不是由**有多少条**决定。
+// 一行一条 + 超过两行折成「+N」，否则一台宿主发布 4 个端口就能把表撑出横向滚动条、操作列被挤出视口。
+assert(
+  serviceListPage.includes("<KeyServiceEndpointsCell") &&
+    read("src/components/SubsystemAgentKeyServicesPage.tsx").includes(
+      "<KeyServiceEndpointsCell",
+    ) &&
+    read("src/components/KeyServiceEndpointsCell.tsx").includes(
+      "styles.endpointLine",
+    ) &&
+    read("src/components/SubsystemAgentKeyServicesPage.module.css").includes(
+      "text-overflow: ellipsis",
+    ),
+  "端点列要一行一条、最多两行 + 「+N」（完整值放 title），两个关键服务页都要用",
+);
+
+// 重复申请（409）要在提示栏里说人话，而不是红错栏；已在审批链路里的实例动作位不再挂
+// 「申请采集」（否则点了就 409）。
+assert(
+  serviceListPage.includes("pendingCollectionApprovalId") &&
+    serviceListPage.includes("styles.notice") &&
+    serviceListPage.includes("awaitingApproval") &&
+    serviceListPage.includes("\"/approvals\""),
+  "已有待审批单：用提示栏 + 跳审批页，不要红错栏 / 不要再挂「申请采集」",
 );
 
 // ⑤ 主机页 tab：关键服务只剩这一个入口。
