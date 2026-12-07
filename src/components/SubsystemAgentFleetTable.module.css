@@ -79,7 +79,8 @@
 }
 
 .uplinkFailed {
-  color: var(--crit);
+  /* 不红：上送失败多数是我们自己重启数据面造成的，红色会把运维骗去查机器。 */
+  color: var(--warn);
   font-weight: 700;
 }
 

@@ -111,14 +111,16 @@ export function SubsystemAgentAttentionPanel({
     const increase = agent.selfObservation?.uplinkMetricsFailedIncrease ?? 0;
     if (increase > 0) {
       reasons.push({
-        severity: "crit",
+        // 降一级：上送失败多数来自我们自己的网关 / 数据面重启（维护窗口内），
+        // 用红色会把人骗去查一台根本没问题的机器。真持续的故障会随着计数一直存在。
+        severity: "warn",
         text: t("近 1 小时指标帧上送失败 {n} 次", "Uplink failed {n} times in the last hour", {
           n: increase,
         }),
       });
-      // 上送失败是「agentd 坏了」，比「机器掉线」更该先看：掉线可能是网络抖动，
-      // 而发不出去意味着这一台的数据面已经断了。
-      weight = Math.max(weight, 2_000_000 + increase);
+      // 排在「离线 / 采集失败」之上（发不出去意味着这台的数据面已经断了），
+      // 但低于「真的坏掉」的 crit。
+      weight = Math.max(weight, 1_500_000 + increase);
     }
 
     const collect = summarizeCollectTargets(agent.selfObservation?.collectTargets);

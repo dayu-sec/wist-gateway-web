@@ -1,8 +1,15 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { normalizeOverview } from "../src/api/admin";
 import {
   hasUplinkFailure,
   summarizeCollectTargets,
 } from "../src/lib/agentSelfObservation";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (relative: string) => readFileSync(join(root, relative), "utf8");
 
 // 契约测试：agentd 自观测补充三项（指标帧上送失败 / 采集记账 / 发现策略版本）
 // 从网关响应到页面的整条链路。
@@ -185,6 +192,32 @@ function normalizeAgent(selfObservation?: unknown) {
   check(summary.succeeded === 3, "未知 outcome 不影响成功数");
   check(summary.failed === 0 && summary.dropped === 0, "未知 outcome 不进失败/丢弃");
   check(summary.byKind.length === 1, "kind 仍然登记");
+}
+
+// 8) 「上送失败」不是红色：它多数来自我们自己的网关 / 数据面重启，红了会把人
+//    骗去查一台没问题的机器。这里钉住展示层的两个取色点。
+{
+  const panel = read("src/components/SubsystemAgentAttentionPanel.tsx");
+  // 用最后一处：文件头部的模块注释也会提到这个字段。
+  const start = panel.lastIndexOf("uplinkMetricsFailedIncrease");
+  const block = panel.slice(start, start + 700);
+  check(
+    block.includes('severity: "warn"') && !block.includes('severity: "crit"'),
+    "需要关注里的上送失败用 warn（琥珀），不能用 crit（红）",
+  );
+  // 排序仍要比「采集失败」先看（发不出去意味着这台的数据面断了），但低于真故障。
+  check(
+    block.includes("1_500_000") && !block.includes("2_000_000"),
+    "上送失败的权重应介于采集失败（1_000_000）与真故障（2_000_000）之间",
+  );
+
+  const css = read("src/components/SubsystemAgentFleetTable.module.css");
+  const at = css.indexOf(".uplinkFailed");
+  const uplinkStyle = css.slice(at, at + 260);
+  check(
+    uplinkStyle.includes("var(--warn)") && !uplinkStyle.includes("var(--crit)"),
+    "机队表里的「上送失败 +N」必须是 --warn",
+  );
 }
 
 console.log("agent self observation contract ok");
