@@ -50,6 +50,27 @@ export function keyServiceGrantText(service: KeyServiceView): string {
   return keyServiceGrantLabel(service.grant);
 }
 
+/** 网关代码：同一实例已有一张未签发的采集审批单（HTTP 409）。 */
+const PENDING_APPROVAL_CODE = "key_service_approval_pending";
+
+/**
+ * 「这个实例已经有一张待审批的单」——**流程状态，不是错误**。
+ *
+ * 重复点「申请采集」时网关会回 409，把原文（带 64 位容器 ID 的实例 key）直接糊到页面上
+ * 既不友好也让人以为系统坏了。这里只把单号抽出来（`apv_…`），页面用它说人话。
+ *
+ * 返回 `null` = 不是这个情况；`""` = 是这个情况但报文里没带单号（旧网关）。
+ * 用结构判断而不是 `instanceof ApiError`：这里不需要依赖 api 层。
+ */
+export function pendingCollectionApprovalId(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  const { code, detail } = error as { code?: unknown; detail?: unknown };
+  if (code !== PENDING_APPROVAL_CODE) return null;
+  const match =
+    typeof detail === "string" ? /apv_[A-Za-z0-9_-]+/.exec(detail) : null;
+  return match?.[0] ?? "";
+}
+
 /** 可采集：有采集面，且 agentd 能到达它（宿主端点，或能进容器网络）。 */
 export function keyServiceCollectable(service: KeyServiceView): boolean {
   if (typeof service.collectable === "boolean") return service.collectable;
@@ -193,8 +214,8 @@ interface CollectionOutcome {
  *
  * 优先级：
  * 1. 实测成功 —— 已经有数据在采，别的都不用说；
- * 2. 开通流程（待审批 / 待签发 / 已驳回 / 已过期 / 未开通）—— 凭据还没投放时 agentd
- *    必然报「读不到密码文件」，那是流程的**预期结果**，报成「采集失败」只会让人去修一个
+ * 2. 开通流程（待审批 / 待签发 / 已签发待上报 / 已驳回 / 已过期 / 未开通）—— 凭据还没投放时
+ *    agentd 必然报「读不到密码文件」，那是流程的**预期结果**，报成「采集失败」只会让人去修一个
  *    正在正常流转的流程；
  * 3. 真失败 / 准备中 / 暂停 / 不可采。
  */
@@ -213,6 +234,18 @@ function collectionOutcome(service: KeyServiceView): CollectionOutcome {
       return { label: t("待审批", "Awaiting approval"), tone: "warn", failing: false };
     case "approved":
       return { label: t("待签发", "Awaiting signature"), tone: "warn", failing: false };
+    // 凭据已签发并投放，但 agentd 还没上报过一手结果（下一轮自探才读到密码 / 握手）。
+    // 这是**流程正常流转中**，不是「没下发」。
+    // 有失败观测就不在这里拦：继续往下走 ③，把 agentd 的错误文本贴出来。
+    case "issued":
+      if (!observed || observed.status === "pending") {
+        return {
+          label: t("已开通 · 等待上报", "Provisioned · awaiting report"),
+          tone: "warn",
+          failing: false,
+        };
+      }
+      break;
     case "rejected":
       return {
         label: t("未开通 · 上次申请已驳回", "Not provisioned · request rejected"),

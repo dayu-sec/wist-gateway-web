@@ -202,6 +202,110 @@ assert.equal(
   "真失败必须带原因"
 );
 
+// 5b) 凭据已签发（`issued`）但还没有一手观测：是「已开通 · 等待上报」，
+//     不能落到底兜显示成「未采 · 待下发」——12 号机器上 mysql/PG 就是这么被看错的。
+const issued = service({
+  key: "host-a::postgres::55442",
+  containerId: "c7",
+  evidence: ["container=test-postgres-1"],
+  provisioning: {
+    state: "issued",
+    approvalId: "apv-2",
+    expiresAt: "2026-12-07T00:00:00Z",
+  },
+  observedCollection: null,
+});
+assert.equal(keyServiceCollectionLabel(issued), "已开通 · 等待上报");
+assert.equal(
+  keyServiceInstanceRank(issued),
+  1,
+  "等上报属于「可采但还没在采」，不是失败"
+);
+assert.equal(
+  keyServiceCollectionReason(issued),
+  null,
+  "等上报不贴 agentd 的错误文本"
+);
+
+// 已签发但 agentd 真的报了失败（比如密码文件目录对不上）：不能拿「已开通」盖住故障。
+const issuedFailing = service({
+  key: "host-a::mysql::3306",
+  serviceType: "mysql",
+  containerId: "c8",
+  evidence: ["container=mysql"],
+  provisioning: {
+    state: "issued",
+    approvalId: "apv-3",
+    expiresAt: "2026-12-07T00:00:00Z",
+  },
+  observedCollection: {
+    status: "failed",
+    error: "读不到密码文件 /etc/wist-agentd/secrets/mysql/container-mysql/password",
+    observedAt: OBSERVED_AT,
+  },
+});
+assert.equal(
+  keyServiceCollectionLabel(issuedFailing),
+  "采集失败",
+  "已签发 + 实测失败：必须报失败，否则「已开通」会把真故障盖住"
+);
+assert.equal(
+  keyServiceCollectionReason(issuedFailing),
+  "读不到密码文件 /etc/wist-agentd/secrets/mysql/container-mysql/password"
+);
+
+// 已签发但 agentd 只报了「准备中」：仍是等上报，不是失败也不是待下发。
+const issuedPreparing = service({
+  key: "host-a::doris::9030",
+  serviceType: "doris",
+  containerId: "c10",
+  evidence: ["container=doris-fe"],
+  provisioning: {
+    state: "issued",
+    approvalId: "apv-4",
+    expiresAt: "2026-12-07T00:00:00Z",
+  },
+  observedCollection: { status: "pending", error: null, observedAt: OBSERVED_AT },
+});
+assert.equal(keyServiceCollectionLabel(issuedPreparing), "已开通 · 等待上报");
+
+// 旧网关没有 observedCollection 但 `collection = on`：一手事实仍优先，不能被「等上报」盖掉。
+const issuedLegacyOn = service({
+  key: "host-a::postgres::55443",
+  containerId: "c11",
+  provisioning: {
+    state: "issued",
+    approvalId: "apv-5",
+    expiresAt: "2026-12-07T00:00:00Z",
+  },
+  collection: "on",
+});
+assert.equal(
+  keyServiceCollectionLabel(issuedLegacyOn),
+  "采集中",
+  "有实测 / 旧字段说在采，就不能降级成「等待上报」"
+);
+
+// 审批链路的其余状态不能被新增分支吞掉。
+for (const [state, label] of [
+  ["approved", "待签发"],
+  ["rejected", "未开通 · 上次申请已驳回"],
+  ["expired", "未开通 · 上次申请已过期"],
+  ["unknown", "未采 · 待下发"],
+] as const) {
+  assert.equal(
+    keyServiceCollectionLabel(
+      service({
+        key: `host-a::postgres::55${state.length}`,
+        containerId: "c12",
+        provisioning: { state, approvalId: `apv-${state}`, expiresAt: "" },
+      })
+    ),
+    label,
+    `provisioning=${state} 的文案被改了`
+  );
+}
+
 // 6) 网关说「没有单」且已授权可采 → 未开通（灰色，引导去申请）。
 const notProvisioned = service({
   key: "host-a::postgres::55441",

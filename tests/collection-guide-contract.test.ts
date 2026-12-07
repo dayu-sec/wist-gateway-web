@@ -25,12 +25,14 @@ import {
  * 钉在这里：凭据 key 口径、门控条件、SQL 权限、状态闭集。
  */
 
-// ── 凭据 key：必须与 agentd `db_source::credential_key` 的四种回退一致 ──────────
+// ── 凭据 key：必须与 agentd `db_source::credential_key` 的回退顺序一致 ──────────
 const EXPECTED_KEY_PREFIX: Record<string, string> = {
   host: "port-",
   container: "container-",
   k8s: "pod-",
-  fallback: "addr-",
+  // 容器名拿不到时退到容器 ID（降级）；**不再**有 `addr-<ip>-<port>`：IP 会变，
+  // 且网关的 key 空间里没有这种形状，产出来永远匹配不上。
+  fallback: "container-",
 };
 
 assert.deepEqual(
@@ -63,6 +65,10 @@ for (const path of [
   assert.ok(DB_SECRET_LAYOUT.includes(path), `凭据布局要覆盖 ${path}`);
 }
 assert.ok(DB_SECRET_LAYOUT.includes("container-"), "要给出容器场景（容器名作 key）");
+assert.ok(
+  DB_SECRET_LAYOUT.includes("pod-prod-mysql-0"),
+  "k8s 场景要给出 pod-<namespace>-<pod> 的目录（agentd 用 pod 名作身份）",
+);
 assert.ok(DB_SECRET_LAYOUT.includes("ca.pem"), "要提到可选的 CA 文件");
 assert.ok(
   DB_SECRET_LAYOUT.includes("install -d -m 700") &&

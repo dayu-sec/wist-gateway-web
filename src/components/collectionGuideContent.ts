@@ -51,10 +51,10 @@ export const DB_KEY_RULES: readonly DbKeyRule[] = [
   },
   {
     id: "fallback",
-    scopeZh: "其它（判不出归属时）",
-    scopeEn: "Anything else (ownership unknown)",
-    key: "addr-<ip>-<port>",
-    example: "addr-127-0-0-1-55999",
+    scopeZh: "容器名拿不到时（降级）",
+    scopeEn: "Container name unavailable (degraded)",
+    key: "container-<容器ID>",
+    example: "container-36fa4403e4b0",
   },
 ];
 
@@ -66,6 +66,12 @@ export const DB_SECRET_LAYOUT = `# 宿主机上的库：按端口分目录（一
 # 容器里的库（Docker / OrbStack / k8s）：按容器名分目录
 # 同一个节点上多个 3306 只有名字分得开；容器重建换了发布端口也不影响
 /etc/wist-agentd/secrets/postgres/container-pg-probe-test/password
+# k8s 的 pod 按 <namespace>-<pod> 分目录（agentd 用 pod 名作身份）
+/etc/wist-agentd/secrets/mysql/pod-prod-mysql-0/password
+
+# 降级：容器名拿不到时退到容器 ID（agentd 会打 DbCredentialIdentityDegraded 告警）
+# 重建容器会换 ID，届时要重新投放；正常情况下不会走到这一档
+/etc/wist-agentd/secrets/postgres/container-36fa4403e4b0/password
 
 # 可选：实例要求校验服务端证书时再放这一份（存在才用）
 /etc/wist-agentd/secrets/mysql/port-3306/ca.pem
