@@ -109,8 +109,8 @@ export function preflightUndeterminedLabel(
       );
     case "no_facts":
       return t(
-        "这台机器还没上报过事实：点「预检」让它自己探一次（不用登录）。",
-        "This host has not reported facts yet: click “Preflight” and it will probe itself (no login needed).",
+        "这台机器还没上报过事实：确认 agentd 在运行（它注册后会自动上报，不需要人操作）。",
+        "This host has not reported facts yet: check that agentd is running (it reports automatically after enrollment).",
       );
     case "catalog_error":
       return t(

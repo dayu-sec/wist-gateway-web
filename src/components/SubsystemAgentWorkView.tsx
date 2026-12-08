@@ -30,7 +30,7 @@ import {
   collectedLogFiles,
   ACK_STATE_LABEL,
   ACK_STATE_TONE,
-  baselineClassForPlatform,
+  effectiveMachineClassForHost,
   driftingCountAt,
   standingAckState,
   duplicatedCollectedPaths,
@@ -186,12 +186,8 @@ export function SubsystemAgentWorkView({
   );
   const drift = driftingCountAt(systemStanding, Date.now());
   // 类别缺失就用**平台基线**兜底：网关侧本来就这么算（`template_for` 回退到平台基线模板），
-  // 页面不兜底就会“网关能派、页面说没面”。
-  const effectiveClass: MachineClass | null =
-    machineClass ??
-    (platform === "macos" || platform === "linux"
-      ? baselineClassForPlatform(platform)
-      : null);
+  // 页面不兜底就会“网关能派、页面说没面”。口径只有一份：`effectiveMachineClassForHost`。
+  const effectiveClass = effectiveMachineClassForHost(machineClass, platform);
   const grantable =
     catalog && effectiveClass ? grantableFamilies(catalog, effectiveClass) : [];
   // 能派但还没授权的面：它们也占一格卡（授权按钮就在卡上），不再另开一节挑面。
@@ -413,8 +409,8 @@ export function SubsystemAgentWorkView({
         {!effectiveClass ? (
           <p className={styles.blockedNotice}>
             {t(
-              "网关还没拿到这台机器的平台事实（Agent 还没上报，或平台不受支持），因此不知道该派哪些采集面。等它上报后再来（或点『预检』让它自己探一次）。",
-              "The gateway does not know this host's platform yet (no fact report, or an unsupported platform), so it cannot tell which collection families apply. Come back after it reports, or run Preflight to let it probe itself.",
+              "网关还没拿到这台机器的平台事实（Agent 还没上报，或平台不受支持），因此不知道该派哪些采集面。等它上报后再来。",
+              "The gateway does not know this host's platform yet (no fact report, or an unsupported platform), so it cannot tell which collection families apply. Come back after it reports.",
             )}
           </p>
         ) : catalogUnavailable ? (

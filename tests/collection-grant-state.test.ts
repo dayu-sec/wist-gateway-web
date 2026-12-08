@@ -419,6 +419,51 @@ assert.ok(
   `没有事实时要说「没拿到平台事实」，而不是「去判定用途」：${noFactsAtAll.reason}`,
 );
 
+// macOS 同样靠平台事实兜底（现场不只 Linux）。
+const factsOnlyMac = resolveHostGrantState({
+  catalog,
+  family: "HostMetrics",
+  purpose: {
+    ...factsOnlyPurpose,
+    factSummary: { ...factsOnlyPurpose.factSummary!, os: "macos" },
+  },
+  work: work([]),
+  purposeLoading: false,
+  workLoading: false,
+});
+assert.equal(
+  factsOnlyMac.machineClass,
+  "MacDaily",
+  `macos 没分类行时要兜底到 MacDaily：${factsOnlyMac.machineClass}`,
+);
+assert.notEqual(
+  factsOnlyMac.kind,
+  "unclassified",
+  "有 macos 事实就不能说「用途未判定」",
+);
+
+// 平台不受支持（既不是 linux 也不是 macos）：才是真的不知道能派什么。
+const unsupportedPlatform = resolveHostGrantState({
+  catalog,
+  family: "HostMetrics",
+  purpose: {
+    ...factsOnlyPurpose,
+    factSummary: { ...factsOnlyPurpose.factSummary!, os: "freebsd" },
+  },
+  work: work([]),
+  purposeLoading: false,
+  workLoading: false,
+});
+assert.equal(
+  unsupportedPlatform.kind,
+  "unclassified",
+  "不认识的平台不该编一个类别出来",
+);
+assert.ok(
+  (unsupportedPlatform.reason ?? "").includes("平台事实"),
+  `不受支持的平台也要说「没拿到平台事实」：${unsupportedPlatform.reason}`,
+);
+
 console.log("collection grant state: OK");
 
 // ── 平台筛选：面级「全部 / 部分 / 具体平台」与支持关系 ───────────────────────

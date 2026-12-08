@@ -49,6 +49,7 @@ import {
   unsupportedSourceCount,
   unsupportedSourceReason,
   baselineClassForPlatform,
+  effectiveMachineClassForHost,
 } from "../src/components/agentWorkStatus";
 import type { StandingWork } from "../src/types";
 
@@ -1938,3 +1939,27 @@ assert(
   baselineClassForPlatform("macos") === "MacDaily",
   "macos 基线是 MacDaily",
 );
+
+// 生效类别 = 分类行优先，没分类行就用平台事实兜底（网关 `effective_machine_class` 同口径）。
+// 现场撞的是反例：把“没分类行”当成“没上报”，可派面全被藏起来。
+for (const [machineClass, platform, want] of [
+  ["LinuxData", "linux", "LinuxData"],
+  ["MacDev", "macos", "MacDev"],
+  // 分类行与已观测平台矛盾：信事实（网关也只看“类别的平台是不是当前平台”）。
+  ["MacDev", "linux", "LinuxHost"],
+  ["LinuxHost", "macos", "MacDaily"],
+  // 没平台事实（旧上报 / 平台不受支持）：旧分类行仍然可用。
+  ["LinuxData", null, "LinuxData"],
+  ["LinuxData", "freebsd", "LinuxData"],
+  [null, "linux", "LinuxHost"],
+  [null, "macos", "MacDaily"],
+  [undefined, "linux", "LinuxHost"],
+  [null, "freebsd", null],
+  [null, null, null],
+  [null, "", null],
+] as const) {
+  assert(
+    effectiveMachineClassForHost(machineClass, platform) === want,
+    `生效类别：class=${machineClass} platform=${platform} → ${want}`,
+  );
+}

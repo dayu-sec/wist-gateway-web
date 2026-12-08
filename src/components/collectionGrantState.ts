@@ -7,7 +7,7 @@ import type {
 } from "../types";
 import type { CollectionPreflightView } from "../api";
 import {
-  baselineClassForPlatform,
+  effectiveMachineClassForHost,
   blockedFamilies,
   grantableFamilies,
   platformForMachineClass,
@@ -102,15 +102,14 @@ export function resolveHostGrantState(input: {
     return { kind: "checking" };
   }
 
-  // 类别缺失时用**平台基线**兜底 —— 与网关 `template_for` / 网关侧 `effective_machine_class`
-  // 同一口径。不能把“分类行还没落库”当成“没判用途就不能派”：升级现场里
-  // 存量机器的事实早就在了、分类行可能还没补，那时网关是**能派**的。
-  const platform = purpose?.factSummary?.os ?? null;
+  // 类别缺失时用**平台基线**兜底 —— 与网关 `template_for` / `effective_machine_class`
+  // 同一口径（口径只有一份：`effectiveMachineClassForHost`）。不能把“分类行还没落库”当成
+  // “没判用途就不能派”：升级现场里存量机器的事实早就在了、分类行可能还没补，那时网关**能派**。
   const machineClass =
-    purpose?.classification?.machineClass ??
-    (platform === "macos" || platform === "linux"
-      ? baselineClassForPlatform(platform)
-      : undefined);
+    effectiveMachineClassForHost(
+      purpose?.classification?.machineClass,
+      purpose?.factSummary?.os,
+    ) ?? undefined;
   const existing = work?.standing.find((entry) => entry.family === family);
   if (existing) {
     return {

@@ -230,10 +230,16 @@ function testStateMapping() {
   );
 
   assert(preflightVerdictLabel("partial").length > 0, "verdict label");
+  // 「没有事实」的下一步是**等 agentd 上报**，不是点预检：探测的路径名单按已上报事实里的
+  // 平台取，没有事实就入不了队（0.73.0 起平台取自事实，这句话随之作废）。
   assert(
-    preflightUndeterminedLabel("no_facts").includes("预检") ||
+    preflightUndeterminedLabel("no_facts").includes("agentd") ||
       preflightUndeterminedLabel("no_facts").includes("facts"),
-    "no_facts must point at the preflight action",
+    "no_facts must point at the agent reporting facts, not at the preflight button",
+  );
+  assert(
+    !preflightUndeterminedLabel("no_facts").includes("预检"),
+    "no_facts 不能再叫用户点预检（点击不会有任何事发生）",
   );
 }
 

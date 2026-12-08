@@ -793,6 +793,32 @@ export function baselineClassForPlatform(
 }
 
 /**
+ * 这台机器**生效的类别**：分类行优先，没有就用平台事实兜底。
+ *
+ * 与网关 `ContentSet::effective_machine_class` / `template_for` 同口径：网关在“还没有分类行”
+ * 时也会回落到平台基线模板，**能派活**。页面若把“没有 `machineClass`”当成“没上报过事实”，
+ * 就会出现「agentd 在报、页面说没上报、一条面都不显示」—— 0.73.0 升级现场已撞。
+ *
+ * `null` = 连平台事实都没有（或平台不受支持）：那才是真的不知道该派什么。
+ */
+export function effectiveMachineClassForHost(
+  machineClass: MachineClass | null | undefined,
+  platform: string | null | undefined,
+): MachineClass | null {
+  const knownPlatform = platform === "macos" || platform === "linux";
+  // 分类行与**已观测平台**矛盾时不信分类行：网关 `effective_machine_class` 也只看
+  // “这个类别的平台是不是当前平台”，否则会拿一个 mac 的模板去给 linux 机器派活。
+  if (
+    machineClass &&
+    (!knownPlatform || platformForMachineClass(machineClass) === platform)
+  ) {
+    return machineClass;
+  }
+  if (knownPlatform) return baselineClassForPlatform(platform);
+  return null;
+}
+
+/**
  * 类别 → 模板：**精确命中优先，否则落平台基线模板**。
  *
  * 为什么需要回退：Linux 已经把 compute / data / host 三份模板合成了**一份**（面由
