@@ -22,6 +22,7 @@ import {
   FIRST_ACK_GRACE_SECONDS,
   blockedFamilies,
   collectedLogFiles,
+  collectionDetailText,
   collectionStatusLabel,
   collectionStatusTone,
   driftingCount,
@@ -1774,6 +1775,42 @@ assert(
   "按主机配置的面不是「采集未就绪」，不该出现在阻塞清单里",
 );
 
+// --- 10. 「本机没有这个路径」不是采集失败 -------------------------------
+// 采集目录是跳发行版的：Ubuntu 上没有 `/var/log/secure` / `/var/log/sudo.log` 这些 RHEL 路径。
+// agentd 把这类来源报成 `missing_input` 但面级**不算失败**；页面也不能把那条路径
+// 写进「采集结果」的毛病行 —— 否则就是绿徒标配红字，运维还得自己去分辨。
+const collectionOf = (overrides: Record<string, unknown>) =>
+  ({
+    prerequisites: "ready",
+    result: "success",
+    reasons: [],
+    status: "ok",
+    observedAt: "2026-12-08T00:00:00Z",
+    detail: "",
+    ...overrides,
+  }) as Parameters<typeof collectionDetailText>[0];
+const absentSecure = {
+  kind: "missing_input",
+  subject: "/var/log/secure",
+  detail: "本机没有这个路径（不适用；不是采集故障）",
+};
+assert(
+  collectionDetailText(collectionOf({ reasons: [absentSecure] })) === "",
+  "面级成功时，本机缺的路径不进「采集结果」的毛病行",
+);
+assert(
+  collectionDetailText(
+    collectionOf({ result: "partial", status: "degraded", reasons: [absentSecure] }),
+  ).includes("/var/log/secure"),
+  "面级真的没采全时，缺的路径仍要写出来（它就是失败的解释）",
+);
+assert(
+  collectionDetailText(
+    collectionOf({ reasons: null, detail: "legacy detail" }),
+  ) === "legacy detail",
+  "旧 agentd（没有 reasons）仍然回落到 detail",
+);
+
 console.log(
-  "agent work contract ok: request shapes + spec parsing (fail loud) + drift三态 + grant gate + 全部授权串行/部分失败 + closed sets + 503/409 + 本机工作 local",
+  "agent work contract ok: request shapes + spec parsing (fail loud) + drift三态 + grant gate + 全部授权串行/部分失败 + closed sets + 503/409 + 本机工作 local + 缺路径不算失败",
 );

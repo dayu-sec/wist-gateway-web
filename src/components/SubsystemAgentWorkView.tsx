@@ -715,6 +715,19 @@ function StandingWorkCard({
   // 本机自报的**采集结果**：与工作状态 / 确认版本分开，回答「到底采成没采成」。
   const collection = localWork?.collection ?? null;
   const collectionBroken = collection ? collectionIsBroken(collection) : false;
+  // agentd 报「本机没有这个路径」的来源：**不适用**，不是故障。
+  //
+  // 采集目录是跨发行版的（`/var/log/secure` 只在 RHEL 系），一套清单在 Ubuntu 上必然
+  // 有几条不存在。面级没坏时（success / pending）它们既不算“在采”，也不该被画成问题。
+  // 只在面级已经失败时保留在原因里 —— 那时它就是失败的解释。
+  const absentPaths =
+    collection && !collectionBroken
+      ? (collection.reasons ?? [])
+          .filter((reason) => reason.kind === "missing_input" && reason.subject)
+          .map((reason) => reason.subject)
+      : [];
+  // 真正会去 tail 的文件：期望清单里扣掉“本机根本没有”的那几条。
+  const collectedFiles = files.filter((path) => !absentPaths.includes(path));
   // 本机自报「实际在采」的文件：与上面的 `files`（期望折算）配对，两者不同就要说清差在哪。
   const localFiles = localWork
     ? localWork.tasks.map((task) => task.path)
@@ -976,9 +989,11 @@ function StandingWorkCard({
               <span className={styles.collectedLabel}>
                 {work.status === "paused"
                   ? t("恢复后将采（{n}）", "Will collect after resume ({n})", {
-                      n: files.length,
+                      n: collectedFiles.length,
                     })
-                  : t("在采（{n}）", "Collecting ({n})", { n: files.length })}
+                  : t("在采（{n}）", "Collecting ({n})", {
+                      n: collectedFiles.length,
+                    })}
               </span>
               {localFiles !== null && filesMismatch ? (
                 // 对不上就把两份清单各写各的：只报两个数字、清单却取自期望，
@@ -997,7 +1012,7 @@ function StandingWorkCard({
                     })}
                   </span>
                 </>
-              ) : files.length === 0 ? (
+              ) : collectedFiles.length === 0 ? (
                 <span className={styles.muted}>
                   {t(
                     "—（这份授权里没有今天能采的日志文件）",
@@ -1006,8 +1021,18 @@ function StandingWorkCard({
                 </span>
               ) : (
                 // 一致时不重复「期望 1 / 本机 1」：一致就是没话说，只列文件。
-                <span className={styles.mono}>{files.join(" · ")}</span>
+                <span className={styles.mono}>{collectedFiles.join(" · ")}</span>
               )}
+              {absentPaths.length > 0 ? (
+                // 本机不适用：不算采集失败，也不占「在采」的数。单独一行说清楚哪几条。
+                <span className={styles.muted}>
+                  {t(
+                    "本机无此路径（不适用）：{paths}",
+                    "Not present on this host (not applicable): {paths}",
+                    { paths: absentPaths.join(" · ") },
+                  )}
+                </span>
+              ) : null}
               {sharedFiles.length > 0 ? (
                 <span className={`${styles.badge} ${styles.toneWarn}`}>
                   {t(

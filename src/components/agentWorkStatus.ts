@@ -127,13 +127,20 @@ export function collectionIsBroken(
   return collection.result === "failure" || collection.result === "partial";
 }
 
-/** 原因优先用结构化列表；旧 agentd 回退到 `detail`。 */
+/** 原因优先用结构化列表；旧 agentd 回退到 `detail`。
+ *
+ * 「本机没有这个路径」（`missing_input`）在面级**没坏**时不算问题：采集目录是跳发行版的，
+ * Ubuntu 上必然缺 RHEL 那几条。那几条由卡片单独一句「本机无此路径（不适用）」说，
+ * 不混进「采集结果」的毛病行里。面级确实失败了就照旧全列 —— 那时它就是失败的解释。
+ */
 export function collectionDetailText(
   collection: AgentLocalCollectionView,
 ): string {
-  const reasons = collection.reasons;
-  if (reasons && reasons.length > 0) {
+  const reasons = collection.reasons ?? [];
+  if (reasons.length > 0) {
+    const broken = collectionIsBroken(collection);
     return reasons
+      .filter((reason) => broken || reason.kind !== "missing_input")
       .map((reason) =>
         reason.subject ? `${reason.subject}: ${reason.detail}` : reason.detail,
       )
