@@ -127,6 +127,24 @@ export function collectionIsBroken(
   return collection.result === "failure" || collection.result === "partial";
 }
 
+/** 「本机没有这个路径」的来源（agentd 报 `missing_input`）：**不适用**，不是故障。
+ *
+ * 采集目录是跳发行版的（`/var/log/secure` 只在 RHEL 系），一套清单在 Ubuntu 上必然
+ * 有几条不存在。它们既不算“在采”，也不该被画成问题 —— 卡片单独一句
+ * 「本机无此路径（不适用）」把它们列出来就够了。
+ *
+ * 面级已经坏了（failure / partial）时返回空：那时的原因行要留给**真正的原因**，
+ * 而“本机没有”本身永远不会造成 failure（agentd 把它归为不适用）。
+ */
+export function collectionAbsentPaths(
+  collection: AgentLocalCollectionView,
+): string[] {
+  if (collectionIsBroken(collection)) return [];
+  return (collection.reasons ?? [])
+    .filter((reason) => reason.kind === "missing_input" && reason.subject)
+    .map((reason) => reason.subject);
+}
+
 /** 原因优先用结构化列表；旧 agentd 回退到 `detail`。
  *
  * 「本机没有这个路径」（`missing_input`）在面级**没坏**时不算问题：采集目录是跳发行版的，

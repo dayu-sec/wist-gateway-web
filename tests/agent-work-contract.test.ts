@@ -22,6 +22,7 @@ import {
   FIRST_ACK_GRACE_SECONDS,
   blockedFamilies,
   collectedLogFiles,
+  collectionAbsentPaths,
   collectionDetailText,
   collectionStatusLabel,
   collectionStatusTone,
@@ -1809,6 +1810,29 @@ assert(
     collectionOf({ reasons: null, detail: "legacy detail" }),
   ) === "legacy detail",
   "旧 agentd（没有 reasons）仍然回落到 detail",
+);
+
+// 「本机无此路径」单独一条就够，且面级没坏时不能混进原因行。
+assert(
+  collectionAbsentPaths(collectionOf({ reasons: [absentSecure] })).join("|") ===
+    "/var/log/secure",
+  "面级成功时，缺的路径要能被单独列出来（卡片「本机无此路径」那行）",
+);
+assert(
+  collectionAbsentPaths(
+    collectionOf({ result: "pending", status: "unknown", reasons: [absentSecure] }),
+  ).join("|") === "/var/log/secure",
+  "全部来源都不存在（pending）时，也要说清是哪一条",
+);
+assert(
+  collectionAbsentPaths(
+    collectionOf({ result: "partial", status: "degraded", reasons: [absentSecure] }),
+  ).length === 0,
+  "面级真没采全时不走这条 —— 原因行会把它当作失败解释一起列出",
+);
+assert(
+  collectionAbsentPaths(collectionOf({ reasons: null })).length === 0,
+  "旧 agentd 没有结构化原因，不能凭空造出“不适用”清单",
 );
 
 console.log(

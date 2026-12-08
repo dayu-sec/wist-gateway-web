@@ -23,6 +23,7 @@ import {
   STANDING_STATUS_LABEL,
   STANDING_STATUS_TONE,
   collectionDetailText,
+  collectionAbsentPaths,
   collectionIsBroken,
   collectionLabelOf,
   collectionToneOf,
@@ -715,17 +716,8 @@ function StandingWorkCard({
   // 本机自报的**采集结果**：与工作状态 / 确认版本分开，回答「到底采成没采成」。
   const collection = localWork?.collection ?? null;
   const collectionBroken = collection ? collectionIsBroken(collection) : false;
-  // agentd 报「本机没有这个路径」的来源：**不适用**，不是故障。
-  //
-  // 采集目录是跨发行版的（`/var/log/secure` 只在 RHEL 系），一套清单在 Ubuntu 上必然
-  // 有几条不存在。面级没坏时（success / pending）它们既不算“在采”，也不该被画成问题。
-  // 只在面级已经失败时保留在原因里 —— 那时它就是失败的解释。
-  const absentPaths =
-    collection && !collectionBroken
-      ? (collection.reasons ?? [])
-          .filter((reason) => reason.kind === "missing_input" && reason.subject)
-          .map((reason) => reason.subject)
-      : [];
+  // agentd 报「本机没有这个路径」的来源：**不适用**，不是故障（口径见 `collectionAbsentPaths`）。
+  const absentPaths = collection ? collectionAbsentPaths(collection) : [];
   // 真正会去 tail 的文件：期望清单里扣掉“本机根本没有”的那几条。
   const collectedFiles = files.filter((path) => !absentPaths.includes(path));
   // 本机自报「实际在采」的文件：与上面的 `files`（期望折算）配对，两者不同就要说清差在哪。
