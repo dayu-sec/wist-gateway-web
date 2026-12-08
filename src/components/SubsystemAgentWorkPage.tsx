@@ -14,7 +14,6 @@ import {
   useGrantStandingWork,
   useWorkAction,
 } from "../hooks";
-import { AgentPurposeClassifyPanel } from "./AgentPurposeClassifyPanel";
 import { RateLimitNotice } from "./RateLimitNotice";
 import { t, dateLocale } from "../i18n";
 import {
@@ -294,18 +293,6 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
               catalog.error instanceof ApiError && catalog.error.status === 503
             }
             machineClass={purpose.data?.classification?.machineClass ?? null}
-            purposeClassify={
-              purpose.data && !purpose.data.classification ? (
-                <AgentPurposeClassifyPanel
-                  agentId={agentId}
-                  currentClass={null}
-                  suggestedClass={purpose.data.suggestion?.suggestedClass ?? null}
-                  suggestionId={purpose.data.suggestion?.suggestionId ?? null}
-                  hasFacts={purpose.data.factSummary !== null}
-                  platform={purpose.data.factSummary?.os ?? null}
-                />
-              ) : null
-            }
             pending={pending}
             grantAllPending={grantAllStanding.isPending}
             actionError={null}

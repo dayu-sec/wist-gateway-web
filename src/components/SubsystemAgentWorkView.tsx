@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
   type RefObject,
 } from "react";
 import type {
@@ -84,10 +83,8 @@ interface SubsystemAgentWorkViewProps {
   catalog: ContentCatalogView | null;
   /** 内容目录是「网关没配 `[content]`」（503），不是加载失败。 */
   catalogUnavailable: boolean;
-  /** 用途判定（采集范围的前置）；`null` = 还没判过。 */
+  /** 这台机器**生效的机器类别**（平台基线）；`null` = 还没事实 = 不知道平台。 */
   machineClass: MachineClass | null;
-  /** 还没归档判定时贴在提示下面的「归档用途判定」面板（由页面传入，视图不管取数）。 */
-  purposeClassify?: ReactNode;
   /** 有操作在提交（按钮禁用，避免重复点击）。 */
   pending: boolean;
   /** 「全部授权」正在逐面提交（与 `pending` 分开：它只用来换按钮文案）。 */
@@ -138,7 +135,6 @@ export function SubsystemAgentWorkView({
   catalog,
   catalogUnavailable,
   machineClass,
-  purposeClassify,
   pending,
   grantAllPending,
   actionError,
@@ -398,22 +394,12 @@ export function SubsystemAgentWorkView({
 
         {/* 派活的前置与摆不到卡上的面：卡里放不下的部分，在这里说清。 */}
         {!machineClass ? (
-          <>
-            <p className={styles.blockedNotice}>
-              {t("派活的前置是", "Granting work requires ")}
-              <strong>{t("用途判定", "a purpose classification")}</strong>
-              {purposeClassify
-                ? t(
-                    "：它决定取哪份模板、也就决定了能派哪些面。这台机器还没归档判定 —— 先在下面归档：",
-                    " first: it selects the template, which in turn decides which families can be granted. This machine has no archived classification yet — archive one below:",
-                  )
-                : t(
-                    "：它决定取哪份模板、也就决定了能派哪些面。这台机器还没归档判定；取到用途数据后可在下方归档。",
-                    " first: it selects the template, which in turn decides which families can be granted. This machine has no archived classification yet; once the purpose data loads you can archive one below.",
-                  )}
-            </p>
-            {purposeClassify ? purposeClassify : null}
-          </>
+          <p className={styles.blockedNotice}>
+            {t(
+              "这台机器还没上报过事实：网关无法确认它的平台，也就不确定该派哪些采集面。等它上报后再来（或点『预检』让它自己探一次）。",
+              "This host has not reported facts yet: the gateway cannot confirm its platform, so it does not know which collection families apply. Come back after it reports (or run Preflight to let it probe itself).",
+            )}
+          </p>
         ) : catalogUnavailable ? (
           <p className={styles.blockedNotice}>
             {t(

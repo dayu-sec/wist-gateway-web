@@ -361,8 +361,8 @@ export function SubsystemKnowledgePage() {
                       <span>
                         {current.hint ??
                           t(
-                            "网关没有装载任何策展内容：不产「系统类型」建议与用途建议，发现策略用 agentd 内建默认值。录入一个包并激活即可。",
-                            "The gateway has no curated content loaded: it produces no “system type” or purpose suggestions, and the discovery policy falls back to agentd built-in defaults. Record a package and activate it to fix this.",
+                            "网关没有装载任何策展内容：不产「系统类型」建议，也没有采集目录可派活，发现策略用 agentd 内建默认值。录入一个包并激活即可。",
+                            "The gateway has no curated content loaded: it produces no “system type” suggestion, has no catalog to grant work from, and the discovery policy falls back to agentd built-in defaults. Record a package and activate it to fix this.",
                           )}
                       </span>
                     </div>

@@ -3,6 +3,7 @@ import type {
   AgentLocalCollectionView,
   ContainerFilters,
   ContentCatalogView,
+  ContentTemplateView,
   MachineClass,
   StandingWork,
   StandingWorkStatus,
@@ -784,6 +785,34 @@ export function platformForMachineClass(
     : "linux";
 }
 
+/** 平台 → **基线类别**（该平台最小集模板的键）。与网关 `baseline_machine_class` 同口径。 */
+function baselineClassForPlatform(platform: "macos" | "linux"): MachineClass {
+  return platform === "macos" ? "MacDaily" : "LinuxHost";
+}
+
+/**
+ * 类别 → 模板：**精确命中优先，否则落平台基线模板**。
+ *
+ * 为什么需要回退：Linux 已经把 compute / data / host 三份模板合成了**一份**（面由
+ * 单元的事实门裁剪），而历史数据里还有机器被判成 `LinuxData` / `LinuxCompute`。
+ * 不回退它们就会看到“当前没有任何可采的采集面”（模板找不到），而网关其实照常能派。
+ */
+export function templateForClass(
+  catalog: ContentCatalogView,
+  machineClass: MachineClass,
+): ContentTemplateView | undefined {
+  const exact = catalog.templates.find(
+    (candidate) => candidate.machineClass === machineClass,
+  );
+  if (exact) return exact;
+  const baseline = baselineClassForPlatform(
+    platformForMachineClass(machineClass),
+  );
+  return catalog.templates.find(
+    (candidate) => candidate.machineClass === baseline,
+  );
+}
+
 /** 一个可派的采集面及其就绪度（页面上就是一张「待授权」卡）。 */
 export interface GrantableFamily {
   family: string;
@@ -810,9 +839,7 @@ export function grantableFamilies(
   machineClass: MachineClass,
 ): GrantableFamily[] {
   const platform = platformForMachineClass(machineClass);
-  const template = catalog.templates.find(
-    (candidate) => candidate.machineClass === machineClass,
-  );
+  const template = templateForClass(catalog, machineClass);
   if (!template) return [];
   const readiness = new Map(
     catalog.readiness
@@ -884,9 +911,7 @@ export function blockedFamilies(
   machineClass: MachineClass,
 ): { family: string; reason: string }[] {
   const platform = platformForMachineClass(machineClass);
-  const template = catalog.templates.find(
-    (candidate) => candidate.machineClass === machineClass,
-  );
+  const template = templateForClass(catalog, machineClass);
   if (!template) {
     return [
       {

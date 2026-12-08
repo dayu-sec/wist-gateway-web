@@ -1838,3 +1838,92 @@ assert(
 console.log(
   "agent work contract ok: request shapes + spec parsing (fail loud) + drift三态 + grant gate + 全部授权串行/部分失败 + closed sets + 503/409 + 本机工作 local + 缺路径不算失败",
 );
+
+// --- N. Linux 模板合并后，历史类别要能回退到平台基线模板 ------------------
+// 知识库把 linux-compute / linux-data 合成了一份 `linux-host`，而库里还有机器被判成
+// 那两个类别。不回退的话页面会显示“当前没有任何可采的采集面”，而网关其实照常能派活。
+const mergedLinuxCatalog = normalizeContentCatalog({
+  catalog_version: 31,
+  superseded_by: null,
+  templates: [
+    {
+      template_id: "linux-host",
+      machine_class: "LinuxHost",
+      platform: "linux",
+      status: "draft",
+      family_scope: ["HostMetrics"],
+      capability_scope: ["collect_metrics"],
+    },
+  ],
+  readiness: [
+    {
+      platform: "linux",
+      families: [
+        {
+          family: "HostMetrics",
+          active_units: 1,
+          parse_ready_units: 1,
+          total_units: 1,
+          ready: true,
+          parse_ready: true,
+        },
+      ],
+    },
+  ],
+});
+for (const legacy of ["LinuxHost", "LinuxCompute", "LinuxData"] as const) {
+  const families = grantableFamilies(mergedLinuxCatalog, legacy);
+  assert(
+    families.length === 1 && families[0].family === "HostMetrics",
+    `${legacy} 要回退到 linux-host 模板，得到 ${families.map((entry) => entry.family).join(",")}`,
+  );
+  assert(
+    !blockedFamilies(mergedLinuxCatalog, legacy).some(
+      (entry) => entry.family === "-",
+    ),
+    `${legacy} 不该被当成“没有模板”整面阻止`,
+  );
+}
+// 精确命中优先：内容里**真有**该类别模板时（旧版知识库）仍按它走，不被回退吃掉。
+assert(
+  grantableFamilies(catalog, "MacDev").length === 2,
+  "macOS 仍按具体类别取模板",
+);
+
+// macOS 也合并成一份模板后：历史 `MacDev` 必须回退到 `macos`（否则它看不到任何面）。
+const mergedMacCatalog = normalizeContentCatalog({
+  catalog_version: 31,
+  superseded_by: null,
+  templates: [
+    {
+      template_id: "macos",
+      machine_class: "MacDaily",
+      platform: "macos",
+      status: "draft",
+      family_scope: ["HostMetrics"],
+      capability_scope: ["collect_metrics"],
+    },
+  ],
+  readiness: [
+    {
+      platform: "macos",
+      families: [
+        {
+          family: "HostMetrics",
+          active_units: 1,
+          parse_ready_units: 1,
+          total_units: 1,
+          ready: true,
+          parse_ready: true,
+        },
+      ],
+    },
+  ],
+});
+for (const legacy of ["MacDaily", "MacDev"] as const) {
+  const families = grantableFamilies(mergedMacCatalog, legacy);
+  assert(
+    families.length === 1 && families[0].family === "HostMetrics",
+    `${legacy} 要回退到 macos 模板，得到 ${families.map((entry) => entry.family).join(",")}`,
+  );
+}
