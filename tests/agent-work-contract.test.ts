@@ -48,6 +48,7 @@ import {
   sourceIsCollectable,
   unsupportedSourceCount,
   unsupportedSourceReason,
+  baselineClassForPlatform,
 } from "../src/components/agentWorkStatus";
 import type { StandingWork } from "../src/types";
 
@@ -1927,3 +1928,13 @@ for (const legacy of ["MacDaily", "MacDev"] as const) {
     `${legacy} 要回退到 macos 模板，得到 ${families.map((entry) => entry.family).join(",")}`,
   );
 }
+
+// 平台基线类别：页面在「有事实但类别行还没落库」时靠它兜底。
+assert(
+  baselineClassForPlatform("linux") === "LinuxHost",
+  "linux 基线是 LinuxHost（与网关 baseline_machine_class 同口径）",
+);
+assert(
+  baselineClassForPlatform("macos") === "MacDaily",
+  "macos 基线是 MacDaily",
+);

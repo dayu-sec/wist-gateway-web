@@ -30,6 +30,7 @@ import {
   collectedLogFiles,
   ACK_STATE_LABEL,
   ACK_STATE_TONE,
+  baselineClassForPlatform,
   driftingCountAt,
   standingAckState,
   duplicatedCollectedPaths,
@@ -85,6 +86,14 @@ interface SubsystemAgentWorkViewProps {
   catalogUnavailable: boolean;
   /** 这台机器**生效的机器类别**（平台基线）；`null` = 还没事实 = 不知道平台。 */
   machineClass: MachineClass | null;
+  /**
+   * 已观测到的平台（`factSummary.os`）；`null` = 还没上报过事实。
+   *
+   * 它与 `machineClass` **不是**同一件事：升级前上过事实的存量机器，网关会把它
+   * 归成平台基线类别（哪怕分类行暂时还没落库）。拿 `machineClass` 当“有没有事实”用，
+   * 会出现「agentd 在报、页面却说没上报」的假结论（现场已撞）。
+   */
+  platform: string | null;
   /** 有操作在提交（按钮禁用，避免重复点击）。 */
   pending: boolean;
   /** 「全部授权」正在逐面提交（与 `pending` 分开：它只用来换按钮文案）。 */
@@ -135,6 +144,7 @@ export function SubsystemAgentWorkView({
   catalog,
   catalogUnavailable,
   machineClass,
+  platform,
   pending,
   grantAllPending,
   actionError,
@@ -175,15 +185,22 @@ export function SubsystemAgentWorkView({
     (work) => !isServiceFamily(work.family),
   );
   const drift = driftingCountAt(systemStanding, Date.now());
+  // 类别缺失就用**平台基线**兜底：网关侧本来就这么算（`template_for` 回退到平台基线模板），
+  // 页面不兜底就会“网关能派、页面说没面”。
+  const effectiveClass: MachineClass | null =
+    machineClass ??
+    (platform === "macos" || platform === "linux"
+      ? baselineClassForPlatform(platform)
+      : null);
   const grantable =
-    catalog && machineClass ? grantableFamilies(catalog, machineClass) : [];
+    catalog && effectiveClass ? grantableFamilies(catalog, effectiveClass) : [];
   // 能派但还没授权的面：它们也占一格卡（授权按钮就在卡上），不再另开一节挑面。
   const ungranted = ungrantedFamilies(grantable, agentWorkView.standing);
   const systemUngranted = ungranted.filter(
     (entry) => !isServiceFamily(entry.family),
   );
   const blocked = (
-    catalog && machineClass ? blockedFamilies(catalog, machineClass) : []
+    catalog && effectiveClass ? blockedFamilies(catalog, effectiveClass) : []
   ).filter((entry) => !isServiceFamily(entry.family));
   // 自报存在且解析成功时才有「本机实际」可言：`null` 是没上报（旧 agentd），
   // `error` 是有上报但读不了 —— 两种都不该把卡片标成「本机没在做」。
@@ -393,11 +410,11 @@ export function SubsystemAgentWorkView({
         )}
 
         {/* 派活的前置与摆不到卡上的面：卡里放不下的部分，在这里说清。 */}
-        {!machineClass ? (
+        {!effectiveClass ? (
           <p className={styles.blockedNotice}>
             {t(
-              "这台机器还没上报过事实：网关无法确认它的平台，也就不确定该派哪些采集面。等它上报后再来（或点『预检』让它自己探一次）。",
-              "This host has not reported facts yet: the gateway cannot confirm its platform, so it does not know which collection families apply. Come back after it reports (or run Preflight to let it probe itself).",
+              "网关还没拿到这台机器的平台事实（Agent 还没上报，或平台不受支持），因此不知道该派哪些采集面。等它上报后再来（或点『预检』让它自己探一次）。",
+              "The gateway does not know this host's platform yet (no fact report, or an unsupported platform), so it cannot tell which collection families apply. Come back after it reports, or run Preflight to let it probe itself.",
             )}
           </p>
         ) : catalogUnavailable ? (
@@ -423,9 +440,9 @@ export function SubsystemAgentWorkView({
           <>
             {grantable.length === 0 ? (
               <p className={styles.blockedNotice}>
-                <strong>{machineClass}</strong>
+                <strong>{effectiveClass}</strong>
                 {t("（{platform}）当前", " ({platform}) currently has ", {
-                  platform: platformForMachineClass(machineClass),
+                  platform: platformForMachineClass(effectiveClass),
                 })}
                 <strong>
                   {t("没有任何可采的采集面", "no grantable collection family")}

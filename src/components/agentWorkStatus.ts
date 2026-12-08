@@ -786,7 +786,9 @@ export function platformForMachineClass(
 }
 
 /** 平台 → **基线类别**（该平台最小集模板的键）。与网关 `baseline_machine_class` 同口径。 */
-function baselineClassForPlatform(platform: "macos" | "linux"): MachineClass {
+export function baselineClassForPlatform(
+  platform: "macos" | "linux",
+): MachineClass {
   return platform === "macos" ? "MacDaily" : "LinuxHost";
 }
 

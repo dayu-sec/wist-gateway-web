@@ -293,6 +293,7 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
               catalog.error instanceof ApiError && catalog.error.status === 503
             }
             machineClass={purpose.data?.classification?.machineClass ?? null}
+            platform={purpose.data?.factSummary?.os ?? null}
             pending={pending}
             grantAllPending={grantAllStanding.isPending}
             actionError={null}

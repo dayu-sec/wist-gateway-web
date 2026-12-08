@@ -358,6 +358,67 @@ assert.deepEqual(
   "按状态计数",
 );
 
+// 事实在、**分类行还没落库**（升级现场的存量机器）：不能报「用途未判定」而把可派面藏掉。
+// 网关此时按平台基线取模板、**能派**；页面必须同口径。
+const factsOnlyPurpose: AgentPurposeView = {
+  agentId: "agent-a",
+  factSummary: {
+    agentId: "agent-a",
+    contentDigest: "fact-v4:sha256:deadbeef",
+    revision: 3,
+    observedAt: "2026-10-26T00:00:00Z",
+    os: "linux",
+    arch: "x86_64",
+    processCount: 10,
+    processExecutables: [],
+    packages: [],
+    listenPorts: [],
+    probedPaths: [],
+    presentPaths: [],
+    hostId: "host-a",
+    hostName: "host-a",
+    networkAddresses: [],
+    serviceUnits: [],
+    containerNames: [],
+    receivedAt: "2026-10-26T00:00:00Z",
+  },
+  suggestion: null,
+  classification: null,
+  generatedAt: "2026-10-26T00:00:00Z",
+};
+const factsOnly = resolveHostGrantState({
+  catalog,
+  family: "HostMetrics",
+  purpose: factsOnlyPurpose,
+  work: work([]),
+  purposeLoading: false,
+  workLoading: false,
+});
+assert.notEqual(
+  factsOnly.kind,
+  "unclassified",
+  `有事实就不能说「用途未判定」（现场已撞）：${factsOnly.reason}`,
+);
+assert.equal(
+  factsOnly.machineClass,
+  "LinuxHost",
+  "没分类行时要用平台基线类别兜底",
+);
+// 真的没有事实：才是「没上报过」——文案不能再说“去判定用途”。
+const noFactsAtAll = resolveHostGrantState({
+  catalog,
+  family: "HostMetrics",
+  purpose: { ...factsOnlyPurpose, factSummary: null },
+  work: work([]),
+  purposeLoading: false,
+  workLoading: false,
+});
+assert.equal(noFactsAtAll.kind, "unclassified");
+assert.ok(
+  (noFactsAtAll.reason ?? "").includes("平台事实"),
+  `没有事实时要说「没拿到平台事实」，而不是「去判定用途」：${noFactsAtAll.reason}`,
+);
+
 console.log("collection grant state: OK");
 
 // ── 平台筛选：面级「全部 / 部分 / 具体平台」与支持关系 ───────────────────────

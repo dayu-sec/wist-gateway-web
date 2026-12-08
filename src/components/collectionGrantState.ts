@@ -7,6 +7,7 @@ import type {
 } from "../types";
 import type { CollectionPreflightView } from "../api";
 import {
+  baselineClassForPlatform,
   blockedFamilies,
   grantableFamilies,
   platformForMachineClass,
@@ -101,7 +102,15 @@ export function resolveHostGrantState(input: {
     return { kind: "checking" };
   }
 
-  const machineClass = purpose?.classification?.machineClass;
+  // 类别缺失时用**平台基线**兜底 —— 与网关 `template_for` / 网关侧 `effective_machine_class`
+  // 同一口径。不能把“分类行还没落库”当成“没判用途就不能派”：升级现场里
+  // 存量机器的事实早就在了、分类行可能还没补，那时网关是**能派**的。
+  const platform = purpose?.factSummary?.os ?? null;
+  const machineClass =
+    purpose?.classification?.machineClass ??
+    (platform === "macos" || platform === "linux"
+      ? baselineClassForPlatform(platform)
+      : undefined);
   const existing = work?.standing.find((entry) => entry.family === family);
   if (existing) {
     return {
@@ -115,7 +124,7 @@ export function resolveHostGrantState(input: {
     return {
       kind: "unclassified",
       reason:
-        "用途未判定：先归档 Agent 用途，网关才能决定这台机器能派哪些采集面。",
+        "网关还没拿到这台机器的平台事实（Agent 还没上报，或平台不受支持），也就不知道该派哪些采集面。",
     };
   }
 
