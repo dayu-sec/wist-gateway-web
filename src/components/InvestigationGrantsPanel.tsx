@@ -27,6 +27,7 @@ const TOPICS = [
   "persistence",
   "exposure",
   "telemetry-health",
+  "diagnose",
 ] as const;
 /** 与采集授权的「一次最多检查 40 台」对齐：没有机队级聚合接口。 */
 const HOST_LIMIT = 40;
@@ -56,6 +57,9 @@ function topicLabel(topic: string): string {
       "telemetry-health (telemetry health)",
     );
   }
+  if (topic === "diagnose") {
+    return t("diagnose（全量本机诊断）", "diagnose (full local diagnose)");
+  }
   return topic;
 }
 
@@ -66,6 +70,7 @@ function topicName(topic: string): string {
   if (topic === "persistence") return t("开机自启", "Persistence");
   if (topic === "exposure") return t("监听端口", "Listening ports");
   if (topic === "telemetry-health") return t("遥测健康", "Telemetry health");
+  if (topic === "diagnose") return t("全量本机诊断", "Full local diagnose");
   return topic;
 }
 

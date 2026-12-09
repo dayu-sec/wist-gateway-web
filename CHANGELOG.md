@@ -5,6 +5,16 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.61.1-alpha] - 2026-12-09
+
+**调查页 / 调查授权多一个题目 `diagnose`（全量本机诊断）。**
+
+### 变更
+
+- `SubsystemAgentInvestigationsPage` 与 `InvestigationGrantsPanel` 的题目词表加入 `diagnose`，
+  文案「diagnose（全量本机诊断）」/「全量本机诊断」。
+- 能不能选仍由网关 + agent 自报的能力决定：agentd < 0.59.1 时页面会提示「不支持这个调查面」。
+
 ## [0.61.0-alpha] - 2026-12-09
 
 **总览页能看见「流量数据到底缺了多少」了。**

@@ -24,6 +24,7 @@ const TOPICS = [
   "persistence",
   "exposure",
   "telemetry-health",
+  "diagnose",
 ] as const;
 type InvestigationTopic = (typeof TOPICS)[number];
 
@@ -46,6 +47,9 @@ function topicLabel(topic: string): string {
   }
   if (topic === "telemetry-health") {
     return t("telemetry-health（遥测健康）", "telemetry-health (telemetry health)");
+  }
+  if (topic === "diagnose") {
+    return t("diagnose（全量本机诊断）", "diagnose (full local diagnose)");
   }
   return topic;
 }
