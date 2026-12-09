@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 
 import { normalizeOverview } from "../src/api/admin";
 import {
+  hasFlowDataLoss,
   hasUplinkFailure,
   summarizeCollectTargets,
+  summarizeFlowDelivery,
 } from "../src/lib/agentSelfObservation";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -217,6 +219,97 @@ function normalizeAgent(selfObservation?: unknown) {
   check(
     uplinkStyle.includes("var(--warn)") && !uplinkStyle.includes("var(--crit)"),
     "机队表里的「上送失败 +N」必须是 --warn",
+  );
+}
+
+// 9) FLOW 投递账：四个增量透传，pending 的 `0` 必须保住（0 = 队列真的空了）
+{
+  const agent = normalizeAgent({
+    flow_delivery: {
+      collected_increase: 1200,
+      sent_increase: 1197,
+      retried_increase: 40,
+      dropped_increase: 3,
+      pending_records: 0,
+      pending_bytes: 0,
+      pending_oldest_age_seconds: 0,
+    },
+  });
+  const flow = summarizeFlowDelivery(agent.selfObservation);
+  check(flow.known, "有 flowDelivery 就是 known");
+  check(flow.collected === 1200 && flow.sent === 1197, "采集/送达透传");
+  check(flow.retried === 40, "重发救回量透传");
+  check(flow.dropped === 3, "丢弃透传");
+  check(flow.pendingRecords === 0, "0 = 队列真的空了，不能被当成「没有」");
+  check(hasFlowDataLoss(agent.selfObservation), "有丢弃就是数据丢失");
+}
+
+// 10) camelCase 同样认（老网关 / 代理改写过键名）
+{
+  const agent = normalizeAgent({
+    flowDelivery: {
+      collectedIncrease: 5,
+      sentIncrease: 5,
+      retriedIncrease: 0,
+      droppedIncrease: 0,
+    },
+  });
+  const flow = summarizeFlowDelivery(agent.selfObservation);
+  check(flow.known && flow.collected === 5 && flow.sent === 5, "camelCase 透传");
+  check(flow.pendingRecords === undefined, "没给 pending 就是 undefined，不补 0");
+  check(!hasFlowDataLoss(agent.selfObservation), "没丢弃不构成告警");
+}
+
+// 11) 没有投递账（老网关 / 没在采流 / 读不到 VM）：known=false，页面显示「—」
+{
+  const agent = normalizeAgent(undefined);
+  const flow = summarizeFlowDelivery(agent.selfObservation);
+  check(!flow.known, "没有读数时 known=false");
+  check(flow.collected === 0 && flow.sent === 0 && flow.dropped === 0, "计数保持 0");
+  check(!hasFlowDataLoss(agent.selfObservation), "没有读数不构成告警");
+  check(!hasFlowDataLoss(undefined), "undefined 也不构成告警");
+}
+
+// 12) 有积压**不是**丢数据：待发队列里的记录还会重发
+{
+  check(
+    hasFlowDataLoss({
+      collectTargets: [],
+      flowDelivery: {
+        collectedIncrease: 0,
+        sentIncrease: 0,
+        retriedIncrease: 0,
+        droppedIncrease: 0,
+        pendingRecords: 500,
+      },
+    }) === false,
+    "pending>0 但 dropped=0 → 只是积压，不告警",
+  );
+}
+
+// 13) 展示层取色：流量丢弃是「真丢了」，用 crit / collectDropped；待发只是 warn。
+{
+  const table = read("src/components/SubsystemAgentFleetTable.tsx");
+  const at = table.indexOf('t("流量丢弃 {n}"');
+  check(at > 0, "机队表必须显示流量丢弃");
+  const block = table.slice(Math.max(0, at - 400), at);
+  check(
+    block.includes("styles.collectDropped"),
+    "流量丢弃用 collectDropped（--crit），与采集丢弃同一口径",
+  );
+
+  const panel = read("src/components/SubsystemAgentAttentionPanel.tsx");
+  check(panel.includes("hasFlowDataLoss("), "需要关注要收 FLOW 丢弃");
+  const marker = panel.indexOf("条流量记录");
+  check(marker > 0, "需要关注要报出流量记录丢弃数");
+  const panelBlock = panel.slice(Math.max(0, marker - 300), marker + 700);
+  check(
+    panelBlock.includes('severity: "warn"'),
+    "流量丢弃用 warn（多半是我们自己的投递链路抖动，不是机器坏了）",
+  );
+  check(
+    panelBlock.includes("1_200_000") && !panelBlock.includes("2_000_000"),
+    "流量丢弃的权重应高于采集失败（1_000_000）、低于真故障（2_000_000）",
   );
 }
 

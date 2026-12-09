@@ -85,3 +85,70 @@ export function hasUplinkFailure(
 ): boolean {
   return (observation?.uplinkMetricsFailedIncrease ?? 0) > 0;
 }
+
+/**
+ * FLOW（主机流记录）投递账的摘要。
+ *
+ * 四个数缺一不可：只给「丢了多少」没有分母时，没人能判断这算不算事故
+ * （可能是 3/100，也可能是 3/3）。不变量：`collected = sent + pending + dropped`。
+ *
+ * `sent` 可能大于 `collected`：重发会把**上一小时**积压的记录送到这一小时。
+ * 那不是 bug，是「在追积压」—— 页面不要把它掐到 100%。
+ */
+export interface FlowDeliverySummary {
+  /** VM 里到底有没有投递账。`false` = 没在采流 / 老版本 agentd / 读不到 VM。 */
+  known: boolean;
+  /** 最近 1 小时采集到的条数（重发不入账）。 */
+  collected: number;
+  /** 最近 1 小时送出去的条数（含重发成功）。 */
+  sent: number;
+  /** 其中靠重发救回的条数。 */
+  retried: number;
+  /** 最近 1 小时最终丢弃的条数。 */
+  dropped: number;
+  /** 此刻待发队列；`undefined` = 没这条序列，`0` = 队列真的空了。 */
+  pendingRecords?: number;
+  pendingBytes?: number;
+  pendingOldestAgeSeconds?: number;
+}
+
+const EMPTY_FLOW_DELIVERY: FlowDeliverySummary = {
+  known: false,
+  collected: 0,
+  sent: 0,
+  retried: 0,
+  dropped: 0,
+};
+
+function finiteOrZero(value: number | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+export function summarizeFlowDelivery(
+  observation?: AgentSelfObservationView,
+): FlowDeliverySummary {
+  const raw = observation?.flowDelivery;
+  if (!raw) return EMPTY_FLOW_DELIVERY;
+  return {
+    known: true,
+    collected: finiteOrZero(raw.collectedIncrease),
+    sent: finiteOrZero(raw.sentIncrease),
+    retried: finiteOrZero(raw.retriedIncrease),
+    dropped: finiteOrZero(raw.droppedIncrease),
+    pendingRecords: raw.pendingRecords,
+    pendingBytes: raw.pendingBytes,
+    pendingOldestAgeSeconds: raw.pendingOldestAgeSeconds,
+  };
+}
+
+/**
+ * 「最近 1 小时真的丢了流量记录」—— 只有它该进「需要关注」。
+ *
+ * 注意不用 `pending > 0` 做告警：有积压不等于丢数据（数据还在队列里，会重发）；
+ * 而 `dropped > 0` 是已经追不回来的部分。
+ */
+export function hasFlowDataLoss(
+  observation?: AgentSelfObservationView,
+): boolean {
+  return finiteOrZero(observation?.flowDelivery?.droppedIncrease) > 0;
+}

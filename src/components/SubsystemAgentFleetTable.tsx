@@ -8,7 +8,7 @@ import {
   EMPTY,
 } from "../lib/format";
 import { isAgentOnline, onlineSecondsAgo } from "../lib/agentOnline";
-import { summarizeCollectTargets } from "../lib/agentSelfObservation";
+import { summarizeCollectTargets, summarizeFlowDelivery } from "../lib/agentSelfObservation";
 import type { RecentOnlineRegisteredAgent } from "../api";
 
 interface SubsystemAgentFleetTableProps {
@@ -110,6 +110,7 @@ export function SubsystemAgentFleetTable({
             const collect = summarizeCollectTargets(
               agent.selfObservation?.collectTargets,
             );
+            const flow = summarizeFlowDelivery(agent.selfObservation);
             const uplinkIncrease =
               agent.selfObservation?.uplinkMetricsFailedIncrease ?? 0;
             return (
@@ -188,6 +189,36 @@ export function SubsystemAgentFleetTable({
                       <span className={styles.uplinkFailed}>
                         {t("上送失败 +{n}", "uplink +{n}", {
                           n: uplinkIncrease,
+                        })}
+                      </span>
+                    ) : null}
+                    {/* 流量记录是另一条链路：指标帧发得出去不等于 FLOW 帧也发得出去
+                        （不同标记、不同消费者、不同限流）。丢的是追不回来的那部分。 */}
+                    {flow.dropped > 0 ? (
+                      <span
+                        className={styles.collectDropped}
+                        title={t(
+                          "近 1 小时最终丢弃的 FLOW 记录",
+                          "FLOW records dropped in the last hour",
+                        )}
+                      >
+                        {t("流量丢弃 {n}", "flow dropped {n}", {
+                          n: flow.dropped,
+                        })}
+                      </span>
+                    ) : null}
+                    {/* 有积压不等于丢了：数据还在队列里等着重发。 */}
+                    {flow.pendingRecords !== undefined &&
+                    flow.pendingRecords > 0 ? (
+                      <span
+                        className={styles.uplinkFailed}
+                        title={t(
+                          "待发队列里还积着的 FLOW 记录",
+                          "FLOW records waiting in the retry queue",
+                        )}
+                      >
+                        {t("流量待发 {n}", "flow pending {n}", {
+                          n: flow.pendingRecords,
                         })}
                       </span>
                     ) : null}

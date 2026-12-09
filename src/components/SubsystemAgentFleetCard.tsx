@@ -10,7 +10,7 @@ import {
   EMPTY,
 } from "../lib/format";
 import { isAgentOnline, onlineSecondsAgo } from "../lib/agentOnline";
-import { summarizeCollectTargets } from "../lib/agentSelfObservation";
+import { summarizeCollectTargets, summarizeFlowDelivery } from "../lib/agentSelfObservation";
 
 interface SubsystemAgentFleetCardProps {
   agent: RecentOnlineRegisteredAgent;
@@ -67,12 +67,14 @@ export function SubsystemAgentFleetCard({
   const primaryHost = agent.hostname.trim() || agent.agentId;
   const observation = agent.selfObservation;
   const collect = summarizeCollectTargets(observation?.collectTargets);
+  const flow = summarizeFlowDelivery(observation);
   const uplinkTotal = observation?.uplinkMetricsFailedTotal;
   const uplinkIncrease = observation?.uplinkMetricsFailedIncrease ?? 0;
   const hasSelfObservation =
     observation?.discoveryPolicyVersion !== undefined ||
     uplinkTotal !== undefined ||
-    collect.known;
+    collect.known ||
+    flow.known;
 
   return (
     <article className={styles.container}>
@@ -199,6 +201,40 @@ export function SubsystemAgentFleetCard({
                   ) : null}
                 </span>
               ))
+            ) : (
+              <span className={styles.selfObsMuted}>{EMPTY}</span>
+            )}
+          </span>
+          <span className={styles.selfObsLabel}>
+            {t("流量投递", "Flow delivery")}
+          </span>
+          <span className={styles.selfObsValue}>
+            {flow.known ? (
+              <>
+                {/* 送出去的 / 采到的：不写成百分比——`sent` 可能大于 `collected`
+                    （重发把上一小时的积压送到这一小时），那正是「在追积压」的意思。 */}
+                <span title={t("近 1 小时送达 / 采集", "delivered / collected (last hour)")}>
+                  {t("送达 {sent}/{collected}", "sent {sent}/{collected}", {
+                    sent: flow.sent,
+                    collected: flow.collected,
+                  })}
+                </span>
+                {flow.retried > 0 ? (
+                  <span className={styles.selfObsMuted}>
+                    {t("重发 {n}", "retried {n}", { n: flow.retried })}
+                  </span>
+                ) : null}
+                {flow.dropped > 0 ? (
+                  <span className={styles.selfObsCrit}>
+                    {t("丢弃 {n}", "dropped {n}", { n: flow.dropped })}
+                  </span>
+                ) : null}
+                {flow.pendingRecords !== undefined && flow.pendingRecords > 0 ? (
+                  <span className={styles.selfObsWarn}>
+                    {t("待发 {n}", "pending {n}", { n: flow.pendingRecords })}
+                  </span>
+                ) : null}
+              </>
             ) : (
               <span className={styles.selfObsMuted}>{EMPTY}</span>
             )}

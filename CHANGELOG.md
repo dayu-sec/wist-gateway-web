@@ -5,6 +5,37 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.61.0-alpha] - 2026-12-09
+
+**总览页能看见「流量数据到底缺了多少」了。**
+
+现场问题：agentd 采集正常、下游却缺流量。以前页面完全看不到这一层，只能看「指标帧上送失败」——
+那是另一条链路（不同标记 / 不同消费者），发得出指标不代表发得出流记录。
+
+### 新增（FLOW 投递账）
+
+- 类型与归一化：`AgentSelfObservationView.flowDelivery`（`collected / sent / retried / dropped`
+  四个增量 + `pendingRecords / pendingBytes / pendingOldestAgeSeconds` 三个队列状态量），
+  snake_case 与 camelCase 两种键都认。
+- 新判定：`summarizeFlowDelivery()` / `hasFlowDataLoss()`。
+  **只有 `dropped > 0` 算丢数据**；`pending > 0` 只是积压（记录还在队列里等重发）。
+- 机队卡片多一行「流量投递」：`送达 1197/1200 · 重发 40 · 丢弃 3 · 待发 0`。
+  不写成百分比——`sent` 可能大于 `collected`（重发把上一小时的积压送到这一小时），
+  那正是「在追积压」的意思。
+- 机队表格在「采集 / 上送」列里加两枚胶囊：`流量丢弃 N`（crit）与 `流量待发 N`（warn）。
+- 「需要关注」新增一条原因：近 1 小时丢弃了 N 条流量记录（warn，权重介于采集失败与真故障之间）。
+
+### 缺省语义（与「采集记账」同口径）
+
+- `flowDelivery` 缺失 = 没在采流 / 老版本 agentd / 读不到 VM → 显示「—」，不补 0；
+- `pending*` 缺失 = 没这条序列；`0` = 队列真的空了 —— 两者在页面上分开。
+
+### 测试
+
+- 归一化：snake/camel 双向透传、缺键不补 0、`pending: 0` 保留。
+- `hasFlowDataLoss`：有丢弃才告警；`pending>0 && dropped=0` 不告警；无读数不告警。
+- 展示层取色：流量丢弃用 `collectDropped`（--crit），需要关注用 warn + 权重 1_200_000。
+
 ## [0.60.2-alpha] - 2026-12-08
 
 **补丁：把「类别兜底」抽成一份口径，并修掉一句点了没反应的指引。**

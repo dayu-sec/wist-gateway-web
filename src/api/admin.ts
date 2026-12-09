@@ -237,6 +237,35 @@ export interface AgentSelfObservationView {
   uplinkMetricsFailedIncrease?: number;
   collectTargets: AgentCollectTargetCountView[];
   discoveryPolicyVersion?: number;
+  /**
+   * FLOW（主机流记录）的投递账。
+   *
+   * `undefined` = 这台没在采流（没授权 / 文件输出）或网关读不到 VM；
+   * `pending*` 的 `undefined` 是「没这条序列」，`0` 是「队列真的空了」—— 页面要分开显示。
+   */
+  flowDelivery?: AgentFlowDeliveryView;
+}
+
+/**
+ * FLOW 投递的四个增量 + 三个队列状态量。
+ *
+ * 不变量（同一时刻）：`collected = sent + pending + dropped`。重发只在 `pending → sent`
+ * 移动，**不进** `collected` —— 重发不会把「丢了多少」算成负值。
+ */
+export interface AgentFlowDeliveryView {
+  /** 最近 1 小时采集到的记录条数（增量，重发不入账）。 */
+  collectedIncrease: number;
+  /** 最近 1 小时真正送出去的条数（含重发成功）。 */
+  sentIncrease: number;
+  /** 其中靠**重发**救回来的条数。 */
+  retriedIncrease: number;
+  /** 最近 1 小时**最终丢弃**的条数（溢出 + 过期 + 写了一半）。 */
+  droppedIncrease: number;
+  /** 此刻待发队列里的条数；`0` = 已排空。 */
+  pendingRecords?: number;
+  pendingBytes?: number;
+  /** 最老一条等了多久（秒）：逼近下游回看窗口时，重发已经没有意义。 */
+  pendingOldestAgeSeconds?: number;
 }
 
 export interface AgentOverview {
@@ -967,6 +996,50 @@ function normalizeSelfObservation(payload: any): AgentSelfObservationView {
           count: requiredNumber(item?.count, "selfObservation.collectTargets.count"),
         }))
       : [],
+    flowDelivery: normalizeFlowDelivery(raw.flow_delivery ?? raw.flowDelivery),
+  };
+}
+
+/**
+ * FLOW 投递账。
+ *
+ * 老网关没有这个键，新网关在「没在采流 / 读不到 VM」时也给 `null` —— 两种都回落成
+ * `undefined`（「不知道」），不能补成 0，否则页面会报「采集 0 条、丢弃 0 条」这种假健康。
+ */
+function normalizeFlowDelivery(payload: any): AgentFlowDeliveryView | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  return {
+    collectedIncrease: requiredNumber(
+      payload.collected_increase ?? payload.collectedIncrease,
+      "selfObservation.flowDelivery.collectedIncrease",
+    ),
+    sentIncrease: requiredNumber(
+      payload.sent_increase ?? payload.sentIncrease,
+      "selfObservation.flowDelivery.sentIncrease",
+    ),
+    retriedIncrease: requiredNumber(
+      payload.retried_increase ?? payload.retriedIncrease,
+      "selfObservation.flowDelivery.retriedIncrease",
+    ),
+    droppedIncrease: requiredNumber(
+      payload.dropped_increase ?? payload.droppedIncrease,
+      "selfObservation.flowDelivery.droppedIncrease",
+    ),
+    pendingRecords:
+      optionalNumber(
+        payload.pending_records ?? payload.pendingRecords,
+        "selfObservation.flowDelivery.pendingRecords",
+      ) ?? undefined,
+    pendingBytes:
+      optionalNumber(
+        payload.pending_bytes ?? payload.pendingBytes,
+        "selfObservation.flowDelivery.pendingBytes",
+      ) ?? undefined,
+    pendingOldestAgeSeconds:
+      optionalNumber(
+        payload.pending_oldest_age_seconds ?? payload.pendingOldestAgeSeconds,
+        "selfObservation.flowDelivery.pendingOldestAgeSeconds",
+      ) ?? undefined,
   };
 }
 

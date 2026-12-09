@@ -3,7 +3,10 @@ import { t } from "../i18n";
 import styles from "./SubsystemAgentAttentionPanel.module.css";
 import { formatDateTimeShort, formatUptime } from "../lib/format";
 import { onlineSecondsAgo } from "../lib/agentOnline";
-import { summarizeCollectTargets } from "../lib/agentSelfObservation";
+import {
+  hasFlowDataLoss,
+  summarizeCollectTargets,
+} from "../lib/agentSelfObservation";
 import type { AgentRuntimeStatusView, RecentOnlineRegisteredAgent } from "../api";
 
 /** 离线超过这个时长才进「需要关注」：1 小时内的掉线多半是重启 / 网络抖动，列出来是噪声。 */
@@ -140,6 +143,22 @@ export function SubsystemAgentAttentionPanel({
       weight = Math.max(weight, 1_000_000 + collect.failed + collect.dropped);
     }
 
+    // FLOW 投递：数据已经采到、却没能送到下游 —— 页面之前完全看不到这一层。
+    // 与「指标帧上送失败」分开报：两者的后果不同（指标可以重采，流记录丢了就没了）。
+    const flowDropped = agent.selfObservation?.flowDelivery?.droppedIncrease ?? 0;
+    if (hasFlowDataLoss(agent.selfObservation)) {
+      reasons.push({
+        severity: "warn",
+        text: t(
+          "近 1 小时丢弃了 {n} 条流量记录",
+          "{n} flow records dropped in the last hour",
+          { n: flowDropped },
+        ),
+      });
+      // 排在「采集失败」之上：采集失败还能重采，流记录过了聚合窗口就真没了。
+      weight = Math.max(weight, 1_200_000 + flowDropped);
+    }
+
     if (reasons.length === 0) continue;
     const existing = rows.get(agent.agentId);
     if (existing) {
@@ -175,8 +194,8 @@ export function SubsystemAgentAttentionPanel({
         </span>
         <span className={styles.note}>
           {t(
-            "离线超过 1 小时、指标帧上送失败，或采集有失败 / 丢弃",
-            "Offline for over an hour, uplink failures, or failed / dropped collection",
+            "离线超过 1 小时、指标帧上送失败，或采集 / 流量投递有失败与丢弃",
+            "Offline for over an hour, uplink failures, or failed / dropped collection or flow delivery",
           )}
         </span>
       </div>
