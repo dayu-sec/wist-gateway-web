@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { interfaceNamesFromAddresses } from "../src/lib/flowInterface";
 import {
   clearAgentFlowInterface,
   fetchAgentFlowInterface,
@@ -113,5 +114,18 @@ const noisy = normalizeAgentFlowInterface({
 });
 assert.equal(noisy.ifname, null, "非字符串 ifname 当作未配置");
 assert.equal(noisy.updatedAt, null);
+
+// 候选网卡：从事实摘要的 `network_addresses`（`en0 192.168.1.5/24`）里取第一段。
+assert.deepEqual(
+  interfaceNamesFromAddresses([
+    "eth0 10.11.0.14/24",
+    "wt0 100.64.0.2/32",
+    "eth0 10.11.0.15/24",
+    "",
+    "lo",
+  ]),
+  ["eth0", "wt0"],
+  "取第一段、去重、丢掉没有地址段的条目",
+);
 
 console.log("flow-interface contract ok");

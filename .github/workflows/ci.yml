@@ -131,6 +131,11 @@ jobs:
       - name: Test (metrics labels contract)
         run: npm run test:metrics-labels-contract
 
+      # 全流量面的「指定网卡」：路径编码 / Bearer / PUT 只带 ifname / null = 未配置 /
+      # 撤销是 DELETE / 缺 agent_id 报契约不符（网关 0.76 起的新端点）。
+      - name: Test (flow interface contract)
+        run: npm run test:flow-interface
+
       # 响应审批：列表/详情/投票/签发的路径与方法，投票体**不发 approver**、空评论不发，
       # 以及 409 原因码到用户可见文案的分派（签发不可撤回，这条不能只在本地跑）。
       - name: Test (approval contract)

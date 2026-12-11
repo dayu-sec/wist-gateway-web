@@ -1,25 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "../i18n";
 import styles from "./AgentFlowInterfaceField.module.css";
 import {
   clearAgentFlowInterface,
   fetchAgentFlowInterface,
+  fetchAgentPurpose,
   setAgentFlowInterface,
 } from "../api/admin";
 import { adminApiErrorMessage } from "./adminApiError";
+import { interfaceNamesFromAddresses } from "../lib/flowInterface";
 
 interface AgentFlowInterfaceFieldProps {
   agentId: string;
 }
 
-/**
- * 「指定网卡」（全流量面 `InterfaceFlow`）。
- *
- * 为什么按主机配：采集目录是全网一份，而网卡名是每台机器的局部事实
- * （NetBird 的覆盖网接口可能是 `wt0` / `wt1` / `enp1s0`）。目录里只声明
- * “在平台指定的网卡上采”，具体名字由这里指定；网关派活前把它落实成
- * `iface:<name>`，没配就不派（「待配置」，不是失败）。
- */
 export function AgentFlowInterfaceField({
   agentId,
 }: AgentFlowInterfaceFieldProps) {
@@ -28,6 +22,12 @@ export function AgentFlowInterfaceField({
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 候选网卡（来自这台机器上报的事实摘要）：只当输入提示，允许手工输入。
+  const [candidates, setCandidates] = useState<string[]>([]);
+  const listId = useMemo(
+    () => `flow-iface-options-${Math.random().toString(36).slice(2, 8)}`,
+    [],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -46,6 +46,23 @@ export function AgentFlowInterfaceField({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchAgentPurpose(agentId)
+      .then((view) => {
+        if (!alive) return;
+        setCandidates(
+          interfaceNamesFromAddresses(view.factSummary?.networkAddresses ?? []),
+        );
+      })
+      .catch(() => {
+        // 候选只是提示：拿不到就退化成手工输入，不打扰运维（真实错误由保存时报）。
+      });
+    return () => {
+      alive = false;
+    };
+  }, [agentId]);
 
   const submit = async (value: string) => {
     setPending(true);
@@ -78,6 +95,7 @@ export function AgentFlowInterfaceField({
       <div className={styles.row}>
         <input
           className={styles.input}
+          list={listId}
           value={draft}
           placeholder="wt0 / eth0"
           disabled={loading || pending}
@@ -89,6 +107,11 @@ export function AgentFlowInterfaceField({
             }
           }}
         />
+        <datalist id={listId}>
+          {candidates.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
         <button
           type="button"
           className={styles.primary}
@@ -106,6 +129,13 @@ export function AgentFlowInterfaceField({
           {t("撤销", "Clear")}
         </button>
       </div>
+      {candidates.length > 0 ? (
+        <span className={styles.hint}>
+          {t("本机上报的网卡：{list}", "Interfaces reported by this host: {list}", {
+            list: candidates.join(" / "),
+          })}
+        </span>
+      ) : null}
       <span className={styles.state}>
         {loading
           ? t("读取中…", "Loading…")

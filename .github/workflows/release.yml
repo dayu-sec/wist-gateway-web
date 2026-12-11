@@ -76,6 +76,10 @@ jobs:
       - name: Test (metrics labels contract)
         run: npm run test:metrics-labels-contract
 
+      # 全流量面的「指定网卡」管理面契约（网关 0.76 的新端点）。
+      - name: Test (flow interface contract)
+        run: npm run test:flow-interface
+
       # 响应审批是用户可见的写路径（签发不可撤回），发版门禁不能比 ci.yml 少跑这三条。
       - name: Test (approval contract)
         run: npm run test:approval
