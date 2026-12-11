@@ -36,6 +36,7 @@ import {
   isGlobPath,
   localExecutionLabel,
   metricIntervalSeconds,
+  observedFlowPlanes,
   oneShotStatusLabel,
   parseIntervalSeconds,
   platformForMachineClass,
@@ -851,6 +852,54 @@ assert(
   !isExecutableSource("HostFlow", "eth0"),
   "写死网卡名不算可采（平台不知道目标机器的接口名）",
 );
+// 网卡全流量：与 `HostFlow` 相反 —— 网卡由**下发方**指定（`iface:<name>`）。
+// 与 wist-contracts 的 `parse_interface_flow_target` 同口径；漏了这一条，页面会把正在
+// 采集的 `InterfaceFlow iface:wt0` 画成「未接 · 未知类型 InterfaceFlow」（2026-12-11 现场）。
+assert(isExecutableSource("InterfaceFlow", "iface:wt0"), "iface:wt0 可采");
+assert(
+  isExecutableSource("InterfaceFlow", "iface:eth0.100"),
+  "带 VLAN 后缀的网卡名可采",
+);
+assert(
+  isExecutableSource("InterfaceFlow", "iface:br-1a2b3c4d"),
+  "网桥名可采（`-` 是合法字符）",
+);
+// 边界对齐 `IFNAMSIZ - 1`（15 字节）：15 可、16 不可。
+assert(
+  isExecutableSource("InterfaceFlow", "iface:abcdefghijklmno"),
+  "15 字节的网卡名可采（内核上限）",
+);
+assert(
+  isExecutableSource("InterfaceFlow", "  iface:wt0  "),
+  "首尾空白容忍（与契约的 trim 一致）",
+);
+for (const target of [
+  "",
+  "   ",
+  "wt0",
+  "platform",
+  "IFACE:wt0",
+  "iface:",
+  "iface:auto",
+  "iface:AUTO",
+  "iface:wt 0",
+  "iface:wt0/x",
+  "iface:abcdefghijklmnop",
+]) {
+  assert(
+    !isExecutableSource("InterfaceFlow", target),
+    `InterfaceFlow target ${JSON.stringify(target)} 不算可采（与 parse_interface_flow_target 同口径）`,
+  );
+}
+const ifaceReason = unsupportedSourceReason("InterfaceFlow", "platform") ?? "";
+assert(
+  ifaceReason.includes("iface:"),
+  "InterfaceFlow 写错要给出 `iface:<名>` 的提示",
+);
+assert(
+  !ifaceReason.includes("未知类型"),
+  "不能把 InterfaceFlow 当成「未知类型」——那是页面自己没跟上契约的症状",
+);
 assert(!isExecutableSource("UnifiedLogPredicate", "syspolicyd"), "统一日志谓词还没接");
 assert(isExplicitPath("/var/log/app.log"), "绝对路径无通配 = 显式路径");
 assert(!isExplicitPath("/var/log/app?.log"), "? 也是通配元字符");
@@ -1071,6 +1120,80 @@ assert(
 assert(
   collectedLogFiles(metricsOnly).length === 1,
   "只有 FileGlob 变成日志文件，MetricInterval 不是文件",
+);
+
+// 常驻观测（流面）不能用「采了几个文件」量：流面没有文件，`collectedLogFiles` 恒为空。
+const flowOnly = parseWorkSpec(
+  JSON.stringify({
+    units: [
+      {
+        unit_id: "linux-host-flow",
+        capability: "collect_logs",
+        rule_ref: "agent_uplink",
+        requires_privilege: "root",
+        sources: [{ kind: "HostFlow", target: "auto" }],
+      },
+      {
+        unit_id: "linux-overlay-flow",
+        capability: "collect_logs",
+        rule_ref: "agent_uplink",
+        requires_privilege: "root",
+        sources: [{ kind: "InterfaceFlow", target: "iface:wt0" }],
+      },
+    ],
+  }),
+);
+assert(
+  collectedLogFiles(flowOnly).length === 0,
+  "流面不是文件：用文件数去量它永远是 0",
+);
+const flowPlanes = observedFlowPlanes(flowOnly);
+assert(flowPlanes.length === 2, "两个流面各占一项（公网面 + 全流量面）");
+assert(
+  flowPlanes.some((label) => label.includes("wt0")),
+  "全流量面要写出网卡名（运维要确认采的是哪张卡）",
+);
+assert(
+  observedFlowPlanes(mixed).length === 0,
+  "没有流面的工作不该出现「常驻观测」",
+);
+
+// 流面要算成「可采」：否则摘要会多出「1 未接」，现场会去查不存在的故障。
+assert(
+  unsupportedSourceCount(flowOnly) === 0,
+  "两个流面都是可采来源，不能计成未接（2026-12-11 页面显示 1 未接）",
+);
+assert(
+  flowOnly.units.every((unit) =>
+    unit.sources.every((source) => sourceIsCollectable(unit, source)),
+  ),
+  "流面挂在 collect_logs 单元上也算可采（不在 METRICS_ONLY_KINDS 里）",
+);
+
+// 同一个面出现两次（多单元重复声明）只显示一次。
+const duplicatedFlow = parseWorkSpec(
+  JSON.stringify({
+    units: [
+      {
+        unit_id: "a",
+        capability: "collect_logs",
+        rule_ref: "agent_uplink",
+        requires_privilege: "root",
+        sources: [{ kind: "HostFlow", target: "auto" }],
+      },
+      {
+        unit_id: "b",
+        capability: "collect_logs",
+        rule_ref: "agent_uplink",
+        requires_privilege: "root",
+        sources: [{ kind: "HostFlow", target: "auto" }],
+      },
+    ],
+  }),
+);
+assert(
+  observedFlowPlanes(duplicatedFlow).length === 1,
+  "同一个面出现两次只列一次",
 );
 
 // `**` 仍不可采：它不会变成 work.json 里的采集任务。

@@ -580,6 +580,9 @@ export function isExecutableSource(kind: string, target: string): boolean {
   //（与 contracts 的 `auto_target_only` + `accepts_target` 逐条对齐；写死网卡名不可采）。
   if (kind === "HostFlow")
     return target.trim() === "" || target.trim().toLowerCase() === "auto";
+  // 网卡全流量：与 `HostFlow` 刚好相反 —— 网卡由**下发方**指定（`iface:<name>`）。
+  // 逐条对齐 `wist-contracts::work::parse_interface_flow_target`。
+  if (kind === "InterfaceFlow") return interfaceFlowTargetIssue(target) === null;
   // 四个自探域 + 容器指标：端点/目标只来自 agentd 本机自探，`target` 只认空或 `auto`。
   // 与 `wist-contracts` 的 `auto_target_only` + `accepts_target` 逐条对齐 ——
   // 这里漏掉它们，页面会把本该可采的数据库/消息队列/容器指标标成「未接」。
@@ -593,6 +596,54 @@ export function isExecutableSource(kind: string, target: string): boolean {
   )
     return target.trim() === "" || target.trim().toLowerCase() === "auto";
   return false;
+}
+
+/** 内核接口名上限：`IFNAMSIZ - 1`。 */
+const IFNAME_MAX_LEN = 15;
+
+/**
+ * `InterfaceFlow` 的 target 是否合法：`iface:<网卡名>`（与 contracts 同一套规则）。
+ *
+ * 返回**采不到的原因**（能采返回 `null`）。规则和 `parse_interface_flow_target` 逐条对齐：
+ * 前缀大小写敏感、名字 1..=15 字节、字符集 `[A-Za-z0-9_.@-]`、不许空白；
+ * `iface:auto` 拒绝（自动选卡属于 `HostFlow`）、`platform` 拒绝（那是目录里的声明，
+ * 网关必须先落实成具体网卡名）。
+ */
+export function interfaceFlowTargetIssue(target: string): string | null {
+  const value = target.trim();
+  if (value === "")
+    return t(
+      "target 为空：全流量面需要 `iface:<网卡名>`",
+      "Empty target: the full-traffic plane needs `iface:<name>`",
+    );
+  const prefix = "iface:";
+  if (!value.startsWith(prefix))
+    return t(
+      "target 必须写成 `iface:<网卡名>`（自动选卡请用 HostFlow:auto）",
+      "Target must be `iface:<name>` (use HostFlow:auto for the auto-discovered NIC)",
+    );
+  const name = value.slice(prefix.length);
+  if (name === "")
+    return t("`iface:` 后面没有网卡名", "`iface:` needs a NIC name");
+  if (/\s/.test(name))
+    return t("网卡名里不许有空白", "NIC name must not contain whitespace");
+  if (name.toLowerCase() === "auto")
+    return t(
+      "`iface:auto` 不是网卡名（自动选卡请用 HostFlow:auto）",
+      "`iface:auto` is not a NIC name (use HostFlow:auto for auto discovery)",
+    );
+  if (name.length > IFNAME_MAX_LEN)
+    return t(
+      "网卡名超过 {n} 字节（内核接口名上限）",
+      "NIC name is longer than {n} bytes (kernel IFNAMSIZ limit)",
+      { n: String(IFNAME_MAX_LEN) },
+    );
+  if (!/^[A-Za-z0-9_.@-]+$/.test(name))
+    return t(
+      "网卡名只能包含字母、数字、`_`、`-`、`.`、`@`",
+      "NIC name may only contain letters, digits, `_`, `-`, `.`, `@`",
+    );
+  return null;
 }
 
 /**
@@ -648,6 +699,11 @@ export function unsupportedSourceReason(
       "流记录只观测 agent 本机判定的对外网卡（target 只认 auto）",
       "Flow records watch the host-decided egress NIC (only `auto`)",
     );
+  if (kind === "InterfaceFlow")
+    return (
+      interfaceFlowTargetIssue(target) ??
+      t("全流量面的 target 不合法", "Invalid full-traffic plane target")
+    );
   if (kind === "ContainerMetrics")
     return t(
       "容器指标只采本机发现的容器（target 只认 auto，不能写容器 id 或运行时路径）",
@@ -691,6 +747,37 @@ export function collectedLogFiles(spec: WorkSpec): string[] {
     }
   }
   return files;
+}
+
+/**
+ * 这份授权里的**常驻观测面**（流记录）：`HostFlow` → 公网面，`InterfaceFlow` → 指定网卡。
+ *
+ * 为什么需要单独一个口径：流面**没有文件**。用「在采（N 个日志文件）」去量它，
+ * 永远是 0，现场只能读到「这份授权里没有今天能采的日志文件」——而实际上它正在采
+ * （2026-12-11 现场：`wt0` 已在采、记录也在上送，卡片却写「在采（0）」）。
+ *
+ * 返回按面去重后的展示文案，直接拿去拼一行。
+ */
+export function observedFlowPlanes(spec: WorkSpec): string[] {
+  const seen = new Set<string>();
+  for (const unit of spec.units) {
+    for (const source of unit.sources) {
+      if (source.kind === "HostFlow") {
+        seen.add(t("公网面（自动选卡）", "Internet plane (auto NIC)"));
+      } else if (source.kind === "InterfaceFlow") {
+        const target = source.target.trim();
+        const name = target.startsWith("iface:")
+          ? target.slice("iface:".length)
+          : target;
+        seen.add(
+          t("全流量面（{nic}）", "Full-traffic plane ({nic})", {
+            nic: name || "?",
+          }),
+        );
+      }
+    }
+  }
+  return [...seen];
 }
 
 /**

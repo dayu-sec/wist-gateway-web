@@ -29,6 +29,7 @@ import {
   collectionToneOf,
   blockedFamilies,
   collectedLogFiles,
+  observedFlowPlanes,
   ACK_STATE_LABEL,
   ACK_STATE_TONE,
   effectiveMachineClassForHost,
@@ -710,6 +711,8 @@ function StandingWorkCard({
   const interval = metricIntervalSeconds(work.spec);
   // 「今天真会去 tail 的文件」：与 agentd `state/work.json` 的 tasks 同口径。
   const files = collectedLogFiles(work.spec);
+  // 常驻观测面（`HostFlow` / `InterfaceFlow`）：它们**没有文件**，不能用「在采几个文件」量。
+  const flows = observedFlowPlanes(work.spec);
   // 「今天采不到」的来源条数：授权里可能有 agentd 还不承接的 kind（通配 / 导出器 / 谓词），
   // 页面要把它标出来，否则看起来和真采上的一样。
   const unsupported = unsupportedSourceCount(work.spec);
@@ -981,7 +984,19 @@ function StandingWorkCard({
             </div>
           ) : null}
 
-          {!work.spec.error ? (
+          {!work.spec.error && flows.length > 0 ? (
+            // 流面是「一直在看」，不是「今天采 N 个文件」——单独一行，别拿文件数去量它。
+            <div className={styles.collectedInline}>
+              <span className={styles.collectedLabel}>
+                {work.status === "paused"
+                  ? t("恢复后观测", "Will observe after resume")
+                  : t("常驻观测", "Continuous observation")}
+              </span>
+              <span className={styles.mono}>{flows.join(" · ")}</span>
+            </div>
+          ) : null}
+
+          {!work.spec.error && (files.length > 0 || flows.length === 0) ? (
             <div
               className={`${styles.collectedInline} ${
                 filesMismatch ? styles.collectedAlert : ""

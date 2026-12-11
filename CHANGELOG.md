@@ -5,6 +5,27 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.62.2-alpha] - 2026-12-11
+
+**两处「页面在谎报」：正在采的网卡全流量面被画成「未接」，流面被拿文件数去量。**
+
+2026-12-11 现场：`wt0` 上已经在采（`planes=[internet,full]`、`wist.nic_flow/v1` 正常上送），
+但工作卡写的是「1 未接 · 未知类型 InterfaceFlow」与「在采（0）—（这份授权里没有今天能采的日志文件）」。
+
+### 修复
+
+- `isExecutableSource` 补上 `InterfaceFlow`（`iface:<网卡名>`，逐条对齐
+  `wist-contracts::work::parse_interface_flow_target`：前缀、1..=15 字节、
+  `[A-Za-z0-9_.@-]`、`iface:auto` 与 `platform` 拒绝）；
+  `unsupportedSourceReason` 给 `InterfaceFlow` 自己的文案，不再落到「未知类型」。
+- 新增 `observedFlowPlanes(spec)`：工作卡为流面单独一行「常驻观测 · 公网面 / 全流量面（wt0）」，
+  不再用「在采（N 个文件）」去量它（流面没有文件，恒为 0）。
+
+### 契约
+
+- 可执行 kind 清单是 `wist-contracts` 的镜像：以后加 kind 时两侧一起改。
+  `test:agent-work` 现在钉住 `InterfaceFlow` 的可采/不可采边界与「不得显示未知类型」。
+
 ## [0.62.1-alpha] - 2026-12-11
 
 **「指定网卡」从输入框升级成「可下拉选、也可手填」。**
