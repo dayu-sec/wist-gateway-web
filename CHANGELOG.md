@@ -5,6 +5,24 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.62.0-alpha] - 2026-12-11
+
+**全流量面的「指定网卡」可以在页面上按主机配了。**
+
+### 新增
+
+- Agent 详情的采集面卡片（`NetworkFlow` / 网络流记录）展开后新增「指定网卡（全流量面）」：
+  输入 + 保存 / 撤销，读写 `GET|PUT|DELETE /api/v1/admin/agents/{id}/flow-interface`
+  （网关 0.76.0 起）。未配置时显示「全流量面当前不派」；保存后网关排一条
+  `refresh(facts)`，下一次上报就按新网卡重建工作参数。
+- 契约用例 `tests/flow-interface-contract.test.ts`（`npm run test:flow-interface`）：
+  路径编码 / Bearer / PUT 只带 `ifname` / `null` 表示未配置 / 撤销是 DELETE /
+  缺 `agent_id` 报契约不符。
+
+### 兼容性
+
+- 旧网关（< 0.76）没有这个端点：页面显示该字段的读取错误，其余采集面不受影响。
+
 ## [0.61.1-alpha] - 2026-12-09
 
 **调查页 / 调查授权多一个题目 `diagnose`（全量本机诊断）。**

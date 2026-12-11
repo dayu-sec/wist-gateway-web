@@ -7789,3 +7789,72 @@ export async function fetchKeyServiceCandidates(): Promise<KeyServiceListView> {
   );
   return normalizeKeyServiceList(payload);
 }
+
+// ── 全流量面：平台为这台主机指定的网卡 ─────────────────────────────────────
+//
+// 后端：`GET|PUT|DELETE /api/v1/admin/agents/{agent_id}/flow-interface`
+// （网关 0.76.0 起）。**没有站点级默认**：要采哪张卡，就按这台主机配。
+// 目录里的 `target = "platform"` 会在派活前被替换成 `iface:<这里配的名字>`；
+// 没配 = 那个单元今天不派（页面上是「待配置」，不是失败）。
+
+export interface AgentFlowInterfaceView {
+  agentId: string;
+  /** `null` = 这台主机没指定网卡。 */
+  ifname: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+function agentFlowInterfacePath(agentId: string): string {
+  return `/api/v1/admin/agents/${encodeURIComponent(agentId)}/flow-interface`;
+}
+
+export function normalizeAgentFlowInterface(
+  payload: unknown,
+): AgentFlowInterfaceView {
+  if (typeof payload !== "object" || payload === null) {
+    throw new Error("agent flow interface: response is not an object");
+  }
+  const record = payload as Record<string, unknown>;
+  return {
+    agentId: requiredString(record.agent_id, "agentFlowInterface.agentId"),
+    ifname: typeof record.ifname === "string" ? record.ifname : null,
+    updatedAt: typeof record.updated_at === "string" ? record.updated_at : null,
+    updatedBy: typeof record.updated_by === "string" ? record.updated_by : null,
+  };
+}
+
+/** 读这台主机当前指定的网卡（没配时 `ifname` 是 `null`，不是错误）。 */
+export async function fetchAgentFlowInterface(
+  agentId: string,
+): Promise<AgentFlowInterfaceView> {
+  const payload = await requestJson<unknown>(agentFlowInterfacePath(agentId));
+  return normalizeAgentFlowInterface(payload);
+}
+
+/**
+ * 指定网卡（裸名字或 `iface:<name>`；网关侧存裸名字）。
+ *
+ * 非法名字（`auto` / 空 / 超 15 字节 / 带空白）网关回 400 且**什么都不写**；
+ * 成功后排一条 `refresh(facts)`，下一个状态上报就会按新网卡重建工作参数。
+ */
+export async function setAgentFlowInterface(
+  agentId: string,
+  ifname: string,
+): Promise<AgentFlowInterfaceView> {
+  const payload = await requestJson<unknown>(agentFlowInterfacePath(agentId), {
+    method: "PUT",
+    body: JSON.stringify({ ifname }),
+  });
+  return normalizeAgentFlowInterface(payload);
+}
+
+/** 撤掉这台主机的网卡配置（幂等）：全流量面那个单元从下一拍起不再派。 */
+export async function clearAgentFlowInterface(
+  agentId: string,
+): Promise<AgentFlowInterfaceView> {
+  const payload = await requestJson<unknown>(agentFlowInterfacePath(agentId), {
+    method: "DELETE",
+  });
+  return normalizeAgentFlowInterface(payload);
+}

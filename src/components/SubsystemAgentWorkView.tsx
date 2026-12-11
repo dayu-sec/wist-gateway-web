@@ -1,3 +1,4 @@
+import { AgentFlowInterfaceField } from "./AgentFlowInterfaceField";
 import {
   useCallback,
   useEffect,
@@ -369,6 +370,7 @@ export function SubsystemAgentWorkView({
               return (
                 <StandingWorkCard
                   key={work.workId}
+                  agentId={agentWorkView.agentId}
                   work={work}
                   local={local}
                   sharedPaths={sharedPaths}
@@ -664,6 +666,8 @@ function LocalOnlySection({
 }
 
 interface StandingWorkCardProps {
+  /** 这台 Agent 的 id（「指定网卡」是**按主机**的配置）。 */
+  agentId: string;
   work: StandingWork;
   /** agentd 自报（解析成功才是非 null）；`null` = 这份自报看不到，卡片不出现「本机实际」行。 */
   local: AgentLocalWorkView | null;
@@ -685,6 +689,7 @@ interface StandingWorkCardProps {
 }
 
 function StandingWorkCard({
+  agentId,
   work,
   local,
   sharedPaths,
@@ -857,6 +862,11 @@ function StandingWorkCard({
                 </span>
               ) : null}
             </div>
+          ) : null}
+
+          {/* 全流量面：目录只声明“在平台指定的网卡上采”，名字按这台主机指定。 */}
+          {work.family === "NetworkFlow" ? (
+            <AgentFlowInterfaceField agentId={agentId} />
           ) : null}
 
           {work.spec.error ? (

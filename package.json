@@ -1,7 +1,7 @@
 {
   "name": "wist-gateway-web",
   "private": true,
-  "version": "0.61.1",
+  "version": "0.62.0",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -81,7 +81,8 @@
     "test:live": "tsx tests/live-gateway-check.ts",
     "test:approver-install": "tsx tests/approver-install-hint.test.ts",
     "test:approver-package": "tsx tests/approver-package-contract.test.ts",
-    "test:response-launch": "tsx tests/response-launch-contract.test.ts"
+    "test:response-launch": "tsx tests/response-launch-contract.test.ts",
+    "test:flow-interface": "tsx tests/flow-interface-contract.test.ts"
   },
   "dependencies": {
     "@dayu-sec/wist-web-core": "github:dayu-sec/wist-web-core#v0.2.0",
