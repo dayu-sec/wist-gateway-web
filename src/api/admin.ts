@@ -6374,6 +6374,15 @@ export interface HarvestWorker {
   lastSeenAt: string | null;
   revokedAt: string | null;
   revokedBy: string;
+  /** 上次自动采集（定时 / 重试，不含页面「立即采集」）。 */
+  lastAutoRunStartedAt: string | null;
+  lastAutoRunFinishedAt: string | null;
+  /** succeeded | failed */
+  lastAutoRunStatus: string | null;
+  lastAutoRunDetail: string | null;
+  /** 下一轮自动采集时间（含抖动）；未调度 / 暂停 / on_demand 为 null。 */
+  nextAutoRunAt: string | null;
+  scheduleReportedAt: string | null;
 }
 
 export interface HarvestAck {
@@ -6458,6 +6467,12 @@ function normalizeHarvestWorker(payload: unknown): HarvestWorker {
     lastSeenAt: optionalString(record.last_seen_at),
     revokedAt: optionalString(record.revoked_at),
     revokedBy: String(record.revoked_by ?? ""),
+    lastAutoRunStartedAt: optionalString(record.last_auto_run_started_at),
+    lastAutoRunFinishedAt: optionalString(record.last_auto_run_finished_at),
+    lastAutoRunStatus: optionalString(record.last_auto_run_status),
+    lastAutoRunDetail: optionalString(record.last_auto_run_detail),
+    nextAutoRunAt: optionalString(record.next_auto_run_at),
+    scheduleReportedAt: optionalString(record.schedule_reported_at),
   };
 }
 

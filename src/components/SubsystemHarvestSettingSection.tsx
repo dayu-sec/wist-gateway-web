@@ -84,6 +84,17 @@ function ackStateLabel(state: string): string {
   }
 }
 
+function autoRunStatusLabel(status: string | null): string {
+  switch (status) {
+    case "succeeded":
+      return t("成功", "Succeeded");
+    case "failed":
+      return t("失败", "Failed");
+    default:
+      return "—";
+  }
+}
+
 function cadenceLabel(cadence: HarvestWork["spec"]["cadence"]): string {
   const mode = cadence.mode;
   if (mode === "daily") {
@@ -242,6 +253,7 @@ export function SubsystemHarvestSettingSection() {
                 <th className={styles.th}>Worker</th>
                 <th className={styles.th}>{t("状态", "Status")}</th>
                 <th className={styles.th}>{t("采集面 / 节奏", "Assets / cadence")}</th>
+                <th className={styles.th}>{t("自动采集", "Auto harvest")}</th>
                 <th className={styles.th}>{t("最近心跳", "Last seen")}</th>
                 <th className={styles.th}>{t("手动触发", "Manual")}</th>
               </tr>
@@ -291,6 +303,36 @@ export function SubsystemHarvestSettingSection() {
                       ) : (
                         <span className={styles.meta}>{t("未授权", "Not granted")}</span>
                       )}
+                    </td>
+                    <td className={styles.td}>
+                      {worker.lastAutoRunFinishedAt || worker.lastAutoRunStartedAt ? (
+                        <>
+                          <div>
+                            {t("上次", "Last")}{" "}
+                            {formatTime(
+                              worker.lastAutoRunFinishedAt ?? worker.lastAutoRunStartedAt,
+                            )}{" · "}
+                            <span
+                              className={
+                                worker.lastAutoRunStatus === "failed"
+                                  ? `${styles.badge} ${styles.badgeWarn}`
+                                  : styles.badge
+                              }
+                            >
+                              {autoRunStatusLabel(worker.lastAutoRunStatus)}
+                            </span>
+                          </div>
+                          {worker.lastAutoRunDetail ? (
+                            <div className={styles.meta}>{worker.lastAutoRunDetail}</div>
+                          ) : null}
+                        </>
+                      ) : (
+                        <div className={styles.meta}>{t("上次 —", "Last —")}</div>
+                      )}
+                      <div className={styles.meta}>
+                        {t("下次", "Next")}{" "}
+                        {worker.nextAutoRunAt ? formatTime(worker.nextAutoRunAt) : "—"}
+                      </div>
                     </td>
                     <td className={styles.td}>{formatTime(worker.lastSeenAt)}</td>
                     <td className={styles.td}>
