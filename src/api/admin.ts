@@ -6455,6 +6455,29 @@ export interface HarvestOneShot {
   } | null;
 }
 
+/**
+ * 同步记录时间线的一条（手动一次性工作 + 自动采集轮次统一形状）。
+ *
+ * 自动轮次由采集器通过 `schedule:report` 上报、网关落历史；`trigger` 区分手动/自动。
+ */
+export interface HarvestRun {
+  runId: string;
+  workerId: string;
+  /** `manual` | `auto` */
+  trigger: string;
+  /** 手动：`inventory.run` | `inventory.rescan`；自动：`inventory.auto` */
+  action: string;
+  /** 自动轮次的触发原因：`scheduled` | `retry`；手动为空。 */
+  triggerDetail: string;
+  /** dispatched | running | succeeded | failed | timed_out | canceled | expired */
+  status: string;
+  detail: string;
+  startedAt: string;
+  finishedAt: string | null;
+  issuedBy: string;
+  outstanding: boolean;
+}
+
 function asRecord(payload: unknown, label: string): Record<string, unknown> {
   if (typeof payload !== "object" || payload === null) {
     throw new Error(`Invalid API response: ${label}`);
@@ -6597,6 +6620,58 @@ export async function fetchHarvestOneShots(): Promise<HarvestOneShot[]> {
   );
   const rows = Array.isArray(payload.one_shot) ? payload.one_shot : [];
   return rows.map(normalizeHarvestOneShot);
+}
+
+function normalizeHarvestRun(payload: unknown): HarvestRun {
+  const record = asRecord(payload, "harvest run");
+  return {
+    runId: String(record.run_id ?? ""),
+    workerId: String(record.worker_id ?? ""),
+    trigger: String(record.trigger ?? ""),
+    action: String(record.action ?? ""),
+    triggerDetail: String(record.trigger_detail ?? ""),
+    status: String(record.status ?? ""),
+    detail: String(record.detail ?? ""),
+    startedAt: String(record.started_at ?? ""),
+    finishedAt: optionalString(record.finished_at),
+    issuedBy: String(record.issued_by ?? ""),
+    outstanding: record.outstanding === true,
+  };
+}
+
+/** 旧网关只有 `one_shot`：至少把手动记录按时间线形状返回。 */
+function oneShotAsRun(entry: HarvestOneShot): HarvestRun {
+  const settled = ["succeeded", "failed", "timed_out", "canceled", "expired"].includes(
+    entry.status,
+  );
+  return {
+    runId: entry.workId,
+    workerId: entry.workerId,
+    trigger: "manual",
+    action: entry.action,
+    triggerDetail: "",
+    status: entry.status,
+    detail: entry.result?.detail ?? "",
+    startedAt: entry.issuedAt,
+    finishedAt: settled && entry.result ? entry.result.reportedAt : null,
+    issuedBy: entry.issuedBy,
+    outstanding: entry.outstanding,
+  };
+}
+
+/**
+ * 同步记录时间线（`/api/v1/admin/harvest/works` 的 `runs` 字段）：自动 + 手动，新的在前。
+ */
+export async function fetchHarvestRuns(): Promise<HarvestRun[]> {
+  const payload = asRecord(
+    await requestJson<unknown>("/api/v1/admin/harvest/works"),
+    "harvest runs",
+  );
+  if (Array.isArray(payload.runs)) {
+    return payload.runs.map(normalizeHarvestRun);
+  }
+  const rows = Array.isArray(payload.one_shot) ? payload.one_shot : [];
+  return rows.map(normalizeHarvestOneShot).map(oneShotAsRun).reverse();
 }
 
 /**

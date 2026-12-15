@@ -3,12 +3,12 @@ import {
   ApiError,
   cancelHarvestOneShot,
   dispatchHarvestOneShot,
-  fetchHarvestOneShots,
+  fetchHarvestRuns,
   fetchHarvestWorkers,
   fetchHarvestWorks,
   isRateLimitedError,
 } from "../api";
-import type { HarvestOneShot, HarvestWorker, HarvestWork } from "../api";
+import type { HarvestRun, HarvestWorker, HarvestWork } from "../api";
 import { dateLocale, t } from "../i18n";
 import { RateLimitNotice } from "./RateLimitNotice";
 import styles from "./SubsystemHarvestSettingSection.module.css";
@@ -140,15 +140,33 @@ function oneShotActionLabel(action: string): string {
   return action || "—";
 }
 
+/** 时间线上这一条是什么：手动看动作，自动看是定时还是失败重试。 */
+function runTitle(run: HarvestRun): string {
+  if (run.trigger === "auto") {
+    if (run.triggerDetail === "retry") return t("自动采集 · 失败重试", "Auto harvest · retry");
+    if (run.triggerDetail === "scheduled") return t("自动采集 · 定时", "Auto harvest · scheduled");
+    return t("自动采集", "Auto harvest");
+  }
+  return oneShotActionLabel(run.action);
+}
+
 /** 终态：不再变化，也只能读。 */
-function oneShotSettled(status: string): boolean {
+function runSettled(status: string): boolean {
   return ["succeeded", "failed", "timed_out", "canceled", "expired"].includes(status);
+}
+
+function runFailed(status: string): boolean {
+  return ["failed", "timed_out", "expired"].includes(status);
+}
+
+function runOk(status: string): boolean {
+  return status === "succeeded";
 }
 
 export function SubsystemHarvestSettingSection() {
   const [workers, setWorkers] = useState<HarvestWorker[] | null>(null);
   const [works, setWorks] = useState<HarvestWork[] | null>(null);
-  const [oneShots, setOneShots] = useState<HarvestOneShot[]>([]);
+  const [runs, setRuns] = useState<HarvestRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -156,15 +174,15 @@ export function SubsystemHarvestSettingSection() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [workerRows, workRows, oneShotRows] = await Promise.all([
+      const [workerRows, workRows, runRows] = await Promise.all([
         fetchHarvestWorkers(),
         fetchHarvestWorks(),
-        fetchHarvestOneShots(),
+        fetchHarvestRuns(),
       ]);
       setWorkers(workerRows);
       setWorks(workRows);
-      // 新的在上面：这一栏是「我刚才点的那个跑得怎么样了」，不是归档。
-      setOneShots([...oneShotRows].reverse());
+      // 网关已按开始时间倒序返回（自动 + 手动合并）。
+      setRuns(runRows);
       setError(null);
     } catch (err) {
       setError(err);
@@ -378,78 +396,82 @@ export function SubsystemHarvestSettingSection() {
           </table>
         )}
 
-        {oneShots.length > 0 ? (
-          <>
-            <div className={styles.cardTitleRow}>
-              <h2>{t("手动触发记录", "Manual runs")}</h2>
-            </div>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th className={styles.th}>{t("动作", "Action")}</th>
-                  <th className={styles.th}>{t("状态", "Status")}</th>
-                  <th className={styles.th}>{t("结果说明", "Detail")}</th>
-                  <th className={styles.th}>{t("下发时间", "Issued")}</th>
-                  <th className={styles.th}>{t("截止", "Deadline")}</th>
-                  <th className={styles.th}>{t("操作", "Actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {oneShots.map((entry) => {
-                  const settled = oneShotSettled(entry.status);
-                  return (
-                    <tr key={entry.workId}>
-                      <td className={styles.td}>
-                        <div>{oneShotActionLabel(entry.action)}</div>
-                        <div className={styles.meta}>{entry.workerId}</div>
-                      </td>
-                      <td className={styles.td}>
-                        <span
-                          className={
-                            entry.status === "failed" || entry.status === "expired"
-                              ? `${styles.badge} ${styles.badgeWarn}`
-                              : styles.badge
-                          }
-                        >
-                          {oneShotStatusLabel(entry.status)}
-                        </span>
-                      </td>
-                      <td className={styles.td}>
-                        {entry.result?.detail ? (
-                          <span className={styles.meta}>{entry.result.detail}</span>
-                        ) : (
-                          <span className={styles.meta}>
-                            {settled
-                              ? "—"
-                              : t("等待采集器上报", "Waiting for the collector")}
-                          </span>
-                        )}
-                      </td>
-                      <td className={styles.td}>{formatTime(entry.issuedAt)}</td>
-                      <td className={styles.td}>{formatTime(entry.deadlineAt)}</td>
-                      <td className={styles.td}>
-                        {settled ? (
-                          <span className={styles.meta}>{t("已结束", "Settled")}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className={styles.toggle}
-                            disabled={pendingAction !== null}
-                            onClick={() => void cancel(entry.workId)}
-                          >
-                            {pendingAction === entry.workId
-                              ? t("撤回中…", "Canceling…")
-                              : t("撤回", "Cancel")}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </>
-        ) : null}
+        <div className={styles.cardTitleRow}>
+          <h2>{t("采集记录", "Harvest runs")}</h2>
+          <span className={styles.cardChip}>
+            {t(`${runs.length} 条`, `${runs.length} run(s)`)}
+          </span>
+        </div>
+        {runs.length === 0 ? (
+          <p className={styles.hint}>
+            {t(
+              "还没有采集记录。自动定时采集跑完，或手动点「立即采集」后，都会按时间排在这里。",
+              "No harvest runs yet. Scheduled runs and manual triggers both appear here in chronological order.",
+            )}
+          </p>
+        ) : (
+          <ol className={styles.timeline}>
+            {runs.map((run) => {
+              const manual = run.trigger === "manual";
+              const settled = runSettled(run.status);
+              const failed = runFailed(run.status);
+              const dotClass = failed
+                ? `${styles.timelineDot} ${styles.timelineDotWarn}`
+                : runOk(run.status)
+                  ? `${styles.timelineDot} ${styles.timelineDotOk}`
+                  : `${styles.timelineDot} ${styles.timelineDotActive}`;
+              const badgeClass = failed
+                ? `${styles.badge} ${styles.badgeWarn}`
+                : runOk(run.status)
+                  ? `${styles.badge} ${styles.badgeOk}`
+                  : styles.badge;
+              return (
+                <li key={run.runId} className={styles.timelineItem}>
+                  <span className={dotClass} aria-hidden="true" />
+                  <div className={styles.timelineHead}>
+                    <span
+                      className={
+                        manual
+                          ? `${styles.triggerBadge} ${styles.triggerManual}`
+                          : `${styles.triggerBadge} ${styles.triggerAuto}`
+                      }
+                    >
+                      {manual ? t("手动", "Manual") : t("自动", "Auto")}
+                    </span>
+                    <span className={styles.timelineTitle}>{runTitle(run)}</span>
+                    <span className={badgeClass}>{oneShotStatusLabel(run.status)}</span>
+                    {manual && !settled ? (
+                      <button
+                        type="button"
+                        className={styles.timelineCancel}
+                        disabled={pendingAction !== null}
+                        onClick={() => void cancel(run.runId)}
+                      >
+                        {pendingAction === run.runId
+                          ? t("撤回中…", "Canceling…")
+                          : t("撤回", "Cancel")}
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className={styles.meta}>
+                    {formatTime(run.startedAt)}
+                    {run.finishedAt ? ` → ${formatTime(run.finishedAt)}` : ""}
+                    {" · "}
+                    {run.workerId}
+                    {manual && run.issuedBy ? ` · ${run.issuedBy}` : ""}
+                  </div>
+                  {run.detail.trim() ? (
+                    <div className={styles.timelineDetail}>{run.detail}</div>
+                  ) : !settled ? (
+                    <div className={styles.meta}>
+                      {t("等待采集器上报", "Waiting for the collector")}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        )}
 
       </div>
     </section>
