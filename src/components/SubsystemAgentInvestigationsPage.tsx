@@ -25,6 +25,7 @@ const TOPICS = [
   "exposure",
   "telemetry-health",
   "diagnose",
+  "logins",
 ] as const;
 type InvestigationTopic = (typeof TOPICS)[number];
 
@@ -50,6 +51,9 @@ function topicLabel(topic: string): string {
   }
   if (topic === "diagnose") {
     return t("diagnose（全量本机诊断）", "diagnose (full local diagnose)");
+  }
+  if (topic === "logins") {
+    return t("logins（登录历史）", "logins (login history)");
   }
   return topic;
 }
@@ -315,6 +319,8 @@ export function SubsystemAgentInvestigationsPage(
   const [topic, setTopic] = useState<string>(TOPICS[0]);
   const [path, setPath] = useState("");
   const [top, setTop] = useState("10");
+  const [source, setSource] = useState("");
+  const [since, setSince] = useState("");
   const [selectedCommandId, setSelectedCommandId] = useState<string | null>(
     null,
   );
@@ -433,10 +439,18 @@ export function SubsystemAgentInvestigationsPage(
             event.preventDefault();
             if (effectiveTopic === null) return;
             const parsedTop = Number.parseInt(top, 10);
+            const parsedSince = Number.parseInt(since, 10);
             launch.mutate({
               topic: effectiveTopic,
               path: path.trim() === "" ? undefined : path.trim(),
               top: Number.isFinite(parsedTop) ? parsedTop : undefined,
+              ...(effectiveTopic === "logins"
+                ? {
+                    limit: Number.isFinite(parsedTop) ? parsedTop : undefined,
+                    source: source.trim() === "" ? undefined : source.trim(),
+                    since: Number.isFinite(parsedSince) ? parsedSince : undefined,
+                  }
+                : {}),
             });
           }}
         >
@@ -475,6 +489,30 @@ export function SubsystemAgentInvestigationsPage(
                 disabled={!hasToken || launch.isPending}
               />
             </label>
+          ) : null}
+          {effectiveTopic === "logins" ? (
+            <>
+              <label className={styles.field}>
+                <span>{t("来源 IP / CIDR（可空）", "Source IP / CIDR (optional)")}</span>
+                <input
+                  type="text"
+                  value={source}
+                  placeholder="10.0.0.0/24"
+                  onChange={(event) => setSource(event.target.value)}
+                  disabled={!hasToken || launch.isPending}
+                />
+              </label>
+              <label className={`${styles.field} ${styles.fieldNarrow}`}>
+                <span>{t("起始时间 unix 秒（可空）", "Since unix sec (optional)")}</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={since}
+                  onChange={(event) => setSince(event.target.value)}
+                  disabled={!hasToken || launch.isPending}
+                />
+              </label>
+            </>
           ) : null}
           <label className={`${styles.field} ${styles.fieldNarrow}`}>
             <span>{t("列前 N 条", "Top N")}</span>

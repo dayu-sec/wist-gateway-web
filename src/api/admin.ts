@@ -5646,6 +5646,12 @@ export interface LaunchInvestigationInput {
   minSize?: number;
   depth?: number;
   maxSeconds?: number;
+  /** `logins`：只看该 unix 秒（含）之后的事件。 */
+  since?: number;
+  /** `logins`：每节最多返回多少条。 */
+  limit?: number;
+  /** `logins`：只看命中的来源（IP 或 CIDR）。 */
+  source?: string;
 }
 
 function normalizeInvestigationCommand(
@@ -5906,6 +5912,10 @@ export async function launchAgentInvestigation(
   if (input.minSize !== undefined) body.min_size = input.minSize;
   if (input.depth !== undefined) body.depth = input.depth;
   if (input.maxSeconds !== undefined) body.max_seconds = input.maxSeconds;
+  if (input.since !== undefined) body.since = input.since;
+  if (input.limit !== undefined) body.limit = input.limit;
+  if (input.source !== undefined && input.source.trim() !== "")
+    body.source = input.source.trim();
   const payload = await requestJson<unknown>(
     `/api/v1/admin/agents/${encodeURIComponent(agentId)}/investigations`,
     { method: "POST", body: JSON.stringify(body) },
