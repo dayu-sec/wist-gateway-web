@@ -238,6 +238,51 @@ assert.deepEqual(
   "清单不能有重复面",
 );
 
+// ── 新增题目（sessions / packages / process）走同一套授权规则 ─────────────
+const newTopicsView = view({
+  allowedTopics: ["disk", "sessions", "packages", "process"],
+  grant: {
+    inherited: false,
+    topics: ["disk"],
+    updatedAt: "2026-11-01T00:00:00Z",
+    updatedBy: "admin:9f2c1a7b3d40",
+  },
+  effectiveTopics: ["disk"],
+});
+const processOff = resolve(newTopicsView, "process");
+assert.equal(processOff.kind, "off");
+assert.deepEqual(
+  surfaceGrantTopics(processOff, "process", true),
+  ["disk", "process"],
+  "开启 process 只加这一面",
+);
+assert.equal(
+  resolve(newTopicsView, "sessions").reason?.includes("升级"),
+  true,
+  "agent 未上报 sessions 时提示要升级 / 平台不支持",
+);
+const processOn = resolve(
+  view({
+    allowedTopics: ["disk", "process"],
+    grant: {
+      inherited: false,
+      topics: ["disk", "process"],
+      updatedAt: "2026-11-01T00:00:00Z",
+      updatedBy: "admin:9f2c1a7b3d40",
+    },
+    effectiveTopics: ["disk", "process"],
+  }),
+  "process",
+);
+assert.equal(processOn.kind, "custom");
+assert.equal(processOn.granted, true);
+assert.equal(processOn.supported, false, "fixture 未上报 process，只作能力提示");
+assert.deepEqual(
+  surfaceGrantTopics(processOn, "process", false),
+  ["disk"],
+  "关闭 process 保留其余面",
+);
+
 // ── 计数与状态 ──────────────────────────────────────────────────────────
 const noQuery = resolve(undefined, "disk");
 assert.equal(

@@ -1,3 +1,9 @@
+import { readFileSync } from "node:fs";
+import {
+  INVESTIGATION_TOPICS,
+  investigationTopicLabel,
+  investigationTopicName,
+} from "../src/lib/investigationTopics";
 import {
   ApiError,
   fetchAgentInvestigationReport,
@@ -239,6 +245,18 @@ async function main() {
   assert(launched.capabilities?.privileged === false, "下发响应也应回带 capabilities（非 root = 部分答案）");
   assert(launched.allowedTopics?.join(",") === "disk", "下发响应也应回带 allowed_topics");
 
+  // ②b 新增题目（process）按 topic 原样下发，没给的参数不出现在 body。
+  recorded = [];
+  await launchAgentInvestigation("agent-x", { topic: "process" });
+  assert(
+    recorded[0].url.endsWith("/api/v1/admin/agents/agent-x/investigations"),
+    `process POST 路径不对：${recorded[0].url}`,
+  );
+  assert(recorded[0].method === "POST", "process POST 方法不对");
+  const processBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
+  assert(processBody.topic === "process", "process 应原样下发");
+  assert(!("top" in processBody), "未给的 top 不应出现在 body");
+
   // ③ GET 单份报告：路径编码
   recorded = [];
   responder = () =>
@@ -384,6 +402,69 @@ async function main() {
     assert(caught instanceof ApiError, `${code} 应抛 ApiError`);
     assert((caught as ApiError).status === status, `${code} 状态应保留`);
     assert((caught as ApiError).code === code, `${code} 稳定码应透传`);
+  }
+
+  // ⑨ 前端词表（授权页 / 调查页共用一份）：与网关词表同源，别缺题也别缺标签。
+  const expectedTopics = [
+    "disk",
+    "load",
+    "accounts",
+    "persistence",
+    "sessions",
+    "packages",
+    "exposure",
+    "telemetry-health",
+    "diagnose",
+    "logins",
+    "process",
+  ];
+  assert(
+    new Set(INVESTIGATION_TOPICS).size === INVESTIGATION_TOPICS.length,
+    "前端词表不应有重复题目",
+  );
+  assert(
+    INVESTIGATION_TOPICS.length === expectedTopics.length,
+    `前端词表题数不对：${INVESTIGATION_TOPICS.join(",")}`,
+  );
+  assert(
+    [...INVESTIGATION_TOPICS].sort().join(",") ===
+      [...expectedTopics].sort().join(","),
+    "前端词表应与网关词表一致",
+  );
+  for (const topic of expectedTopics) {
+    assert(
+      INVESTIGATION_TOPICS.includes(
+        topic as (typeof INVESTIGATION_TOPICS)[number],
+      ),
+      `前端词表缺少题目 ${topic}`,
+    );
+    assert(
+      investigationTopicLabel(topic).includes(topic),
+      `题目 ${topic} 缺少人话标签`,
+    );
+    assert(
+      investigationTopicName(topic).length > 0 &&
+        investigationTopicName(topic) !== topic,
+      `题目 ${topic} 缺少简称`,
+    );
+  }
+  // 两个页面不得再各自维护一份本地 TOPICS（必须从共享模块取）。
+  for (const file of [
+    "InvestigationGrantsPanel.tsx",
+    "SubsystemAgentInvestigationsPage.tsx",
+  ]) {
+    const source = readFileSync(
+      new URL(`../src/components/${file}`, import.meta.url),
+      "utf8",
+    );
+    assert(
+      source.includes('from "../lib/investigationTopics"'),
+      `${file} 应从共享词表模块导入`,
+    );
+    assert(
+      !/const\s+TOPICS\s*=\s*\[/.test(source),
+      `${file} 不应再定义本地 TOPICS 词表`,
+    );
   }
 
   console.log("investigation contract: OK");

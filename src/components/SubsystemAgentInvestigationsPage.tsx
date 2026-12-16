@@ -9,6 +9,11 @@ import {
 import { RateLimitNotice } from "./RateLimitNotice";
 import { CopyButton } from "./CopyButton";
 import { t } from "../i18n";
+import {
+  INVESTIGATION_TOPICS as TOPICS,
+  investigationTopicLabel as topicLabel,
+  type InvestigationTopic,
+} from "../lib/investigationTopics";
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentInvestigationsPage.module.css";
 
@@ -16,47 +21,6 @@ interface SubsystemAgentInvestigationsPageProps {
   children?: React.ReactNode;
 }
 
-/** 网关只认词表里的题目（新增题目要网关 + agentd 两侧一起加）。 */
-const TOPICS = [
-  "disk",
-  "load",
-  "accounts",
-  "persistence",
-  "exposure",
-  "telemetry-health",
-  "diagnose",
-  "logins",
-] as const;
-type InvestigationTopic = (typeof TOPICS)[number];
-
-/** 题目的人话名字（下拉框与提示里同用一份）。 */
-function topicLabel(topic: string): string {
-  if (topic === "disk") {
-    return t("disk（磁盘与文件）", "disk (storage & files)");
-  }
-  if (topic === "load") {
-    return t("load（负载、CPU 与内存）", "load (CPU & memory)");
-  }
-  if (topic === "accounts") {
-    return t("accounts（账号与授权）", "accounts (accounts & privileges)");
-  }
-  if (topic === "persistence") {
-    return t("persistence（开机自启与定时任务）", "persistence (boot & scheduled)");
-  }
-  if (topic === "exposure") {
-    return t("exposure（监听端口与暴露面）", "exposure (listening ports)");
-  }
-  if (topic === "telemetry-health") {
-    return t("telemetry-health（遥测健康）", "telemetry-health (telemetry health)");
-  }
-  if (topic === "diagnose") {
-    return t("diagnose（全量本机诊断）", "diagnose (full local diagnose)");
-  }
-  if (topic === "logins") {
-    return t("logins（登录历史）", "logins (login history)");
-  }
-  return topic;
-}
 
 /**
  * 调查错误码 → 处置建议。
@@ -84,8 +48,8 @@ function investigationErrorAdvice(code: string): string | null {
       );
     case "investigation_unknown_topic":
       return t(
-        "网关不认识这个题目（只认词表里的题目，目前只有 disk）。",
-        "The gateway does not know this topic (only topics in its vocabulary are accepted; currently just disk).",
+        "网关不认识这个题目（只认网关词表里的调查主题）。",
+        "The gateway does not know this topic (only topics in the gateway vocabulary are accepted).",
       );
     case "investigation_bad_params":
       return t(
@@ -240,7 +204,7 @@ interface ReportFinding {
 interface ReportBody {
   verdict: string;
   observedAt: string;
-  /** `false` = 只出证据、不做安全判定（当前只有 `exposure`）。 */
+  /** `false` = 只出证据、不做安全判定（当前 `exposure` / `process`）。 */
   judged: boolean;
   /** 能力边界（快照 / 未覆盖容器 / 非 root…）：不得被当成结论。 */
   limits: string[];
@@ -369,30 +333,30 @@ export function SubsystemAgentInvestigationsPage(
             topic: item,
             selectable: false,
             reason: t(
-              "这台 Agent 没有上报这个调查面（旧 agentd / 未实现）",
-              "this agent has not reported it (old agentd / not implemented)",
+              "这台 Agent 没有上报这个调查面（旧 agentd / 未实现 / 当前平台不支持）",
+              "this agent has not reported it (old agentd / not implemented / unsupported on this platform)",
             ),
           };
         }
         return {
-          topic: item,
-          selectable: false,
-          reason: t(
-            "这台机器未被授权（去「授权 → 调查授权」勾选）",
-            "not granted to this agent (grant it on the Authorization page)",
-          ),
-        };
-      }
-      if (!legacyGateway && !capabilities?.surfaces.includes(item)) {
-        return {
-          topic: item,
-          selectable: false,
-          reason: t(
-            "这台 Agent 没有上报这个调查面（旧 agentd / 未实现）",
-            "this agent has not reported it (old agentd / not implemented)",
-          ),
-        };
-      }
+            topic: item,
+            selectable: false,
+            reason: t(
+              "这台机器未被授权（去「授权 → 调查授权」勾选）",
+              "not granted to this agent (grant it on the Authorization page)",
+            ),
+          };
+        }
+        if (!legacyGateway && !capabilities?.surfaces.includes(item)) {
+          return {
+            topic: item,
+            selectable: false,
+            reason: t(
+              "这台 Agent 没有上报这个调查面（旧 agentd / 未实现 / 当前平台不支持）",
+              "this agent has not reported it (old agentd / not implemented / unsupported on this platform)",
+            ),
+          };
+        }
       return { topic: item, selectable: true, reason: "" };
     });
   }, [view, capabilities, legacyGateway]);
