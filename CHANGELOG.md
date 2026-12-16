@@ -5,6 +5,22 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.65.0-alpha] - 2026-12-17
+
+**调查题词表补齐 `process` / `sessions` / `packages`（issue #6）；采集记录改为自动/手动统一时间线。**
+
+### 新增
+
+- 调查页与调查授权页新增 `process`（进程与扩展事实）、`sessions`（当前会话）、`packages`（软件清单）；
+  配套网关 `0.81.0-alpha` / agentd `0.66.0-alpha`。
+- 前端调查主题词表抽成共享模块 `src/lib/investigationTopics.ts`，授权页与调查页共用同一份题目与标签。
+- 非支持平台上的 Windows 专用调查面（`sessions` / `packages`）会给出明确的不可选原因。
+
+### 变更
+
+- 采集设置页「采集记录」改为自动/手动统一时间线（`/api/v1/admin/harvest/works` 的 `runs`；
+  旧网关缺 `runs` 时回退到 `one_shot`）。
+
 ## [0.64.0-alpha] - 2026-12-15
 
 ### 新增
