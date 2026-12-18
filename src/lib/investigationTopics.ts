@@ -20,6 +20,8 @@ export const INVESTIGATION_TOPICS = [
   "diagnose",
   "logins",
   "process",
+  // 限时观测（WatchFlow）：按网段/端口在一段时间内采集内网会话，到期自动停采。
+  "flow-watch",
 ] as const;
 
 export type InvestigationTopic = (typeof INVESTIGATION_TOPICS)[number];
@@ -68,6 +70,12 @@ export function investigationTopicLabel(topic: string): string {
       "process (processes & extended facts)",
     );
   }
+  if (topic === "flow-watch") {
+    return t(
+      "flow-watch（限时内网流量观测）",
+      "flow-watch (timed internal traffic watch)",
+    );
+  }
   return topic;
 }
 
@@ -85,5 +93,7 @@ export function investigationTopicName(topic: string): string {
   if (topic === "logins") return t("登录历史", "Login history");
   if (topic === "process")
     return t("进程与扩展事实", "Processes & extended facts");
+  if (topic === "flow-watch")
+    return t("限时流量观测", "Timed flow watch");
   return topic;
 }

@@ -17,6 +17,14 @@ import {
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentInvestigationsPage.module.css";
 
+/** 把逗号/空白分隔的 flow-watch 列表输入拆成非空项。 */
+function splitFlowItems(value: string): string[] {
+  return value
+    .split(/[,\s]+/)
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
 interface SubsystemAgentInvestigationsPageProps {
   children?: React.ReactNode;
 }
@@ -285,6 +293,11 @@ export function SubsystemAgentInvestigationsPage(
   const [top, setTop] = useState("10");
   const [source, setSource] = useState("");
   const [since, setSince] = useState("");
+  const [durationSeconds, setDurationSeconds] = useState("");
+  const [cidrs, setCidrs] = useState("");
+  const [ports, setPorts] = useState("");
+  const [ifname, setIfname] = useState("");
+  const [flowWatchError, setFlowWatchError] = useState("");
   const [selectedCommandId, setSelectedCommandId] = useState<string | null>(
     null,
   );
@@ -402,6 +415,51 @@ export function SubsystemAgentInvestigationsPage(
           onSubmit={(event) => {
             event.preventDefault();
             if (effectiveTopic === null) return;
+            if (effectiveTopic === "flow-watch") {
+              const durationText = durationSeconds.trim();
+              const parsedDuration =
+                durationText === "" ? undefined : Number(durationText);
+              if (
+                parsedDuration !== undefined &&
+                (!Number.isInteger(parsedDuration) ||
+                  parsedDuration < 1 ||
+                  parsedDuration > 1800)
+              ) {
+                setFlowWatchError(
+                  t(
+                    "观测时长需为 1..=1800 秒的整数",
+                    "Duration must be an integer in 1..=1800 seconds",
+                  ),
+                );
+                return;
+              }
+              const parsedPorts: number[] = [];
+              for (const item of splitFlowItems(ports)) {
+                const port = Number(item);
+                if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                  setFlowWatchError(
+                    t(
+                      `端口不合法：${item}（需为 1..=65535）`,
+                      `Invalid port: ${item} (expected 1..=65535)`,
+                    ),
+                  );
+                  return;
+                }
+                parsedPorts.push(port);
+              }
+              const parsedCidrs = splitFlowItems(cidrs);
+              setFlowWatchError("");
+              launch.mutate({
+                topic: effectiveTopic,
+                ...(parsedDuration !== undefined
+                  ? { durationSeconds: parsedDuration }
+                  : {}),
+                ...(parsedCidrs.length > 0 ? { cidrs: parsedCidrs } : {}),
+                ...(parsedPorts.length > 0 ? { ports: parsedPorts } : {}),
+                ...(ifname.trim() !== "" ? { ifname: ifname.trim() } : {}),
+              });
+              return;
+            }
             const parsedTop = Number.parseInt(top, 10);
             const parsedSince = Number.parseInt(since, 10);
             launch.mutate({
@@ -478,17 +536,68 @@ export function SubsystemAgentInvestigationsPage(
               </label>
             </>
           ) : null}
-          <label className={`${styles.field} ${styles.fieldNarrow}`}>
-            <span>{t("列前 N 条", "Top N")}</span>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              value={top}
-              onChange={(event) => setTop(event.target.value)}
-              disabled={!hasToken || launch.isPending}
-            />
-          </label>
+          {effectiveTopic === "flow-watch" ? (
+            <>
+              <label className={`${styles.field} ${styles.fieldNarrow}`}>
+                <span>{t("观测时长秒（可空）", "Duration sec (optional)")}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={1800}
+                  value={durationSeconds}
+                  placeholder="600"
+                  onChange={(event) => setDurationSeconds(event.target.value)}
+                  disabled={!hasToken || launch.isPending}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>{t("关注网段（可空）", "CIDRs (optional)")}</span>
+                <input
+                  type="text"
+                  value={cidrs}
+                  placeholder="10.0.0.0/8, 192.168.0.0/16"
+                  onChange={(event) => setCidrs(event.target.value)}
+                  disabled={!hasToken || launch.isPending}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>{t("关注端口（可空）", "Ports (optional)")}</span>
+                <input
+                  type="text"
+                  value={ports}
+                  placeholder="22, 445, 3389"
+                  onChange={(event) => setPorts(event.target.value)}
+                  disabled={!hasToken || launch.isPending}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>{t("限定网卡（可空）", "Interface (optional)")}</span>
+                <input
+                  type="text"
+                  value={ifname}
+                  placeholder="eth0"
+                  onChange={(event) => setIfname(event.target.value)}
+                  disabled={!hasToken || launch.isPending}
+                />
+              </label>
+            </>
+          ) : null}
+          {effectiveTopic === "flow-watch" ? null : (
+            <label className={`${styles.field} ${styles.fieldNarrow}`}>
+              <span>{t("列前 N 条", "Top N")}</span>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={top}
+                onChange={(event) => setTop(event.target.value)}
+                disabled={!hasToken || launch.isPending}
+              />
+            </label>
+          )}
+          {flowWatchError ? (
+            <p className={styles.error}>{flowWatchError}</p>
+          ) : null}
           <button
             type="submit"
             className={styles.primaryButton}

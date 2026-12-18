@@ -257,6 +257,42 @@ async function main() {
   assert(processBody.topic === "process", "process 应原样下发");
   assert(!("top" in processBody), "未给的 top 不应出现在 body");
 
+  // ②c flow-watch：参数名与后端 wire 一致，空数组/未给字段不下发。
+  recorded = [];
+  await launchAgentInvestigation("agent-x", { topic: "flow-watch" });
+  const flowDefaultBody = JSON.parse(recorded[0].body) as Record<
+    string,
+    unknown
+  >;
+  assert(flowDefaultBody.topic === "flow-watch", "flow-watch 应原样下发");
+  assert(
+    !("duration_seconds" in flowDefaultBody) &&
+      !("cidrs" in flowDefaultBody) &&
+      !("ports" in flowDefaultBody) &&
+      !("ifname" in flowDefaultBody),
+    "未给的 flow-watch 参数不应出现在 body",
+  );
+  recorded = [];
+  await launchAgentInvestigation("agent-x", {
+    topic: "flow-watch",
+    durationSeconds: 600,
+    cidrs: ["10.0.0.0/8", "192.168.0.0/16"],
+    ports: [22, 445],
+    ifname: "eth0",
+  });
+  const flowBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
+  assert(flowBody.duration_seconds === 600, "duration_seconds 字段应下发");
+  assert(
+    JSON.stringify(flowBody.cidrs) ===
+      JSON.stringify(["10.0.0.0/8", "192.168.0.0/16"]),
+    "cidrs 字段应下发",
+  );
+  assert(
+    JSON.stringify(flowBody.ports) === JSON.stringify([22, 445]),
+    "ports 字段应下发",
+  );
+  assert(flowBody.ifname === "eth0", "ifname 字段应下发");
+
   // ③ GET 单份报告：路径编码
   recorded = [];
   responder = () =>
@@ -417,6 +453,7 @@ async function main() {
     "diagnose",
     "logins",
     "process",
+    "flow-watch",
   ];
   assert(
     new Set(INVESTIGATION_TOPICS).size === INVESTIGATION_TOPICS.length,

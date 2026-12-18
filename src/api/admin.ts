@@ -5652,6 +5652,14 @@ export interface LaunchInvestigationInput {
   limit?: number;
   /** `logins`：只看命中的来源（IP 或 CIDR）。 */
   source?: string;
+  /** `flow-watch`：限时观测时长（秒，1..=1800；缺省 600）。 */
+  durationSeconds?: number;
+  /** `flow-watch`：关注网段（缺省 RFC1918 + IPv6 ULA）。 */
+  cidrs?: string[];
+  /** `flow-watch`：关注端口（缺省常见横向移动端口）。 */
+  ports?: number[];
+  /** `flow-watch`：限定网卡（缺省全部物理网卡）。 */
+  ifname?: string;
 }
 
 function normalizeInvestigationCommand(
@@ -5916,6 +5924,14 @@ export async function launchAgentInvestigation(
   if (input.limit !== undefined) body.limit = input.limit;
   if (input.source !== undefined && input.source.trim() !== "")
     body.source = input.source.trim();
+  if (input.durationSeconds !== undefined)
+    body.duration_seconds = input.durationSeconds;
+  if (input.cidrs !== undefined && input.cidrs.length > 0)
+    body.cidrs = input.cidrs;
+  if (input.ports !== undefined && input.ports.length > 0)
+    body.ports = input.ports;
+  if (input.ifname !== undefined && input.ifname.trim() !== "")
+    body.ifname = input.ifname.trim();
   const payload = await requestJson<unknown>(
     `/api/v1/admin/agents/${encodeURIComponent(agentId)}/investigations`,
     { method: "POST", body: JSON.stringify(body) },

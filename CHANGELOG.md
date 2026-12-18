@@ -5,6 +5,17 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.66.0-alpha] - 2026-12-18
+
+### 新增
+
+- 调查页与调查授权页新增 `flow-watch`（限时内网流量观测）：支持填写观测时长
+  `duration_seconds`、关注网段 `cidrs`、关注端口 `ports` 与限定网卡 `ifname`，并校验基础格式。
+
+### 依赖
+
+- 需网关 `≥ 0.84.0-alpha` 与 agentd `≥ 0.69.0-alpha`（`flow-watch` 调查题目）。
+
 ## [0.65.0-alpha] - 2026-12-17
 
 **调查题词表补齐 `process` / `sessions` / `packages`（issue #6）；采集记录改为自动/手动统一时间线。**
