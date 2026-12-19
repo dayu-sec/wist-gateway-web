@@ -6,7 +6,9 @@ import {
   fetchKnowledgePackages,
   normalizeKnowledge,
   normalizeKnowledgeLocks,
+  normalizeKnowledgeLocksReconcile,
   normalizeKnowledgePackage,
+  reconcileKnowledgeLocks,
   recordKnowledgePackage,
   setAdminApiToken,
   type KnowledgeView,
@@ -687,5 +689,120 @@ if (
 ) {
   throw new Error("pickKnowledgeArtifact must match the extension case-insensitively");
 }
+
+// ── ⑦ 目录版本对齐（`POST …/knowledge/locks:reconcile`）─────────────────────────
+responder = () =>
+  json({
+    active_catalog_version: 37,
+    dry_run: true,
+    allow_expand: false,
+    total: 2,
+    applied: 0,
+    same: 1,
+    narrowed: 0,
+    expanded: 1,
+    failed: 0,
+    items: [
+      {
+        work_id: "work-a",
+        agent_id: "agent-a",
+        family: "HostMetrics",
+        from_catalog_version: 33,
+        to_catalog_version: 37,
+        action: "same",
+        applied: false,
+        added_units: [],
+        removed_units: [],
+        changed_units: [],
+        reason: null,
+      },
+      {
+        work_id: "work-b",
+        agent_id: "agent-b",
+        family: "NetworkFlow",
+        from_catalog_version: 30,
+        to_catalog_version: 37,
+        action: "expanded",
+        applied: false,
+        added_units: ["linux-internal-flow"],
+        removed_units: [],
+        changed_units: [],
+        reason: "范围有新增/变更",
+      },
+    ],
+  });
+recorded = [];
+const reconcile = await reconcileKnowledgeLocks();
+check(recorded.length === 1, "reconcileKnowledgeLocks 必须只发一次请求");
+check(
+  recorded[0].url === "/api/v1/admin/knowledge/locks:reconcile",
+  `目录对齐路径不对：${recorded[0].url}`,
+);
+check(recorded[0].method === "POST", "目录对齐必须是 POST");
+check(
+  recorded[0].authorization === "Bearer admin-token-under-test",
+  "目录对齐凭据必须走 Authorization Header",
+);
+const reconcileBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
+check(
+  reconcileBody.dry_run === true && reconcileBody.allow_expand === false,
+  `目录对齐缺省必须先预演且不允许扩张：${recorded[0].body}`,
+);
+check(
+  reconcile.activeCatalogVersion === 37 &&
+    reconcile.dryRun === true &&
+    reconcile.allowExpand === false &&
+    reconcile.total === 2 &&
+    reconcile.expanded === 1 &&
+    reconcile.items[0].workId === "work-a" &&
+    reconcile.items[0].fromCatalogVersion === 33 &&
+    reconcile.items[1].addedUnits[0] === "linux-internal-flow" &&
+    reconcile.items[1].reason === "范围有新增/变更",
+  "目录对齐响应没有归一化",
+);
+
+// 显式 apply（dry_run:false）才允许写库；allow_expand 与过滤条件也显式带上。
+recorded = [];
+await reconcileKnowledgeLocks({
+  dryRun: false,
+  allowExpand: true,
+  agentId: "agent-a",
+  family: "HostMetrics",
+});
+const applyBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
+check(
+  applyBody.dry_run === false &&
+    applyBody.allow_expand === true &&
+    applyBody.agent_id === "agent-a" &&
+    applyBody.family === "HostMetrics",
+  `显式 apply 的请求体不对：${recorded[0].body}`,
+);
+// 缺省的 dry_run:true / allow_expand:false 请求里不能把可选过滤字段发成空串。
+recorded = [];
+await reconcileKnowledgeLocks({});
+const defaultBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
+check(
+  defaultBody.agent_id === undefined && defaultBody.family === undefined,
+  `未指定的过滤条件不该出现在请求体：${recorded[0].body}`,
+);
+
+// 形状漂移必须显式失败（缺 items 不能读成空列表）。
+let rejectedMissingItems = false;
+try {
+  normalizeKnowledgeLocksReconcile({
+    active_catalog_version: 37,
+    dry_run: true,
+    allow_expand: false,
+    total: 0,
+    applied: 0,
+    same: 0,
+    narrowed: 0,
+    expanded: 0,
+    failed: 0,
+  });
+} catch {
+  rejectedMissingItems = true;
+}
+check(rejectedMissingItems, "缺 items 键必须显式失败");
 
 console.log("knowledge contract test passed");

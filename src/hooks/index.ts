@@ -66,6 +66,8 @@ import {
   fetchKnowledge,
   fetchKnowledgeLocks,
   fetchKnowledgePackages,
+  reconcileKnowledgeLocks,
+  type ReconcileKnowledgeLocksCommand,
   fetchPipelineTopology,
   fetchRegisteredAgents,
   fetchRolloutPlan,
@@ -1688,6 +1690,21 @@ export function useKnowledgeLocks() {
     queryFn: fetchKnowledgeLocks,
     enabled,
     retry: knowledgeRetry,
+  });
+}
+
+/**
+ * 目录版本对齐（预演 / 应用）。只有真正写库（`dryRun: false`）才失效知识库查询；
+ * 预演不改任何状态，没必要刷新。
+ */
+export function useReconcileKnowledgeLocks() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (command: ReconcileKnowledgeLocksCommand) =>
+      reconcileKnowledgeLocks(command),
+    onSuccess: (result) => {
+      if (!result.dryRun) invalidateKnowledge(queryClient);
+    },
   });
 }
 

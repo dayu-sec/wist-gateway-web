@@ -5164,6 +5164,47 @@ export interface KnowledgeLockView {
   works: number;
 }
 
+/** 目录对齐的一项结果（`POST …/knowledge/locks:reconcile` 的 `items[]`）。 */
+export interface KnowledgeLockReconcileItem {
+  workId: string;
+  agentId: string;
+  family: string;
+  fromCatalogVersion: number;
+  toCatalogVersion: number;
+  /** `same` | `narrowed` | `expanded` | `failed` */
+  action: string;
+  applied: boolean;
+  addedUnits: string[];
+  removedUnits: string[];
+  changedUnits: string[];
+  reason: string | null;
+}
+
+/** 目录对齐的结果报告。缺省 `dryRun: true`（只报告，不写库）。 */
+export interface KnowledgeLocksReconcileView {
+  activeCatalogVersion: number;
+  dryRun: boolean;
+  allowExpand: boolean;
+  total: number;
+  applied: number;
+  same: number;
+  narrowed: number;
+  expanded: number;
+  failed: number;
+  items: KnowledgeLockReconcileItem[];
+}
+
+/** 目录对齐命令（`POST …/knowledge/locks:reconcile`）。 */
+export interface ReconcileKnowledgeLocksCommand {
+  /** 只出报告不写库。缺省 `true`：预演后再显式传 `false` 才落地。 */
+  dryRun?: boolean;
+  /** 是否同时应用「范围扩张」项。缺省 `false`：保留旧锁、等人确认。 */
+  allowExpand?: boolean;
+  agentId?: string;
+  family?: string;
+  requestedBy?: string;
+}
+
 /** 录入一个知识库包。`activate` 缺省 `false`（录入 ≠ 生效）。 */
 export interface RecordKnowledgePackageCommand {
   /** `https://…` 链接，或**容器内**绝对路径（宿主路径容器里看不见）。 */
@@ -5452,6 +5493,126 @@ export function normalizeKnowledgeLocks(payload: unknown): KnowledgeLocksView {
   };
 }
 
+/** `POST …/knowledge/locks:reconcile` 的解析。 */
+export function normalizeKnowledgeLocksReconcile(
+  payload: unknown,
+): KnowledgeLocksReconcileView {
+  const record = requiredRecord(payload, "knowledgeLocksReconcile");
+  const at = "knowledgeLocksReconcile";
+  return {
+    activeCatalogVersion: requiredNumber(
+      presentField(
+        record,
+        ["active_catalog_version", "activeCatalogVersion"],
+        `${at}.activeCatalogVersion`,
+      ),
+      `${at}.activeCatalogVersion`,
+    ),
+    dryRun: requiredBoolean(
+      presentField(record, ["dry_run", "dryRun"], `${at}.dryRun`),
+      `${at}.dryRun`,
+    ),
+    allowExpand: requiredBoolean(
+      presentField(record, ["allow_expand", "allowExpand"], `${at}.allowExpand`),
+      `${at}.allowExpand`,
+    ),
+    total: requiredNumber(
+      presentField(record, ["total"], `${at}.total`),
+      `${at}.total`,
+    ),
+    applied: requiredNumber(
+      presentField(record, ["applied"], `${at}.applied`),
+      `${at}.applied`,
+    ),
+    same: requiredNumber(
+      presentField(record, ["same"], `${at}.same`),
+      `${at}.same`,
+    ),
+    narrowed: requiredNumber(
+      presentField(record, ["narrowed"], `${at}.narrowed`),
+      `${at}.narrowed`,
+    ),
+    expanded: requiredNumber(
+      presentField(record, ["expanded"], `${at}.expanded`),
+      `${at}.expanded`,
+    ),
+    failed: requiredNumber(
+      presentField(record, ["failed"], `${at}.failed`),
+      `${at}.failed`,
+    ),
+    items: requiredArray(
+      presentField(record, ["items"], `${at}.items`),
+      `${at}.items`,
+    ).map((entry, index) => {
+      const itemAt = `${at}.items[${index}]`;
+      const item = requiredRecord(entry, itemAt);
+      return {
+        workId: requiredString(
+          presentField(item, ["work_id", "workId"], `${itemAt}.workId`),
+          `${itemAt}.workId`,
+        ),
+        agentId: requiredString(
+          presentField(item, ["agent_id", "agentId"], `${itemAt}.agentId`),
+          `${itemAt}.agentId`,
+        ),
+        family: requiredString(
+          presentField(item, ["family"], `${itemAt}.family`),
+          `${itemAt}.family`,
+        ),
+        fromCatalogVersion: requiredNumber(
+          presentField(
+            item,
+            ["from_catalog_version", "fromCatalogVersion"],
+            `${itemAt}.fromCatalogVersion`,
+          ),
+          `${itemAt}.fromCatalogVersion`,
+        ),
+        toCatalogVersion: requiredNumber(
+          presentField(
+            item,
+            ["to_catalog_version", "toCatalogVersion"],
+            `${itemAt}.toCatalogVersion`,
+          ),
+          `${itemAt}.toCatalogVersion`,
+        ),
+        action: requiredString(
+          presentField(item, ["action"], `${itemAt}.action`),
+          `${itemAt}.action`,
+        ),
+        applied: requiredBoolean(
+          presentField(item, ["applied"], `${itemAt}.applied`),
+          `${itemAt}.applied`,
+        ),
+        addedUnits: requiredStringArray(
+          presentField(
+            item,
+            ["added_units", "addedUnits"],
+            `${itemAt}.addedUnits`,
+          ),
+          `${itemAt}.addedUnits`,
+        ),
+        removedUnits: requiredStringArray(
+          presentField(
+            item,
+            ["removed_units", "removedUnits"],
+            `${itemAt}.removedUnits`,
+          ),
+          `${itemAt}.removedUnits`,
+        ),
+        changedUnits: requiredStringArray(
+          presentField(
+            item,
+            ["changed_units", "changedUnits"],
+            `${itemAt}.changedUnits`,
+          ),
+          `${itemAt}.changedUnits`,
+        ),
+        reason: nullableStringField(item, ["reason"], `${itemAt}.reason`),
+      };
+    }),
+  };
+}
+
 /** 当前生效的知识库内容（空载时回 `configured: false`，**不是 503**）。 */
 export async function fetchKnowledge(): Promise<KnowledgeView> {
   const payload = await requestJson<unknown>("/api/v1/admin/knowledge");
@@ -5528,6 +5689,31 @@ export async function activateKnowledgePackage(
 export async function fetchKnowledgeLocks(): Promise<KnowledgeLocksView> {
   const payload = await requestJson<unknown>("/api/v1/admin/knowledge/locks");
   return normalizeKnowledgeLocks(payload);
+}
+
+/**
+ * **目录版本对齐**：把锁在旧版目录的常驻工作按当前生效目录重算。
+ *
+ * 缺省 `dryRun: true`（只出报告）；等价/收缩项在 `dryRun: false` 时自动应用，
+ * 范围扩张项默认保留、需要单独确认（`allowExpand`）。
+ */
+export async function reconcileKnowledgeLocks(
+  command: ReconcileKnowledgeLocksCommand = {},
+): Promise<KnowledgeLocksReconcileView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/knowledge/locks:reconcile",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        dry_run: command.dryRun ?? true,
+        allow_expand: command.allowExpand ?? false,
+        agent_id: command.agentId,
+        family: command.family,
+        requested_by: command.requestedBy,
+      }),
+    },
+  );
+  return normalizeKnowledgeLocksReconcile(payload);
 }
 
 // ── 一次性调查（`investigate`）───────────────────────────────────────────────

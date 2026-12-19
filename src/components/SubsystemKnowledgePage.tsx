@@ -1,12 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import { isRateLimitedError, type ResolvedGitHubRelease } from "../api";
+import {
+  isRateLimitedError,
+  type KnowledgeLocksReconcileView,
+  type ResolvedGitHubRelease,
+} from "../api";
 import {
   useActivateKnowledgePackage,
   useContentCatalog,
   useKnowledge,
   useKnowledgeLocks,
   useKnowledgePackages,
+  useReconcileKnowledgeLocks,
   useRecordKnowledgePackage,
   useResolveCosPath,
   useResolveGitHubRelease,
@@ -79,6 +84,13 @@ export function SubsystemKnowledgePage() {
   const catalog = useContentCatalog();
   const record = useRecordKnowledgePackage();
   const activate = useActivateKnowledgePackage();
+  const reconcile = useReconcileKnowledgeLocks();
+  const [reconcileResult, setReconcileResult] =
+    useState<KnowledgeLocksReconcileView | null>(null);
+  const reconcileDryRunning =
+    reconcile.isPending && reconcile.variables?.dryRun === true;
+  const reconcileApplying =
+    reconcile.isPending && reconcile.variables?.dryRun === false;
   const githubResolve = useResolveGitHubRelease();
   const cosResolve = useResolveCosPath();
 
@@ -235,7 +247,20 @@ export function SubsystemKnowledgePage() {
           reason: pending.kind === "rollback" ? "rollback" : "activate",
         },
       },
-      { onSuccess: () => setPending(null) },
+      {
+        onSuccess: () => {
+          setPending(null);
+          // 换版后旧的对齐报告不再对应当前目录版本，清掉。
+          setReconcileResult(null);
+        },
+      },
+    );
+  }
+
+  function runReconcile(dryRun: boolean) {
+    reconcile.mutate(
+      { dryRun, allowExpand: false },
+      { onSuccess: (view) => setReconcileResult(view) },
     );
   }
 
@@ -546,7 +571,8 @@ export function SubsystemKnowledgePage() {
                 </section>
 
                 {/* ② 锁在旧版目录的工作（§8.3）：换版不追改在跑的工作，所以要看得见 */}
-                {locks.data && lockedWorkTotal(locks.data) > 0 ? (
+                {locks.data &&
+                (lockedWorkTotal(locks.data) > 0 || reconcileResult) ? (
                   <section
                     className={styles.card}
                     aria-labelledby="knowledge-locks"
@@ -562,14 +588,20 @@ export function SubsystemKnowledgePage() {
                     <div className={styles.lockBody}>
                       <div className={styles.lockTotal}>
                         {locks.data.activeCatalogVersion !== null
-                          ? t(
-                              "共 {n} 件常驻工作锁在旧版目录上（当前生效目录版本：{version}）",
-                              "{n} standing work items are locked to an older catalog (active catalog version: {version})",
-                              {
-                                n: lockedWorkTotal(locks.data),
-                                version: locks.data.activeCatalogVersion,
-                              },
-                            )
+                          ? lockedWorkTotal(locks.data) > 0
+                            ? t(
+                                "共 {n} 件常驻工作锁在旧版目录上（当前生效目录版本：{version}）",
+                                "{n} standing work items are locked to an older catalog (active catalog version: {version})",
+                                {
+                                  n: lockedWorkTotal(locks.data),
+                                  version: locks.data.activeCatalogVersion,
+                                },
+                              )
+                            : t(
+                                "全部工作都已对齐到当前目录版本（{version}）",
+                                "All work is aligned to the active catalog version ({version})",
+                                { version: locks.data.activeCatalogVersion },
+                              )
                           : t(
                               "共 {n} 件常驻工作锁在旧版目录上",
                               "{n} standing work items are locked to an older catalog",
@@ -604,6 +636,134 @@ export function SubsystemKnowledgePage() {
                           </li>
                         )}
                       </ul>
+                      <div className={styles.lockActions}>
+                        <button
+                          type="button"
+                          className={styles.secondaryButton}
+                          onClick={() => runReconcile(true)}
+                          disabled={reconcile.isPending}
+                        >
+                          {reconcileDryRunning
+                            ? t("正在对比…", "Comparing…")
+                            : t(
+                                "对齐到当前目录（预演）",
+                                "Reconcile to active catalog (dry run)",
+                              )}
+                        </button>
+                      </div>
+                      {reconcileResult ? (
+                        <div className={styles.lockResult} role="status">
+                          <div className={styles.lockTotal}>
+                            {reconcileResult.dryRun
+                              ? t(
+                                  "预演：共 {total} 件旧锁工作 —— 等价 {same} / 收缩 {narrowed} / 需确认 {expanded} / 失败 {failed}",
+                                  "Dry run: {total} works locked to older catalogs — same {same} / narrowed {narrowed} / needs confirmation {expanded} / failed {failed}",
+                                  {
+                                    total: reconcileResult.total,
+                                    same: reconcileResult.same,
+                                    narrowed: reconcileResult.narrowed,
+                                    expanded: reconcileResult.expanded,
+                                    failed: reconcileResult.failed,
+                                  },
+                                )
+                              : t(
+                                  "已对齐：共 {total} 件，已应用 {applied} 件；仍需确认 {expanded} / 失败 {failed}",
+                                  "Reconciled: {total} works, {applied} applied; {expanded} need confirmation / {failed} failed",
+                                  {
+                                    total: reconcileResult.total,
+                                    applied: reconcileResult.applied,
+                                    expanded: reconcileResult.expanded,
+                                    failed: reconcileResult.failed,
+                                  },
+                                )}
+                          </div>
+                          {reconcileResult.dryRun ? (
+                            <div className={styles.lockActions}>
+                              {reconcileResult.same +
+                                reconcileResult.narrowed >
+                              0 ? (
+                                <button
+                                  type="button"
+                                  className={styles.primaryButton}
+                                  onClick={() => runReconcile(false)}
+                                  disabled={reconcile.isPending}
+                                >
+                                  {reconcileApplying
+                                    ? t("正在应用…", "Applying…")
+                                    : t(
+                                        "应用等价/收缩项（{n}）",
+                                        "Apply same/narrowed ({n})",
+                                        {
+                                          n:
+                                            reconcileResult.same +
+                                            reconcileResult.narrowed,
+                                        },
+                                      )}
+                                </button>
+                              ) : (
+                                <span className={styles.lockWorks}>
+                                  {t(
+                                    "没有可自动应用项（等价/收缩为 0）",
+                                    "Nothing can be applied automatically (same/narrowed = 0)",
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                          ) : null}
+                          {reconcileResult.items.some(
+                            (item) =>
+                              item.action === "expanded" ||
+                              item.action === "failed",
+                          ) ? (
+                            <ul className={styles.lockList}>
+                              {reconcileResult.items
+                                .filter(
+                                  (item) =>
+                                    item.action === "expanded" ||
+                                    item.action === "failed",
+                                )
+                                .map((item) => (
+                                  <li
+                                    key={item.workId}
+                                    className={styles.lockRow}
+                                  >
+                                    <span className={styles.lockVersion}>
+                                      {`${item.agentId} · ${item.family}`}
+                                    </span>
+                                    <span className={styles.lockWorks}>
+                                      {item.action === "expanded"
+                                        ? t(
+                                            "范围扩张，需确认（新增 {added} / 移除 {removed} / 变更 {changed}）",
+                                            "Scope expansion needs confirmation (added {added} / removed {removed} / changed {changed})",
+                                            {
+                                              added:
+                                                item.addedUnits.join(", ") ||
+                                                "—",
+                                              removed:
+                                                item.removedUnits.join(", ") ||
+                                                "—",
+                                              changed:
+                                                item.changedUnits.join(", ") ||
+                                                "—",
+                                            },
+                                          )
+                                        : t(
+                                            "派生失败：{reason}",
+                                            "Derivation failed: {reason}",
+                                            { reason: item.reason ?? "—" },
+                                          )}
+                                    </span>
+                                  </li>
+                                ))}
+                            </ul>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {reconcile.isError ? (
+                        <div className={styles.errorBanner} role="alert">
+                          {knowledgeActionErrorMessage(reconcile.error, "对齐")}
+                        </div>
+                      ) : null}
                     </div>
                   </section>
                 ) : null}
