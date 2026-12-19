@@ -4,6 +4,7 @@ import {
   investigationTopicLabel,
   investigationTopicName,
 } from "../src/lib/investigationTopics";
+import { buildInvestigationLaunchInput } from "../src/lib/investigationLaunch";
 import {
   ApiError,
   fetchAgentInvestigationReport,
@@ -462,6 +463,67 @@ async function main() {
       `${file} 不应再定义本地 TOPICS 词表`,
     );
   }
+
+  // 按题面构造参数：无参数题目绝不附带 top/path 等跨题参数（网关按题面校验，直接 400）。
+  for (const topic of [
+    "load",
+    "accounts",
+    "persistence",
+    "exposure",
+    "telemetry-health",
+  ] as const) {
+    const input = buildInvestigationLaunchInput({
+      topic,
+      path: "/var",
+      top: "10",
+      source: "10.0.0.0/24",
+      since: "1700000000",
+    });
+    assert(
+      JSON.stringify(input) === JSON.stringify({ topic }),
+      `${topic} 不应携带任何参数：${JSON.stringify(input)}`,
+    );
+  }
+  const diskInput = buildInvestigationLaunchInput({
+    topic: "disk",
+    path: " /var ",
+    top: "5",
+    source: "10.0.0.0/24",
+    since: "1700000000",
+  });
+  assert(
+    JSON.stringify(diskInput) ===
+      JSON.stringify({ topic: "disk", path: "/var", top: 5 }),
+    `disk 只应带 path/top：${JSON.stringify(diskInput)}`,
+  );
+  const loginsInput = buildInvestigationLaunchInput({
+    topic: "logins",
+    path: "/var",
+    top: "20",
+    source: " 10.0.0.0/24 ",
+    since: "1700000000",
+  });
+  assert(
+    JSON.stringify(loginsInput) ===
+      JSON.stringify({
+        topic: "logins",
+        limit: 20,
+        source: "10.0.0.0/24",
+        since: 1700000000,
+      }),
+    `logins 只应带 limit/source/since：${JSON.stringify(loginsInput)}`,
+  );
+  const emptyDisk = buildInvestigationLaunchInput({
+    topic: "disk",
+    path: "  ",
+    top: "",
+    source: "",
+    since: "",
+  });
+  assert(
+    JSON.stringify(emptyDisk) === JSON.stringify({ topic: "disk" }),
+    `空表单不应带空串参数：${JSON.stringify(emptyDisk)}`,
+  );
 
   console.log("investigation contract: OK");
 }

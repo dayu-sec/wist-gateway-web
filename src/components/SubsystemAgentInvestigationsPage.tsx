@@ -15,6 +15,7 @@ import {
   investigationTopicName as topicName,
   type InvestigationTopic,
 } from "../lib/investigationTopics";
+import { buildInvestigationLaunchInput } from "../lib/investigationLaunch";
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentInvestigationsPage.module.css";
 
@@ -30,7 +31,10 @@ interface SubsystemAgentInvestigationsPageProps {
  * 403 要改网关配置，409 要升级 / 提权 agent，429 要等额度，404 是保留期或还没落盘。
  * （码由 `wist-gateway` 的 `src/api/codes.rs` 定义。）
  */
-function investigationErrorAdvice(code: string): string | null {
+function investigationErrorAdvice(
+  code: string,
+  detail?: string | null,
+): string | null {
   switch (code) {
     case "investigation_not_allowed":
       return t(
@@ -58,10 +62,14 @@ function investigationErrorAdvice(code: string): string | null {
         "This topic has moved out of the investigation channel: self-check, host inventory, timed watch and process facts each have their own entry.",
       );
     case "investigation_bad_params":
-      return t(
-        "参数不合法（路径必须是绝对路径且不含 ..；条目 / 深度 / 时长由网关与 agentd 夹紧）。",
-        "Invalid parameters (the path must be absolute and free of ..; count / depth / duration are clamped by the gateway and agentd).",
-      );
+      return detail
+        ? t("参数不合法：{detail}", "Invalid parameters: {detail}", {
+            detail,
+          })
+        : t(
+            "参数不合法（路径必须是绝对路径且不含 ..；条目 / 深度 / 时长由网关与 agentd 夹紧）。",
+            "Invalid parameters (the path must be absolute and free of ..; count / depth / duration are clamped by the gateway and agentd).",
+          );
     case "investigation_report_not_found":
       return t(
         "报告不在可见范围内：可能还没落盘（数据面回传要几十秒），或已超出保留期（[investigations] report_retention_days）。",
@@ -83,7 +91,9 @@ function isUnknownAgentError(error: unknown): boolean {
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     // 调查专属码先看：它们各自的“人该做什么”完全不同（403 改配置 / 409 升级 / 429 等额度）。
-    const advice = error.code ? investigationErrorAdvice(error.code) : null;
+    const advice = error.code
+      ? investigationErrorAdvice(error.code, error.detail)
+      : null;
     if (advice) return advice;
     if (error.status === 401)
       return t(
@@ -124,7 +134,9 @@ function actionErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     // 上送额度 429 与“鉴权失败太多” 429 同状态码：必须先按 `code` 分开，否则会把“等额度”
     // 说成“token 错了”。
-    const advice = error.code ? investigationErrorAdvice(error.code) : null;
+    const advice = error.code
+      ? investigationErrorAdvice(error.code, error.detail)
+      : null;
     if (advice) return advice;
     if (error.status === 400) {
       return error.detail
@@ -401,20 +413,15 @@ export function SubsystemAgentInvestigationsPage(
           onSubmit={(event) => {
             event.preventDefault();
             if (effectiveTopic === null) return;
-            const parsedTop = Number.parseInt(top, 10);
-            const parsedSince = Number.parseInt(since, 10);
-            launch.mutate({
-              topic: effectiveTopic,
-              path: path.trim() === "" ? undefined : path.trim(),
-              top: Number.isFinite(parsedTop) ? parsedTop : undefined,
-              ...(effectiveTopic === "logins"
-                ? {
-                    limit: Number.isFinite(parsedTop) ? parsedTop : undefined,
-                    source: source.trim() === "" ? undefined : source.trim(),
-                    since: Number.isFinite(parsedSince) ? parsedSince : undefined,
-                  }
-                : {}),
-            });
+            launch.mutate(
+              buildInvestigationLaunchInput({
+                topic: effectiveTopic,
+                path,
+                top,
+                source,
+                since,
+              }),
+            );
           }}
         >
           <div className={styles.topicBlock}>
@@ -487,17 +494,23 @@ export function SubsystemAgentInvestigationsPage(
               </label>
             </>
           ) : null}
-          <label className={`${styles.field} ${styles.fieldNarrow}`}>
-            <span>{t("列前 N 条", "Top N")}</span>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              value={top}
-              onChange={(event) => setTop(event.target.value)}
-              disabled={!hasToken || launch.isPending}
-            />
-          </label>
+          {effectiveTopic === "disk" || effectiveTopic === "logins" ? (
+            <label className={`${styles.field} ${styles.fieldNarrow}`}>
+              <span>
+                {effectiveTopic === "logins"
+                  ? t("每节最多 N 条", "Max rows per section")
+                  : t("列前 N 条", "Top N")}
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={effectiveTopic === "logins" ? 200 : 50}
+                value={top}
+                onChange={(event) => setTop(event.target.value)}
+                disabled={!hasToken || launch.isPending}
+              />
+            </label>
+          ) : null}
           <button
             type="submit"
             className={styles.primaryButton}
