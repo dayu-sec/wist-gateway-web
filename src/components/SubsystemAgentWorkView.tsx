@@ -936,6 +936,17 @@ function StandingWorkCard({
                   "{n} selected units",
                   { n: work.selectionBasis.selectedUnits.length },
                 )}
+                {work.selectionBasis.selectedUnitOrigins.length > 0
+                  ? t(
+                      " · 单元来源 {list}",
+                      " · unit origins {list}",
+                      {
+                        list: work.selectionBasis.selectedUnitOrigins
+                          .map((item) => `${item.unitId}=${item.origin}`)
+                          .join(", "),
+                      },
+                    )
+                  : ""}
                 {work.selectionBasis.excludedUnits.length > 0
                   ? t(
                       " · 排除 {list}",

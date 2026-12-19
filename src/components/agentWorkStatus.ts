@@ -125,7 +125,11 @@ export function collectionToneOf(collection: AgentLocalCollectionView): WorkTone
 export function collectionIsBroken(
   collection: AgentLocalCollectionView,
 ): boolean {
-  return collection.result === "failure" || collection.result === "partial";
+  if (collection.result) {
+    return collection.result === "failure" || collection.result === "partial";
+  }
+  // 旧 agentd 只有 `status`：failed / degraded 仍是故障，不能因为缺 `result` 就当正常。
+  return collection.status === "failed" || collection.status === "degraded";
 }
 
 /** 「本机没有这个路径」的来源（agentd 报 `missing_input`）：**不适用**，不是故障。

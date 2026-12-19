@@ -24,8 +24,11 @@ import {
   collectedLogFiles,
   collectionAbsentPaths,
   collectionDetailText,
+  collectionIsBroken,
+  collectionLabelOf,
   collectionStatusLabel,
   collectionStatusTone,
+  collectionToneOf,
   driftingCount,
   driftingCountAt,
   duplicatedCollectedPaths,
@@ -52,7 +55,7 @@ import {
   baselineClassForPlatform,
   effectiveMachineClassForHost,
 } from "../src/components/agentWorkStatus";
-import type { StandingWork } from "../src/types";
+import type { AgentLocalCollectionView, StandingWork } from "../src/types";
 
 // 契约测试：管理面「Agent 工作」（模型 `Control.Agent.Work` 的查看 + 授权/暂停/恢复/撤回）。
 //
@@ -423,6 +426,32 @@ assert(
   collectionStatusTone("future_state") === "unknown",
   "unknown status must use the neutral tone",
 );
+
+// D10：新字段优先，旧三态兼容（缺 result 时 failed/degraded 仍算故障）。
+const collectionView = (
+  overrides: Partial<AgentLocalCollectionView>,
+): AgentLocalCollectionView => ({
+  prerequisites: "ready",
+  result: "success",
+  reasons: null,
+  status: "ok",
+  observedAt: "2026-09-26T08:00:00Z",
+  detail: "",
+  ...overrides,
+});
+const legacyFailed = collectionView({ result: null, status: "failed" });
+assert(collectionIsBroken(legacyFailed), "legacy failed must still be broken");
+assert(collectionToneOf(legacyFailed) === "crit", "legacy failed tone");
+assert(
+  collectionLabelOf(legacyFailed) === collectionStatusLabel("failed"),
+  "legacy label fallback broken",
+);
+const newPartial = collectionView({ result: "partial", status: "failed" });
+assert(collectionIsBroken(newPartial), "partial must be broken");
+assert(collectionToneOf(newPartial) === "warn", "partial tone");
+const newSuccess = collectionView({ result: "success", status: "failed" });
+assert(!collectionIsBroken(newSuccess), "new result wins over legacy status");
+assert(collectionToneOf(newSuccess) === "ok", "new success tone");
 
 // detail 是加性字段：缺了就按空串（ok 时本来就该没有话说）。
 const noDetail = normalizeAgentWorkView(
@@ -2103,7 +2132,11 @@ const withOrigins = normalizeAgentWorkView(
           facts_used: [
             { source: "resource", key: "container", value: "postgres" },
           ],
-          selected_units: ["linux-db-service"],
+          selected_units: ["linux-db-service", "application-log-myproj"],
+          selected_unit_origins: [
+            { unit_id: "linux-db-service", origin: "curated" },
+            { unit_id: "application-log-myproj", origin: "host_config" },
+          ],
           excluded_units: [
             { unit_id: "linux-watch-flow", reason_code: "match_unsatisfied", condition: "installed:nginx" },
           ],
@@ -2139,6 +2172,12 @@ assert(
 assert(
   withOriginsWork.selectionBasis?.excludedUnits[0]?.unitId === "linux-watch-flow",
   "selection_basis.excluded_units was not normalized",
+);
+assert(
+  withOriginsWork.selectionBasis?.selectedUnitOrigins[0]?.unitId === "linux-db-service" &&
+    withOriginsWork.selectionBasis?.selectedUnitOrigins[0]?.origin === "curated" &&
+    withOriginsWork.selectionBasis?.selectedUnitOrigins[1]?.origin === "host_config",
+  "selection_basis.selected_unit_origins was not normalized",
 );
 
 // 旧网关：没有新字段时从 updated_by 推断授权来源，缺失的选中依据保持 null。

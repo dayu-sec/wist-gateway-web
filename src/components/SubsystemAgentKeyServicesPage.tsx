@@ -22,7 +22,13 @@ import {
 } from "../lib/keyService";
 import type { KeyServiceCollectionTone } from "../lib/keyService";
 import { useRowSelection } from "../lib/rowSelection";
-import { collectionDetailText, collectionStatusLabel, standingStatusLabel } from "./agentWorkStatus";
+import {
+  collectionDetailText,
+  collectionLabelOf,
+  collectionToneOf,
+  standingStatusLabel,
+} from "./agentWorkStatus";
+import type { WorkTone } from "./agentWorkStatus";
 import {
   groupKeyServicesByFamily,
   keyServiceInstanceLabel,
@@ -149,12 +155,14 @@ export function SubsystemAgentKeyServicesPage() {
   // 实测优先，`collection` 只在旧网关没上报时回落。
   const faceGroups = useMemo(() => groupKeyServicesByFamily(rows), [rows]);
 
-  const collectionChip = (status: string) =>
-    status === "failed"
+  const collectionChip = (tone: WorkTone) =>
+    tone === "crit"
       ? styles.chipCrit
-      : status === "degraded"
+      : tone === "warn"
         ? styles.chipWarn
-        : styles.chipOk;
+        : tone === "ok"
+          ? styles.chipOk
+          : styles.chipMuted;
 
   const decide = (action: "grant" | "deny" | "inherit", keys: string[]) => {
     if (keys.length === 0) return;
@@ -544,9 +552,9 @@ export function SubsystemAgentKeyServicesPage() {
                           <span className={styles.chipMuted}>
                             {standingStatusLabel(info.status)}
                           </span>
-                          {collection?.status ? (
-                            <span className={collectionChip(collection.status)}>
-                              {collectionStatusLabel(collection.status)}
+                          {collection ? (
+                            <span className={collectionChip(collectionToneOf(collection))}>
+                              {collectionLabelOf(collection)}
                             </span>
                           ) : null}
                         </>

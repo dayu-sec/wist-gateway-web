@@ -3897,6 +3897,25 @@ function normalizeSelectionBasis(payload: unknown): SelectionBasisView | null {
       record.selected_units ?? record.selectedUnits ?? [],
       "selectionBasis.selectedUnits",
     ),
+    selectedUnitOrigins: requiredArray(
+      record.selected_unit_origins ?? record.selectedUnitOrigins ?? [],
+      "selectionBasis.selectedUnitOrigins",
+    ).map((value: any, index: number) => {
+      const item = requiredRecord(
+        value,
+        `selectionBasis.selectedUnitOrigins[${index}]`,
+      );
+      return {
+        unitId: requiredString(
+          item.unit_id ?? item.unitId,
+          `selectionBasis.selectedUnitOrigins[${index}].unitId`,
+        ),
+        origin: requiredString(
+          item.origin,
+          `selectionBasis.selectedUnitOrigins[${index}].origin`,
+        ),
+      };
+    }),
     excludedUnits: requiredArray(
       record.excluded_units ?? record.excludedUnits ?? [],
       "selectionBasis.excludedUnits",

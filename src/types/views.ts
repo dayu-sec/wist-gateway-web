@@ -267,7 +267,13 @@ export interface SelectionBasisTargetExclusionView {
   condition: string | null;
 }
 
-/** 选中依据（D6/D4）：授权/重新授权时落库的审计快照。 */
+/** 选中单元来源（D8）：知识库策展（curated）或宿主配置（host_config）。 */
+export interface SelectionBasisUnitOriginView {
+  unitId: string;
+  origin: string;
+}
+
+/** 选中依据（D6/D4/D8）：授权/重新授权时落库的审计快照。 */
 export interface SelectionBasisView {
   mode: string;
   catalogVersion: number;
@@ -276,6 +282,8 @@ export interface SelectionBasisView {
   templateVersion: number | null;
   factsUsed: SelectionBasisFactView[];
   selectedUnits: string[];
+  /** 选中单元来源（旧网关缺省时为空数组）。 */
+  selectedUnitOrigins: SelectionBasisUnitOriginView[];
   excludedUnits: SelectionBasisExclusionView[];
   /** 容器选择器展开结果（D4）：选中的容器标识。 */
   selectedTargets: string[];
