@@ -83,8 +83,8 @@ function launchErrorMessage(error: unknown): string {
       case "response_grant_expired":
       case "response_grant_not_yet_valid":
         return t(
-          "这台机器没有生效中的处置授权单（预览也属于处置）。到「采集授权 → 处置授权」先签一张，再回来。",
-          "This agent has no active disposition grant (preview counts as a disposition too). Issue one under Collection grants → Disposition grants, then come back.",
+          "这台机器没有生效中的处置授权单（预览也属于处置）。到「工作授权 → 处置授权」先签一张，再回来。",
+          "This agent has no active disposition grant (preview counts as a disposition too). Issue one under Work grants → Disposition grants, then come back.",
         );
       case "response_grant_insufficient":
         return t(
@@ -360,43 +360,56 @@ function CleanupForm({
       {targetQuery.isError ? (
         <p className={styles.error}>{launchErrorMessage(targetQuery.error)}</p>
       ) : null}
-      {targetQuery.data ? (
-        <p className={styles.meta}>
-          {t("目标画像", "Target")}：`{targetQuery.data.platform}/
-          {targetQuery.data.arch}`
-          {targetQuery.data.hostName ? ` · ${targetQuery.data.hostName}` : ""}
-          {` · node=${targetQuery.data.nodeId}`}
-        </p>
-      ) : null}
 
-      <div className={styles.grid}>
-        <label className={styles.field}>
-          <span>{t("动作", "Action")}</span>
-          <select value="disk.cleanup" disabled>
-            <option value="disk.cleanup">
-              {t(
-                "清理过期临时文件 / 已轮转日志",
-                "Remove expired temp files / rotated logs",
-              )}
-            </option>
-          </select>
-        </label>
+      <div className={styles.tabGroups}>
+        <div className={styles.tabBlock}>
+          <span className={styles.tabBlockLabel}>{t("动作", "Action")}</span>
+          <div className={styles.tabs} role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected="true"
+              className={styles.tabActive}
+              disabled
+            >
+              <span className={styles.tabName}>
+                {t(
+                  "清理过期临时文件 / 已轮转日志",
+                  "Remove expired temp files / rotated logs",
+                )}
+              </span>
+              <span className={styles.tabId}>disk.cleanup</span>
+            </button>
+          </div>
+        </div>
 
-        <label className={styles.field}>
-          <span>{t("清理范围", "Scope")}</span>
-          <select
-            value={cleanupTarget}
-            onChange={(event) =>
-              switchTarget(event.target.value as CleanupTarget)
-            }
+        <div className={styles.tabBlock}>
+          <span className={styles.tabBlockLabel}>{t("清理范围", "Scope")}</span>
+          <div
+            className={styles.tabs}
+            role="tablist"
+            aria-label={t("清理范围", "Cleanup scope")}
           >
             {TARGETS.map((target) => (
-              <option key={target} value={target}>
-                {targetLabel(target)}
-              </option>
+              <button
+                key={target}
+                type="button"
+                role="tab"
+                aria-selected={cleanupTarget === target}
+                className={
+                  cleanupTarget === target ? styles.tabActive : styles.tab
+                }
+                onClick={() => switchTarget(target)}
+              >
+                <span className={styles.tabName}>{targetLabel(target)}</span>
+                <span className={styles.tabId}>{target}</span>
+              </button>
             ))}
-          </select>
-        </label>
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.grid}>
 
         <label className={styles.field}>
           <span>

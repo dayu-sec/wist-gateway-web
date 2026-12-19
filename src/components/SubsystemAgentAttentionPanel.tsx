@@ -260,10 +260,7 @@ export function SubsystemAgentAttentionPanel({
       </ul>
       {hidden > 0 ? (
         <p className={styles.more}>
-          {t("还有 {n} 台未列出。", "{n} more not listed.", { n: hidden })}{" "}
-          <Link className={styles.moreLink} to="/fleet">
-            {t("去「Agent 列表」看全部", "see all under Agent fleet")}
-          </Link>
+          {t("还有 {n} 台未列出。", "{n} more not listed.", { n: hidden })}
         </p>
       ) : null}
     </section>

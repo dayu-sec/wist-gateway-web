@@ -95,20 +95,7 @@ export function SubsystemAgentMetricsLabelsPage({}: SubsystemAgentMetricsLabelsP
 
   return (
     <div className={styles.container}>
-      <AgentPageHeader agentId={agentId} active="labels">
-        <p>
-          {t(
-            '选择类 label 让同一组机器能被一条查询取到：给三台 Kafka 填同一个 cluster、各自的 role，就能用 cluster="kafka-prod" 一次看整组，而不是一台一台查。生效值是三层合并的结果 —— 网关按事实推断（app / role）、部署默认（env 等）、这里的手工覆盖，越靠后优先级越高。',
-            'Selection labels let one query reach a whole set of machines: give three Kafka hosts the same cluster and their own role, and cluster="kafka-prod" returns the group at once instead of one host at a time. The effective value merges three layers — gateway inference (app / role), deployment defaults (env etc.) and the manual overrides here, later winning.',
-          )}
-        </p>
-        <p>
-          {t(
-            "不自动轮询：标签只在管理面写入时变化，保存后由接口响应直接回填 —— 需要重取用右上角「刷新」。",
-            "No automatic polling: labels change only when written from the admin plane, and saves are reflected by the response — refetch with “Refresh” in the top-right corner.",
-          )}
-        </p>
-      </AgentPageHeader>
+      <AgentPageHeader agentId={agentId} active="labels" />
 
       {isError ? (
         isRateLimitedError(error) ? (

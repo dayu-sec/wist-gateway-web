@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 import { AppLayout } from "./components/AppLayout";
 import { SubsystemAdminHomePage } from "./components/SubsystemAdminHomePage";
@@ -11,27 +11,41 @@ import { SubsystemAgentPackageAddPage } from "./components/SubsystemAgentPackage
 import { SubsystemApproverPackagePage } from "./components/SubsystemApproverPackagePage";
 import { SubsystemKnowledgePage } from "./components/SubsystemKnowledgePage";
 import { SubsystemHarvestPage } from "./components/SubsystemHarvestPage";
-import { SubsystemKafkaAccessPage } from "./components/SubsystemKafkaAccessPage";
+
 import { SubsystemAgentHostMetricsPage } from "./components/SubsystemAgentHostMetricsPage";
 import { SubsystemAgentMetricsLabelsPage } from "./components/SubsystemAgentMetricsLabelsPage";
 import { SubsystemAgentHostPage } from "./components/SubsystemAgentHostPage";
 import { SubsystemPipelinePage } from "./components/SubsystemPipelinePage";
 import { SubsystemAgentWorkPage } from "./components/SubsystemAgentWorkPage";
+import { SubsystemAgentLinkPage } from "./components/SubsystemAgentLinkPage";
 import { SubsystemAgentInvestigationsPage } from "./components/SubsystemAgentInvestigationsPage";
 import { SubsystemAgentResponsePage } from "./components/SubsystemAgentResponsePage";
 import { SubsystemAuthorizationPage } from "./components/SubsystemAuthorizationPage";
 import { SubsystemAgentLogsPage } from "./components/SubsystemAgentLogsPage";
 import { SubsystemAgentLogSourcesPage } from "./components/SubsystemAgentLogSourcesPage";
 import { SubsystemAgentUpgradePage } from "./components/SubsystemAgentUpgradePage";
-import { SubsystemAgentFleetPage } from "./components/SubsystemAgentFleetPage";
+import { SubsystemAgentUpgradeCreatePage } from "./components/SubsystemAgentUpgradeCreatePage";
+
 import { SubsystemAgentCommandQueuePage } from "./components/SubsystemAgentCommandQueuePage";
 import { SubsystemAgentApprovalPage } from "./components/SubsystemAgentApprovalPage";
-import { SubsystemAgentRevocationPage } from "./components/SubsystemAgentRevocationPage";
+
 import { SubsystemAgentUpgradeDetailPage } from "./components/SubsystemAgentUpgradeDetailPage";
-import { SubsystemWorkListPage } from "./components/SubsystemWorkListPage";
+
 
 import { SubsystemAgentKeyServicesPage } from "./components/SubsystemAgentKeyServicesPage";
 import { SubsystemServiceListPage } from "./components/SubsystemServiceListPage";
+
+/** 旧采集指南路径重定向到知识库的「采集指南」tab，保留原有的 face / vendor 参数。 */
+function CollectionGuideRedirect() {
+  const location = useLocation();
+  const incoming = new URLSearchParams(location.search);
+  const next = new URLSearchParams({ view: "guide" });
+  const face = incoming.get("face");
+  if (face) next.set("face", face);
+  const vendor = incoming.get("vendor");
+  if (vendor) next.set("vendor", vendor);
+  return <Navigate to={`/knowledge?${next.toString()}`} replace />;
+}
 
 export function App() {
   return (
@@ -54,15 +68,9 @@ export function App() {
           element={<SubsystemApproverPackagePage />}
         />
         <Route path="/knowledge" element={<SubsystemKnowledgePage />} />
-        <Route
-          path="/collection-guide"
-          element={<SubsystemKafkaAccessPage />}
-        />
-        {/* 旧路径兼容：`/kafka-access` 改名前后都在用（书签 / 外部链接）。 */}
-        <Route
-          path="/kafka-access"
-          element={<Navigate to="/collection-guide" replace />}
-        />
+        {/* 采集指南已并入知识库页的「采集指南」tab；旧路径保留重定向。 */}
+        <Route path="/collection-guide" element={<CollectionGuideRedirect />} />
+        <Route path="/kafka-access" element={<CollectionGuideRedirect />} />
         <Route path="/link-upstream" element={<SubsystemLinkUpstreamPage />} />
         {/* 旧入口一律留重定向，外部链接与书签不至于落到 404：
             「Gateway 初始化 / /gateway-init」（与已并入它的 /uplink、/agent-init）已改名
@@ -89,10 +97,15 @@ export function App() {
           path="/init"
           element={<Navigate to="/link-upstream" replace />}
         />
+        {/* 旧入口保留重定向：/work（机队索引）与 /fleet（Agent 列表）已并入总览；
+            /revocations 已并入主机页。 */}
+        <Route path="/work" element={<Navigate to="/collection-grants" replace />} />
+        <Route path="/fleet" element={<Navigate to="/" replace />} />
+        <Route path="/revocations" element={<Navigate to="/" replace />} />
         <Route path="/hosts" element={<SubsystemAgentHostPage />} />
         <Route path="/pipeline" element={<SubsystemPipelinePage />} />
         <Route path="/logs" element={<SubsystemAgentLogsPage />} />
-        <Route path="/work" element={<SubsystemWorkListPage />} />
+
         {/* 服务列表：整个机队识别出的关键服务实例 + 实例级授权（观测菜单）。 */}
         {/* 主机页的「关键服务」回答「这台机器上有什么」；这里回答「机队里有哪些、谁还没授权」。 */}
         <Route path="/key-services" element={<SubsystemServiceListPage />} />
@@ -108,13 +121,17 @@ export function App() {
           element={<Navigate to="/collection-grants" replace />}
         />
         <Route path="/upgrade" element={<SubsystemAgentUpgradePage />} />
-        <Route path="/fleet" element={<SubsystemAgentFleetPage />} />
+        <Route
+          path="/upgrade/new"
+          element={<SubsystemAgentUpgradeCreatePage />}
+        />
+
         {/* 任务队列：agentd 待执行 / 执行中 / 已回执的一次性命令（含中心下发）。只读观测面。 */}
         <Route path="/commands" element={<SubsystemAgentCommandQueuePage />} />
         {/* 处置审批：一次「处置」的决策面（投票 / 签发）。审批是下发的**前置**，
             所以它与任务队列相邻但顺序在前。 */}
         <Route path="/approvals" element={<SubsystemAgentApprovalPage />} />
-        <Route path="/revocations" element={<SubsystemAgentRevocationPage />} />
+
         <Route
           path="/upgrade/:planId"
           element={<SubsystemAgentUpgradeDetailPage />}
@@ -122,6 +139,10 @@ export function App() {
         <Route
           path="/agents/:agentId/metrics"
           element={<SubsystemAgentHostMetricsPage />}
+        />
+        <Route
+          path="/agents/:agentId/link"
+          element={<SubsystemAgentLinkPage />}
         />
         <Route
           path="/agents/:agentId/labels"

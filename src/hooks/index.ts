@@ -12,6 +12,7 @@ import {
   activateKnowledgePackage,
   advanceRolloutPlan,
   approveRolloutPlan,
+  cancelRolloutPlan,
   retryRolloutPlan,
   classifyAgentPurpose,
   clearAgentDiscoverySnapshot,
@@ -44,7 +45,7 @@ import {
   setAgentInvestigationGrant,
   fetchAgentOverview,
   fetchAgentPurpose,
-  fetchAgentRevocations,
+
   fetchAgentRuntimeStatus,
   fetchAgentUplink,
   fetchAgentWork,
@@ -218,7 +219,7 @@ export function useRegisteredAgents() {
 /**
  * 删除一台**离线** Agent（不可恢复）。成功后刷新机队列表 —— 删掉的那台要立刻消失。
  *
- * 只失效 `registered-agents`（机队页的唯一数据源）；没有其它页缓存这份列表的派生量。
+ * 同时失效 `registered-agents` 与 `agent-overview`（总览与主机列表都缓存了机队派生量）。
  */
 export function useDeleteAgent() {
   const queryClient = useQueryClient();
@@ -226,6 +227,7 @@ export function useDeleteAgent() {
     mutationFn: (agentId: string) => deleteAgent(agentId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["registered-agents"] });
+      void queryClient.invalidateQueries({ queryKey: ["agent-overview"] });
     },
   });
 }
@@ -1360,32 +1362,11 @@ export function useAgentRuntimeStatus(agentId: string) {
   });
 }
 
-/** 拒绝名单（吊销状态表，§5.6）：哪些 `agent_id` 被切断。 */
-export function useAgentRevocations() {
-  const [, setAuthVersion] = useState(0);
-  useEffect(() => {
-    const onAuthChanged = () => setAuthVersion((version) => version + 1);
-    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-    return () =>
-      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-  }, []);
-  const enabled = Boolean(getAdminApiToken());
-  return useQuery({
-    queryKey: ["agent-revocations"],
-    queryFn: fetchAgentRevocations,
-    enabled,
-    // 401（token 无效）是确定性的，重试只是白撞同一个错误，直接让页面提示重新填 token。
-    retry: (failureCount, error) => {
-      if (error instanceof ApiError && error.status === 401) return false;
-      return failureCount < 3;
-    },
-  });
-}
 
 /** 把一台 Agent 加入拒绝名单（吊销）。
  *
- * 以 `{ agentId, reasonCode }` 为变量（而不是在 hook 上绑定 agentId）：单台面板与
- * 拒绝名单列表页共用同一个 hook。
+ * 以 `{ agentId, reasonCode }` 为变量（而不是在 hook 上绑定 agentId）：由单台 Agent 面板等
+ * 吊销入口共用。
  */
 export function useRevokeAgent() {
   const queryClient = useQueryClient();
@@ -1624,16 +1605,16 @@ export function useCreateRolloutPlan() {
 }
 
 /**
- * 批准 / 推进 / 重试一份计划。
+ * 批准 / 推进 / 重试 / 放弃一份计划。
  *
- * 三个动作合成一个 mutation（而不是三个 hook）：它们在详情页上是**相邻的按钮**，
+ * 四个动作合成一个 mutation（而不是四个 hook）：它们在详情页上是**相邻的按钮**，
  * 失败提示与刷新策略完全一样，拆开只会让调用方多写几份重复样板。
  */
 export function useRolloutPlanAction() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (action: {
-      kind: "approve" | "advance" | "retry";
+      kind: "approve" | "advance" | "retry" | "cancel";
       planId: string;
       targetIds?: string[];
     }) =>
@@ -1641,7 +1622,9 @@ export function useRolloutPlanAction() {
         ? approveRolloutPlan(action.planId)
         : action.kind === "advance"
           ? advanceRolloutPlan(action.planId)
-          : retryRolloutPlan(action.planId, action.targetIds ?? []),
+          : action.kind === "cancel"
+            ? cancelRolloutPlan(action.planId)
+            : retryRolloutPlan(action.planId, action.targetIds ?? []),
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ["rollout-plans"] });
       void queryClient.invalidateQueries({

@@ -594,13 +594,13 @@ assert(
     featureNav.includes('t("关键服务", "Key services")'),
   "主机页 tab 条缺少「关键服务」",
 );
-// 位置：紧跟「主机指标」、「系统采集」之前（主机画像的第一层）。
+// 位置：紧跟「主机指标」、「授权」之前（主机画像的第一层）。
 const metricsAt = featureNav.indexOf('t("主机指标", "Host metrics")');
 const keyServicesAt = featureNav.indexOf('t("关键服务", "Key services")');
-const workAt = featureNav.indexOf('t("系统采集", "System collection")');
+const workAt = featureNav.indexOf('t("授权", "Authorization")');
 assert(
   metricsAt >= 0 && keyServicesAt > metricsAt && workAt > keyServicesAt,
-  "「关键服务」应紧跟「主机指标」、排在「系统采集」之前",
+  "「关键服务」应紧跟「主机指标」、排在「授权」之前",
 );
 assert(
   app.includes('path="/agents/:agentId/key-services"') &&
@@ -636,9 +636,10 @@ assert(
   "系统采集页要把服务面分流出去",
 );
 assert(
-  featureNav.includes('t("系统采集", "System collection")') &&
-    !featureNav.includes('t("采集工作", "Collection work")'),
-  "主机 tab 应改名为「系统采集」",
+  featureNav.includes('t("授权", "Authorization")') &&
+    !featureNav.includes('t("采集工作", "Collection work")') &&
+    !featureNav.includes('t("系统采集", "System collection")'),
+  "主机 tab 应改名为「授权」",
 );
 
 console.log(

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { ApiError } from "../api";
+import { useDeleteAgent } from "../hooks";
 import { t } from "../i18n";
 import styles from "./SubsystemAgentFleetPanel.module.css";
 import { SubsystemAgentFleetCardGrid } from "./SubsystemAgentFleetCardGrid";
@@ -11,6 +12,53 @@ import {
   versionKey,
 } from "../lib/agentVersions";
 import type { RecentOnlineRegisteredAgent } from "../api";
+
+/** 删除失败时的提示。409 不是一个「故障」，是「这台现在不能删」，要照实说。 */
+function deleteErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401)
+      return t(
+        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
+        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
+      );
+    if (error.status === 429)
+      return t(
+        "认证失败次数过多，请稍后再试。",
+        "Too many failed authentication attempts. Try again later.",
+      );
+    if (error.status === 409)
+      return t(
+        "这台 Agent 在线，不能删除；等它离线后再试。",
+        "This agent is online and cannot be deleted; wait until it goes offline and retry.",
+      );
+    // 404 有两种来源，必须分开说：后端“agent 不存在”会带正文，路由根本没挂上时是空正文。
+    if (error.status === 404)
+      return error.detail
+        ? t(
+            "没删成：网关找不到这台 Agent（可能刚被删掉）。刷新看看。",
+            "Delete failed: the gateway cannot find this agent (it may have just been deleted). Refresh.",
+          )
+        : t(
+            "没删成（HTTP 404）：网关没有这个删除接口 —— 线上的 gateway 很可能是旧构建，请重新构建并重启网关后重试。",
+            "Delete failed (HTTP 404): the gateway has no such delete endpoint — the running gateway is probably an old build. Rebuild and restart the gateway, then retry.",
+          );
+    return error.detail
+      ? t(
+          "删除失败（HTTP {status}）：{detail}",
+          "Delete failed (HTTP {status}): {detail}",
+          { status: error.status, detail: error.detail },
+        )
+      : t(
+          "网关返回 HTTP {status}，请检查网关日志。",
+          "The gateway returned HTTP {status}; check the gateway logs.",
+          { status: error.status },
+        );
+  }
+  return t(
+    "删除失败：响应不符合当前契约，请检查网关与前端版本。",
+    "Delete failed: the response does not match the current contract. Check the gateway and front-end versions.",
+  );
+}
 
 interface SubsystemAgentFleetPanelProps {
   agents?: RecentOnlineRegisteredAgent[];
@@ -183,6 +231,26 @@ export function SubsystemAgentFleetPanel({
   const [tab, setTab] = useState<OnlineTab>("online");
   const [versionTab, setVersionTab] = useState<string>("");
   const [view, setView] = useState<FleetView>("table");
+  const remove = useDeleteAgent();
+  // 两次确认：第一次点「删除」把目标放进来（只开框），第二次点「确认删除」才发请求。
+  const [deleteTarget, setDeleteTarget] =
+    useState<RecentOnlineRegisteredAgent | null>(null);
+  function openDeleteConfirm(agent: RecentOnlineRegisteredAgent) {
+    remove.reset();
+    setDeleteTarget(agent);
+  }
+  function closeDeleteConfirm() {
+    // 正在删就不让关：否则请求还在飞、对话框没了，操作者以为取消了。
+    if (remove.isPending) return;
+    remove.reset();
+    setDeleteTarget(null);
+  }
+  function confirmDelete() {
+    if (!deleteTarget) return;
+    remove.mutate(deleteTarget.agentId, {
+      onSuccess: () => setDeleteTarget(null),
+    });
+  }
   // 一次渲染只取一次「现在」：分组与行上的状态必须基于同一个时刻，
   // 否则正好卡在 5 分钟边界的机器会同时出现在两页的说法里。
   const nowMs = Date.now();
@@ -224,7 +292,8 @@ export function SubsystemAgentFleetPanel({
       : t("现在没有在线的 Agent", "No agent is online right now");
 
   return (
-    <section className={styles.container}>
+    <>
+      <section className={styles.container}>
       <div className={styles.header}>
         <div className={styles.headerMain}>
           <h2 className={styles.title}>{t("机队", "Fleet")}</h2>
@@ -266,13 +335,10 @@ export function SubsystemAgentFleetPanel({
           {truncated ? (
             <p className={styles.truncatedNote}>
               {t(
-                "这里只列最近上线的 {shown} 台（共 {total} 台）：",
-                "Showing the {shown} most recently online (of {total}):",
+                "这里只列最近上线的 {shown} 台（共 {total} 台）。",
+                "Showing the {shown} most recently online (of {total}).",
                 { shown: agents.length, total },
-              )}{" "}
-              <Link className={styles.truncatedLink} to="/fleet">
-                {t("去「Agent 列表」看全部", "see all under Agent fleet")}
-              </Link>
+              )}
             </p>
           ) : null}
         </div>
@@ -284,6 +350,7 @@ export function SubsystemAgentFleetPanel({
           loading={loading}
           nowMs={nowMs}
           emptyText={emptyText}
+          onDelete={openDeleteConfirm}
         />
       ) : (
         <SubsystemAgentFleetCardGrid
@@ -291,8 +358,70 @@ export function SubsystemAgentFleetPanel({
           loading={loading}
           nowMs={nowMs}
           emptyText={emptyText}
+          onDelete={openDeleteConfirm}
         />
       )}
-    </section>
+      </section>
+
+      {deleteTarget ? (
+        <div
+          className={styles.backdrop}
+          role="presentation"
+          onClick={closeDeleteConfirm}
+        >
+          <div
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fleet-delete-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="fleet-delete-title" className={styles.dialogTitle}>
+              {t("确认删除这台 Agent？", "Delete this agent?")}
+            </h2>
+            <p className={styles.dialogBody}>
+              {t("将删除 ", "This deletes ")}
+              <code className={styles.code}>{deleteTarget.agentId}</code>
+              {t(
+                "，并连同它的实例、凭据与所有派生态数据一起清掉。",
+                ", clearing its instance, credentials and all derived-state data along with it. ",
+              )}
+              <strong className={styles.dialogWarn}>
+                {t("此操作不可恢复", "This cannot be undone")}
+              </strong>
+              {t(
+                "；那台机器要重新接入必须重装（会得到一个新的 Agent ID）。",
+                "; re-enrolling that machine requires a reinstall (it will get a new Agent ID).",
+              )}
+            </p>
+            {remove.isError ? (
+              <div className={styles.errorBanner} role="alert">
+                {deleteErrorMessage(remove.error)}
+              </div>
+            ) : null}
+            <div className={styles.dialogActions}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={closeDeleteConfirm}
+                disabled={remove.isPending}
+              >
+                {t("取消", "Cancel")}
+              </button>
+              <button
+                type="button"
+                className={styles.dangerButton}
+                onClick={confirmDelete}
+                disabled={remove.isPending}
+              >
+                {remove.isPending
+                  ? t("正在删除…", "Deleting…")
+                  : t("确认删除", "Confirm delete")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }

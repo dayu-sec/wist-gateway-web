@@ -18,6 +18,7 @@ import {
   packageShaLabel,
   planVersionCellLabel,
   recentPackages,
+  recentVersionOptions,
   versionOptionLabel,
 } from "../src/components/agentUpgradePackages";
 
@@ -462,6 +463,24 @@ if (
 // 版本读不出的包不进选项（按版本选时选到它必败）。
 if (distinctVersionOptions([view({ version: "" })]).length !== 0) {
   throw new Error("packages without a version must not become options");
+}
+
+// 新建升级计划页的版本 tab：只取最近录入的 3 个版本（保持历史顺序，同版本折叠）。
+const recentVersions = recentVersionOptions([
+  view({ packageId: "r1", version: "0.3.0" }),
+  view({ packageId: "r2", version: "0.2.0" }),
+  view({ packageId: "r3", version: "0.2.0", arch: "x86_64-unknown-linux-musl" }),
+  view({ packageId: "r4", version: "0.1.0" }),
+  view({ packageId: "r5", version: "0.0.1" }),
+]);
+if (
+  recentVersions.length !== 3 ||
+  recentVersions.map((option) => option.version).join(",") !==
+    "0.3.0,0.2.0,0.1.0"
+) {
+  throw new Error(
+    `recentVersionOptions must keep the latest 3 distinct versions: ${JSON.stringify(recentVersions)}`,
+  );
 }
 
 // findVersionOption：命中 / 未选（空串）/ 刷新后消失都落到 null，而非 undefined。

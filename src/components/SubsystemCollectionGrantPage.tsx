@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError } from "../api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ApiError, revokeWork } from "../api";
 import {
   useAgentCollectionPreflights,
   useAgentFactRefreshes,
@@ -217,6 +218,8 @@ function platformLabel(platform: string): string {
       return "Linux";
     case "macos":
       return "macOS";
+    case "windows":
+      return "Windows";
     default:
       return platform;
   }
@@ -373,7 +376,7 @@ export function SubsystemCollectionGrantPage() {
         platforms.add(platformForMachineClass(machineClass));
       }
     }
-    const order = ["linux", "macos"];
+    const order = ["linux", "macos", "windows"];
     const rank = (platform: string) => {
       const index = order.indexOf(platform);
       return index === -1 ? order.length : index;
@@ -395,7 +398,6 @@ export function SubsystemCollectionGrantPage() {
   const [platformFilter, setPlatformFilter] = useState<string>("all");
   // 采集面的**大类**：系统面跟主机走，服务面跟服务实例走。两个 tab，不堆在同一列表里。
   const [scopeTab, setScopeTab] = useState<FamilyScopeId>("system");
-  const [familySearch, setFamilySearch] = useState("");
   const [hostSearch, setHostSearch] = useState("");
   const [checkRequest, setCheckRequest] = useState<{
     family: string;
@@ -429,6 +431,26 @@ export function SubsystemCollectionGrantPage() {
   const purposes = useAgentPurposes(checkedIds);
   const works = useAgentWorks(checkedIds);
   const grantBatch = useGrantStandingWorkBatch();
+  const queryClient = useQueryClient();
+  const revokeOne = useMutation({
+    mutationFn: (input: { agentId: string; workId: string }) =>
+      revokeWork(input.agentId, input.workId, ""),
+    onSuccess: (_receipt, input) => {
+      // 先从缓存里摘掉这条工作，行立刻回到「可授权」，不等人眼看见后端的下一轮重取。
+      queryClient.setQueryData(["agent-work", input.agentId], (old: any) => {
+        if (!old || !Array.isArray(old.standing)) return old;
+        return {
+          ...old,
+          standing: old.standing.filter(
+            (work: any) => work.workId !== input.workId,
+          ),
+        };
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["agent-work", input.agentId],
+      });
+    },
+  });
   const requestFactRefresh = useRequestAgentFactRefresh();
   // 只对已发起的主机开轮询（终端/超时后由 refetchInterval 自己停）。
   const refreshQueries = useAgentFactRefreshes(refreshIds);
@@ -450,32 +472,10 @@ export function SubsystemCollectionGrantPage() {
   );
 
   const filteredFamilies = useMemo(() => {
-    const platformFamilies = familyRows.filter(
-      (row) =>
-        platformFilter === "all" || familySupportsPlatform(row, platformFilter),
+    return familyRows.filter((row) =>
+      platformFilter === "all" || familySupportsPlatform(row, platformFilter),
     );
-    const query = familySearch.trim().toLowerCase();
-    if (!query) return platformFamilies;
-    return platformFamilies.filter((row) => {
-      const name = collectionFamilyName(
-        row.family.id,
-        familyText,
-      ).toLowerCase();
-      const summary = (
-        collectionFamilySummary(row.family.id, familyText) ?? ""
-      ).toLowerCase();
-      return (
-        row.family.id.toLowerCase().includes(query) ||
-        name.includes(query) ||
-        summary.includes(query) ||
-        row.machineClasses.some(
-          (machineClass) =>
-            machineClass.toLowerCase().includes(query) ||
-            machineClassLabel(machineClass).toLowerCase().includes(query),
-        )
-      );
-    });
-  }, [familyRows, familyText, familySearch, platformFilter]);
+  }, [familyRows, platformFilter]);
 
   // tab 上的计数跟着搜索/平台筛选走（与平台 tab 同一口径），否则会让人以为筛掉了却没变数。
   const scopeCounts = useMemo(() => {
@@ -723,12 +723,14 @@ export function SubsystemCollectionGrantPage() {
   }, [checkRequest]);
 
   function resetSelection() {
+    revokeOne.reset();
     setSelectedHosts(new Set());
     setConfirming(false);
     setOutcomes(null);
   }
 
   function chooseFamily(family: string) {
+    revokeOne.reset();
     setSelectedFamily(family);
     resetSelection();
     setCheckRequest({
@@ -738,6 +740,7 @@ export function SubsystemCollectionGrantPage() {
   }
 
   function selectPlatform(next: string) {
+    revokeOne.reset();
     if (next === platformFilter) return;
     setPlatformFilter(next);
     setSelectedHosts(new Set());
@@ -838,19 +841,6 @@ export function SubsystemCollectionGrantPage() {
 
   return (
     <div className={styles.container}>
-      <header className={styles.pageHeader}>
-        <div className={styles.pageHeaderCopy}>
-          <h1 className={styles.pageTitle}>
-            {t("采集授权", "Collection grants")}
-          </h1>
-        </div>
-        <div className={styles.pageHeaderActions}>
-          <Link className={styles.secondaryLink} to="/work">
-            {t("按主机查看", "By host")} <span aria-hidden="true">→</span>
-          </Link>
-        </div>
-      </header>
-
       {catalogQuery.isLoading ? (
         <div className={styles.statePanel} role="status">
           <strong>
@@ -901,68 +891,45 @@ export function SubsystemCollectionGrantPage() {
             className={styles.selector}
             aria-label={t("采集面", "Collection families")}
           >
-            <header className={styles.selectorHead}>
-              <div className={styles.selectorCopy}>
-                <div className={styles.selectorTitleRow}>
-                  <h2 className={styles.selectorTitle}>
-                    {t("采集面", "Collection families")}
-                  </h2>
-                  <span className={styles.selectorCount}>
-                    {familyRows.length}
-                  </span>
-                </div>
-              </div>
-              <input
-                className={styles.selectorSearch}
-                type="search"
-                value={familySearch}
-                placeholder={t(
-                  "搜索采集面 / 机器类别",
-                  "Search family / machine class",
-                )}
-                aria-label={t("搜索采集面", "Search collection families")}
-                onChange={(event) => setFamilySearch(event.target.value)}
-              />
-            </header>
-            {filteredFamilies.length > 0 ? (
-              <div className={styles.scopeTabRow}>
+            <div className={styles.filterBar}>
+              {filteredFamilies.length > 0 ? (
                 <CollectionScopeTabs
                   value={scopeTab}
                   onChange={setScopeTab}
                   counts={scopeCounts}
                   disabled={grantBatch.isPending}
                 />
-              </div>
-            ) : null}
-            {platformOptions.length > 1 ? (
-              <div
-                className={styles.platformTabs}
-                role="tablist"
-                aria-label={t("平台筛选", "Platform filter")}
-              >
-                {platformOptions.map((option) => {
-                  const active = platformFilter === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      className={`${styles.platformTab} ${active ? styles.platformTabActive : ""}`}
-                      disabled={grantBatch.isPending}
-                      onClick={() => selectPlatform(option.id)}
-                    >
-                      {option.id === "all"
-                        ? t("全部", "All")
-                        : platformLabel(option.id)}
-                      <span className={styles.platformTabCount}>
-                        {option.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
+              ) : null}
+              {platformOptions.length > 1 ? (
+                <div
+                  className={styles.platformTabs}
+                  role="tablist"
+                  aria-label={t("平台筛选", "Platform filter")}
+                >
+                  {platformOptions.map((option) => {
+                    const active = platformFilter === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        className={`${styles.platformTab} ${active ? styles.platformTabActive : ""}`}
+                        disabled={grantBatch.isPending}
+                        onClick={() => selectPlatform(option.id)}
+                      >
+                        {option.id === "all"
+                          ? t("全部", "All")
+                          : platformLabel(option.id)}
+                        <span className={styles.platformTabCount}>
+                          {option.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
             {filteredFamilies.length === 0 ? (
               <p className={styles.selectorEmpty}>
                 {t("没有匹配的采集面。", "No matching collection family.")}
@@ -1012,21 +979,14 @@ export function SubsystemCollectionGrantPage() {
                                 familyText,
                               );
                               const badge = familyBadgeState(row, platformFilter);
-                              const platform = platformText(row);
-                              const classes =
-                                row.machineClasses.length === 0
-                                  ? t("未绑定模板", "No template")
-                                  : row.machineClasses
-                                      .map(machineClassLabel)
-                                      .join(" · ");
                               return (
                                 <button
                                   key={row.family.id}
                                   type="button"
                                   className={`${styles.familyChip} ${active ? styles.familyChipActive : ""}`}
                                   aria-pressed={active}
+                                  aria-label={name}
                                   disabled={grantBatch.isPending}
-                                  title={`${row.family.id} · ${platform} · ${classes}`}
                                   onClick={() => chooseFamily(row.family.id)}
                                 >
                                   <span
@@ -1041,9 +1001,6 @@ export function SubsystemCollectionGrantPage() {
                                   />
                                   <span className={styles.familyChipName}>
                                     {name}
-                                  </span>
-                                  <span className={styles.familyChipState}>
-                                    {familyStateLabel(badge)}
                                   </span>
                                 </button>
                               );
@@ -1213,7 +1170,7 @@ export function SubsystemCollectionGrantPage() {
               <>
                 <header className={styles.detailHead}>
                   <div className={styles.detailTitleRow}>
-                    <div className={styles.detailTitleCopy}>
+                    <div className={styles.detailTitleLine}>
                       <h2 className={styles.detailTitle}>
                         {collectionFamilyName(
                           selectedRow.family.id,
@@ -1223,39 +1180,22 @@ export function SubsystemCollectionGrantPage() {
                           {selectedRow.family.id}
                         </span>
                       </h2>
+                      {collectionFamilySummary(
+                        selectedRow.family.id,
+                        familyText,
+                      ) ? (
+                        <span className={styles.detailSummaryInline}>
+                          {collectionFamilySummary(
+                            selectedRow.family.id,
+                            familyText,
+                          )}
+                        </span>
+                      ) : null}
                     </div>
                     <span
                       className={`${styles.familyState} ${selectedBadge ? familyStateClass(selectedBadge) : ""}`}
                     >
                       {selectedBadge ? familyStateLabel(selectedBadge) : ""}
-                    </span>
-                  </div>
-                  {collectionFamilySummary(
-                    selectedRow.family.id,
-                    familyText,
-                  ) ? (
-                    <p className={styles.detailSummary}>
-                      {collectionFamilySummary(
-                        selectedRow.family.id,
-                        familyText,
-                      )}
-                    </p>
-                  ) : null}
-                  <div className={styles.detailMeta}>
-                    <span className={styles.metaChip}>
-                      {t("就绪度", "Readiness")} {platformText(selectedRow)}
-                    </span>
-                    <span className={styles.metaChip}>
-                      {t("绑定模板", "Templates")}{" "}
-                      {selectedRow.machineClasses.length === 0
-                        ? "—"
-                        : selectedRow.machineClasses
-                            .map(machineClassLabel)
-                            .join(" · ")}
-                    </span>
-                    <span className={styles.metaChip}>
-                      {t("已检查", "Checked")} {checkedVisible.length} /{" "}
-                      {visibleHosts.length}
                     </span>
                   </div>
                   {selectedBadge && selectedBadge !== "ready" ? (
@@ -1617,7 +1557,7 @@ export function SubsystemCollectionGrantPage() {
                                       className={styles.stateLink}
                                       to={`/agents/${encodeURIComponent(agent.agentId)}/work`}
                                     >
-                                      {t("去系统采集页归档", "Classify on the collection page")} →
+                                      {t("去授权页归档", "Classify on the authorization page")} →
                                     </Link>
                                   ) : null}
                                   {state.kind === "blocked" && state.reason ? (
@@ -1745,12 +1685,45 @@ export function SubsystemCollectionGrantPage() {
                             <div className={styles.hostAction}>
                               {state?.kind === "granted" ||
                               state?.kind === "paused" ? (
-                                <Link
-                                  className={styles.stateLink}
-                                  to={`/agents/${encodeURIComponent(agent.agentId)}/work`}
-                                >
-                                  {t("查看工作", "View work")} →
-                                </Link>
+                                <div className={styles.hostActionGroup}>
+                                  <Link
+                                    className={styles.stateLink}
+                                    to={`/agents/${encodeURIComponent(agent.agentId)}/work`}
+                                  >
+                                    {t("查看工作", "View work")} →
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    className={styles.revokeButton}
+                                    disabled={
+                                      revokeOne.isPending ||
+                                      (revokeOne.isSuccess &&
+                                        revokeOne.variables?.workId ===
+                                          state.work?.workId)
+                                    }
+                                    title={t(
+                                      "撤回这份工作授权（Agent 下一拍停止采集）。",
+                                      "Revoke this collection grant (the agent stops collecting on its next poll).",
+                                    )}
+                                    onClick={() => {
+                                      if (!state.work?.workId) return;
+                                      revokeOne.mutate({
+                                        agentId: agent.agentId,
+                                        workId: state.work.workId,
+                                      });
+                                    }}
+                                  >
+                                    {revokeOne.isPending &&
+                                    revokeOne.variables?.workId ===
+                                      state.work?.workId
+                                      ? t("取消中…", "Revoking…")
+                                      : revokeOne.isSuccess &&
+                                          revokeOne.variables?.workId ===
+                                            state.work?.workId
+                                        ? t("已取消", "Revoked")
+                                        : t("取消授权", "Revoke")}
+                                  </button>
+                                </div>
                               ) : state?.kind === "grantable" ? (
                                 <span className={styles.actionHint}>
                                   {t("勾选后批量授权", "Select to grant")}
@@ -1845,6 +1818,12 @@ export function SubsystemCollectionGrantPage() {
                 {grantBatch.isError && !outcomes ? (
                   <div className={styles.inlineError} role="alert">
                     {grantErrorMessage(grantBatch.error)}
+                  </div>
+                ) : null}
+
+                {revokeOne.isError ? (
+                  <div className={styles.inlineError} role="alert">
+                    {adminApiErrorMessage(revokeOne.error)}
                   </div>
                 ) : null}
 

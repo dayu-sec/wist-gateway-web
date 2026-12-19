@@ -95,6 +95,81 @@
   font-size: 11.5px;
 }
 
+.tabGroups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 14px;
+}
+
+.tabBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tabBlockLabel {
+  font-size: 11.5px;
+  color: var(--text-4);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tab,
+.tabActive {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tab:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.tabActive,
+.tabActive:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.tab:disabled,
+.tabActive:disabled {
+  cursor: default;
+}
+
+.tabName {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tabId {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-4);
+  line-height: 1.2;
+}
+
+.tabActive .tabId {
+  color: var(--text-3);
+}
+
 .grid {
   display: flex;
   flex-wrap: wrap;

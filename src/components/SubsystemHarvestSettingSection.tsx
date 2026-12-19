@@ -234,246 +234,295 @@ export function SubsystemHarvestSettingSection() {
   const activeWorkers = (workers ?? []).filter((worker) => worker.status === "active").length;
 
   return (
-    <section className={styles.card} aria-labelledby="harvest-setting">
-      <header className={styles.cardHead}>
-        <div className={styles.cardTitleRow}>
-          <h2 id="harvest-setting">{t("Worker 与采集计划", "Workers and plans")}</h2>
-          <span className={styles.cardChip}>
-            {loading
-              ? t("读取中", "Loading")
-              : t(`${activeWorkers} 个 worker`, `${activeWorkers} worker(s)`)}
-          </span>
-        </div>
-      </header>
+    <div className={styles.sections}>
+      <section className={styles.card} aria-labelledby="harvest-workers">
+        <header className={styles.cardHead}>
+          <div className={styles.cardTitleRow}>
+            <h2 id="harvest-workers">
+              {t("Worker 与采集计划", "Workers and plans")}
+            </h2>
+            <span className={styles.cardChip}>
+              {loading
+                ? t("读取中", "Loading")
+                : t(`${activeWorkers} 个 worker`, `${activeWorkers} worker(s)`)}
+            </span>
+          </div>
+        </header>
 
-      <div className={styles.body}>
-        {error ? (
-          isRateLimitedError(error) ? (
-            <RateLimitNotice error={error} />
+        <div className={styles.body}>
+          {error ? (
+            isRateLimitedError(error) ? (
+              <RateLimitNotice error={error} />
+            ) : (
+              <div className={styles.noticeDanger} role="alert">
+                {errorMessage(error)}
+              </div>
+            )
+          ) : null}
+
+          {(workers ?? []).length === 0 && !loading ? (
+            <p className={styles.hint}>
+              {t(
+                "还没有 worker 接入。接入是自动的：栈起来时 harvest-bootstrap 会现签一张券、当场换成证书，十几秒内就该出现在这里。表一直是空的，看 docker logs wist-gateway-stack-harvest-bootstrap 的报错，不要手工往容器里投券。",
+                "No worker enrolled yet. Enrollment is automatic: on stack start harvest-bootstrap mints a ticket and immediately exchanges it for a certificate, so the worker should appear here within seconds. If this table stays empty, read the errors in docker logs wist-gateway-stack-harvest-bootstrap — do not hand-deliver a ticket into the container.",
+              )}
+            </p>
           ) : (
-            <div className={styles.noticeDanger} role="alert">
-              {errorMessage(error)}
-            </div>
-          )
-        ) : null}
-
-        {(workers ?? []).length === 0 && !loading ? (
-          <p className={styles.hint}>
-            {t(
-              "还没有 worker 接入。接入是自动的：栈起来时 harvest-bootstrap 会现签一张券、当场换成证书，十几秒内就该出现在这里。表一直是空的，看 docker logs wist-gateway-stack-harvest-bootstrap 的报错，不要手工往容器里投券。",
-              "No worker enrolled yet. Enrollment is automatic: on stack start harvest-bootstrap mints a ticket and immediately exchanges it for a certificate, so the worker should appear here within seconds. If this table stays empty, read the errors in docker logs wist-gateway-stack-harvest-bootstrap — do not hand-deliver a ticket into the container.",
-            )}
-          </p>
-        ) : (
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th className={styles.th}>Worker</th>
-                <th className={styles.th}>{t("状态", "Status")}</th>
-                <th className={styles.th}>{t("采集面 / 节奏", "Assets / cadence")}</th>
-                <th className={styles.th}>{t("自动采集", "Auto harvest")}</th>
-                <th className={styles.th}>{t("最近心跳", "Last seen")}</th>
-                <th className={styles.th}>{t("手动触发", "Manual")}</th>
-              </tr>
-            </thead>
-            <tbody>
+            <div className={styles.workerGrid}>
               {(workers ?? []).map((worker) => {
                 const work = workByWorker.get(worker.workerId);
+                const lastAuto =
+                  worker.lastAutoRunFinishedAt ?? worker.lastAutoRunStartedAt;
                 return (
-                  <tr key={worker.workerId}>
-                    <td className={styles.td}>
-                      <div>{worker.sourceCode}</div>
-                      <div className={styles.meta}>{worker.workerId}</div>
-                    </td>
-                    <td className={styles.td}>
-                      <span className={styles.badge}>{statusLabel(worker.status)}</span>
-                      {work ? (
-                        <span
-                          className={
-                            work.ackState === "drift"
-                              ? `${styles.badge} ${styles.badgeWarn}`
-                              : styles.badge
-                          }
-                        >
-                          {ackStateLabel(work.ackState)}
+                  <article key={worker.workerId} className={styles.workerCard}>
+                    <header className={styles.workerHead}>
+                      <div className={styles.workerIdentity}>
+                        <span className={styles.workerName}>
+                          {worker.sourceCode}
                         </span>
-                      ) : null}
-                    </td>
-                    <td className={styles.td}>
-                      {work ? (
-                        <>
-                          <div>{assetsLabel(work.spec.assets)}</div>
-                          <div className={styles.meta}>
-                            {cadenceLabel(work.spec.cadence)} ·{" "}
-                            {typeof work.spec.regions === "string"
-                              ? work.spec.regions
-                              : work.spec.regions.join(", ")}
-                            {work.spec.credentialRef
-                              ? ` · ${t("凭据", "credential")} ${work.spec.credentialRef}`
-                              : ""}
-                          </div>
-                          {work.spec.assets.length === 0 ? (
-                            <div className={styles.meta}>
-                              {t("⚠ 没有选采集面，这一轮什么也不会采", "⚠ no asset selected — this grant collects nothing")}
-                            </div>
-                          ) : null}
-                        </>
-                      ) : (
-                        <span className={styles.meta}>{t("未授权", "Not granted")}</span>
-                      )}
-                    </td>
-                    <td className={styles.td}>
-                      {worker.lastAutoRunFinishedAt || worker.lastAutoRunStartedAt ? (
-                        <>
-                          <div>
-                            {t("上次", "Last")}{" "}
-                            {formatTime(
-                              worker.lastAutoRunFinishedAt ?? worker.lastAutoRunStartedAt,
-                            )}{" · "}
-                            <span
-                              className={
-                                worker.lastAutoRunStatus === "failed"
-                                  ? `${styles.badge} ${styles.badgeWarn}`
-                                  : styles.badge
-                              }
-                            >
-                              {autoRunStatusLabel(worker.lastAutoRunStatus)}
-                            </span>
-                          </div>
-                          {worker.lastAutoRunDetail ? (
-                            <div className={styles.meta}>{worker.lastAutoRunDetail}</div>
-                          ) : null}
-                        </>
-                      ) : (
-                        <div className={styles.meta}>{t("上次 —", "Last —")}</div>
-                      )}
-                      <div className={styles.meta}>
-                        {t("下次", "Next")}{" "}
-                        {worker.nextAutoRunAt ? formatTime(worker.nextAutoRunAt) : "—"}
+                        <span className={styles.workerId}>
+                          {worker.workerId}
+                        </span>
                       </div>
-                    </td>
-                    <td className={styles.td}>{formatTime(worker.lastSeenAt)}</td>
-                    <td className={styles.td}>
-                      {worker.status === "revoked" ? (
-                        <span className={styles.meta}>{t("已吊销", "Revoked")}</span>
-                      ) : (
-                        <div className={styles.row}>
-                          <button
-                            type="button"
-                            className={styles.toggle}
-                            disabled={pendingAction !== null}
-                            onClick={() => void dispatch(worker.workerId, "inventory.run")}
-                            title={t(
-                              "按当前授权跑一轮（增量，可续跑）",
-                              "Run one round with the current grant (incremental, resumable)",
-                            )}
+                      <div className={styles.workerBadges}>
+                        <span className={styles.badge}>
+                          {statusLabel(worker.status)}
+                        </span>
+                        {work ? (
+                          <span
+                            className={
+                              work.ackState === "drift"
+                                ? `${styles.badge} ${styles.badgeWarn}`
+                                : styles.badge
+                            }
                           >
-                            {pendingAction === `${worker.workerId}:inventory.run`
-                              ? t("下发中…", "Dispatching…")
-                              : t("立即采集", "Run now")}
-                          </button>
+                            {ackStateLabel(work.ackState)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </header>
+
+                    <dl className={styles.workerMeta}>
+                      <div>
+                        <dt>{t("采集面", "Assets")}</dt>
+                        <dd>
+                          {work ? (
+                            assetsLabel(work.spec.assets)
+                          ) : (
+                            <span className={styles.muted}>
+                              {t("未授权", "Not granted")}
+                            </span>
+                          )}
+                          {work && work.spec.assets.length === 0 ? (
+                            <span className={styles.warnText}>
+                              {t(
+                                "⚠ 没有选采集面，这一轮什么也不会采",
+                                "⚠ no asset selected — this grant collects nothing",
+                              )}
+                            </span>
+                          ) : null}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t("节奏", "Cadence")}</dt>
+                        <dd>
+                          {work
+                            ? `${cadenceLabel(work.spec.cadence)} · ${
+                                typeof work.spec.regions === "string"
+                                  ? work.spec.regions
+                                  : work.spec.regions.join(", ")
+                              }${
+                                work.spec.credentialRef
+                                  ? ` · ${t("凭据", "credential")} ${work.spec.credentialRef}`
+                                  : ""
+                              }`
+                            : "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t("自动采集", "Auto harvest")}</dt>
+                        <dd>
+                          {lastAuto ? (
+                            <span className={styles.metaLine}>
+                              <span>
+                                {t("上次", "Last")} {formatTime(lastAuto)}
+                              </span>
+                              {worker.lastAutoRunStatus ? (
+                                <span
+                                  className={
+                                    worker.lastAutoRunStatus === "failed"
+                                      ? `${styles.badge} ${styles.badgeWarn}`
+                                      : styles.badge
+                                  }
+                                >
+                                  {autoRunStatusLabel(
+                                    worker.lastAutoRunStatus,
+                                  )}
+                                </span>
+                              ) : null}
+                            </span>
+                          ) : (
+                            <span className={styles.muted}>
+                              {t("上次 —", "Last —")}
+                            </span>
+                          )}
+                          <span>
+                            {t("下次", "Next")}{" "}
+                            {worker.nextAutoRunAt
+                              ? formatTime(worker.nextAutoRunAt)
+                              : "—"}
+                          </span>
+                          {worker.lastAutoRunDetail ? (
+                            <span className={styles.muted}>
+                              {worker.lastAutoRunDetail}
+                            </span>
+                          ) : null}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t("最近心跳", "Last seen")}</dt>
+                        <dd>{formatTime(worker.lastSeenAt)}</dd>
+                      </div>
+                    </dl>
+
+                    <footer className={styles.workerActions}>
+                      {worker.status === "revoked" ? (
+                        <span className={styles.muted}>
+                          {t("已吊销", "Revoked")}
+                        </span>
+                      ) : (
+                        <>
                           <button
                             type="button"
-                            className={styles.toggle}
+                            className={styles.toggleSecondary}
                             disabled={pendingAction !== null}
-                            onClick={() => void dispatch(worker.workerId, "inventory.rescan")}
+                            onClick={() =>
+                              void dispatch(worker.workerId, "inventory.rescan")
+                            }
                             title={t(
                               "忽略可续跑缓存，强制开新快照（下游按幂等键去重）",
                               "Ignore the resumable cache and start a fresh snapshot (downstream dedupes by key)",
                             )}
                           >
-                            {pendingAction === `${worker.workerId}:inventory.rescan`
+                            {pendingAction ===
+                            `${worker.workerId}:inventory.rescan`
                               ? t("下发中…", "Dispatching…")
                               : t("忽略缓存重扫", "Rescan")}
                           </button>
-                        </div>
+                          <button
+                            type="button"
+                            className={styles.toggle}
+                            disabled={pendingAction !== null}
+                            onClick={() =>
+                              void dispatch(worker.workerId, "inventory.run")
+                            }
+                            title={t(
+                              "按当前授权跑一轮（增量，可续跑）",
+                              "Run one round with the current grant (incremental, resumable)",
+                            )}
+                          >
+                            {pendingAction ===
+                            `${worker.workerId}:inventory.run`
+                              ? t("下发中…", "Dispatching…")
+                              : t("立即采集", "Run now")}
+                          </button>
+                        </>
                       )}
-                    </td>
-                  </tr>
+                    </footer>
+                  </article>
                 );
               })}
-            </tbody>
-          </table>
-        )}
-
-        <div className={styles.cardTitleRow}>
-          <h2>{t("采集记录", "Harvest runs")}</h2>
-          <span className={styles.cardChip}>
-            {t(`${runs.length} 条`, `${runs.length} run(s)`)}
-          </span>
+            </div>
+          )}
         </div>
-        {runs.length === 0 ? (
-          <p className={styles.hint}>
-            {t(
-              "还没有采集记录。自动定时采集跑完，或手动点「立即采集」后，都会按时间排在这里。",
-              "No harvest runs yet. Scheduled runs and manual triggers both appear here in chronological order.",
-            )}
-          </p>
-        ) : (
-          <ol className={styles.timeline}>
-            {runs.map((run) => {
-              const manual = run.trigger === "manual";
-              const settled = runSettled(run.status);
-              const failed = runFailed(run.status);
-              const dotClass = failed
-                ? `${styles.timelineDot} ${styles.timelineDotWarn}`
-                : runOk(run.status)
-                  ? `${styles.timelineDot} ${styles.timelineDotOk}`
-                  : `${styles.timelineDot} ${styles.timelineDotActive}`;
-              const badgeClass = failed
-                ? `${styles.badge} ${styles.badgeWarn}`
-                : runOk(run.status)
-                  ? `${styles.badge} ${styles.badgeOk}`
-                  : styles.badge;
-              return (
-                <li key={run.runId} className={styles.timelineItem}>
-                  <span className={dotClass} aria-hidden="true" />
-                  <div className={styles.timelineHead}>
-                    <span
-                      className={
-                        manual
-                          ? `${styles.triggerBadge} ${styles.triggerManual}`
-                          : `${styles.triggerBadge} ${styles.triggerAuto}`
-                      }
-                    >
-                      {manual ? t("手动", "Manual") : t("自动", "Auto")}
-                    </span>
-                    <span className={styles.timelineTitle}>{runTitle(run)}</span>
-                    <span className={badgeClass}>{oneShotStatusLabel(run.status)}</span>
-                    {manual && !settled ? (
-                      <button
-                        type="button"
-                        className={styles.timelineCancel}
-                        disabled={pendingAction !== null}
-                        onClick={() => void cancel(run.runId)}
-                      >
-                        {pendingAction === run.runId
-                          ? t("撤回中…", "Canceling…")
-                          : t("撤回", "Cancel")}
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className={styles.meta}>
-                    {formatTime(run.startedAt)}
-                    {run.finishedAt ? ` → ${formatTime(run.finishedAt)}` : ""}
-                    {" · "}
-                    {run.workerId}
-                    {manual && run.issuedBy ? ` · ${run.issuedBy}` : ""}
-                  </div>
-                  {run.detail.trim() ? (
-                    <div className={styles.timelineDetail}>{run.detail}</div>
-                  ) : !settled ? (
-                    <div className={styles.meta}>
-                      {t("等待采集器上报", "Waiting for the collector")}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-        )}
+      </section>
 
-      </div>
-    </section>
+      <section className={styles.card} aria-labelledby="harvest-runs">
+        <header className={styles.cardHead}>
+          <div className={styles.cardTitleRow}>
+            <h2 id="harvest-runs">{t("采集记录", "Harvest runs")}</h2>
+            <span className={styles.cardChip}>
+              {t(`${runs.length} 条`, `${runs.length} run(s)`)}
+            </span>
+          </div>
+        </header>
+        <div className={styles.body}>
+          {runs.length === 0 ? (
+            <p className={styles.hint}>
+              {t(
+                "还没有采集记录。自动定时采集跑完，或手动点「立即采集」后，都会按时间排在这里。",
+                "No harvest runs yet. Scheduled runs and manual triggers both appear here in chronological order.",
+              )}
+            </p>
+          ) : (
+            <ol className={styles.timeline}>
+              {runs.map((run) => {
+                const manual = run.trigger === "manual";
+                const settled = runSettled(run.status);
+                const failed = runFailed(run.status);
+                const dotClass = failed
+                  ? `${styles.timelineDot} ${styles.timelineDotWarn}`
+                  : runOk(run.status)
+                    ? `${styles.timelineDot} ${styles.timelineDotOk}`
+                    : `${styles.timelineDot} ${styles.timelineDotActive}`;
+                const badgeClass = failed
+                  ? `${styles.badge} ${styles.badgeWarn}`
+                  : runOk(run.status)
+                    ? `${styles.badge} ${styles.badgeOk}`
+                    : styles.badge;
+                return (
+                  <li key={run.runId} className={styles.timelineItem}>
+                    <span className={dotClass} aria-hidden="true" />
+                    <div className={styles.timelineHead}>
+                      <span
+                        className={
+                          manual
+                            ? `${styles.triggerBadge} ${styles.triggerManual}`
+                            : `${styles.triggerBadge} ${styles.triggerAuto}`
+                        }
+                      >
+                        {manual ? t("手动", "Manual") : t("自动", "Auto")}
+                      </span>
+                      <span className={styles.timelineTitle}>
+                        {runTitle(run)}
+                      </span>
+                      <span className={badgeClass}>
+                        {oneShotStatusLabel(run.status)}
+                      </span>
+                      {manual && !settled ? (
+                        <button
+                          type="button"
+                          className={styles.timelineCancel}
+                          disabled={pendingAction !== null}
+                          onClick={() => void cancel(run.runId)}
+                        >
+                          {pendingAction === run.runId
+                            ? t("撤回中…", "Canceling…")
+                            : t("撤回", "Cancel")}
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className={styles.meta}>
+                      {formatTime(run.startedAt)}
+                      {run.finishedAt ? ` → ${formatTime(run.finishedAt)}` : ""}
+                      {" · "}
+                      {run.workerId}
+                      {manual && run.issuedBy ? ` · ${run.issuedBy}` : ""}
+                    </div>
+                    {run.detail.trim() ? (
+                      <div className={styles.timelineDetail}>{run.detail}</div>
+                    ) : !settled ? (
+                      <div className={styles.meta}>
+                        {t("等待采集器上报", "Waiting for the collector")}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+      </section>
+    </div>
   );
 }

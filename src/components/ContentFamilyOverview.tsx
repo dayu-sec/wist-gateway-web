@@ -4,7 +4,6 @@ import type { ContentCatalogView } from "../types/views";
 import { t } from "../i18n";
 import { selectionText } from "./agentWorkStatus";
 import { adminApiErrorMessage } from "./adminApiError";
-import { machineClassLabel } from "../lib/machineClass";
 import { CollectionScopeTabs } from "./CollectionScopeTabs";
 import { familyScope, type FamilyScopeId } from "./collectionFamilyGroups";
 import {
@@ -284,18 +283,6 @@ export function ContentFamilyOverview({
     <section className={styles.card} aria-labelledby="content-families">
       <header className={styles.cardHead}>
         <h2 id="content-families">{t("采集面", "Collection families")}</h2>
-        <p>
-          {t(
-            "这一版知识库定义了哪些面、每个面在哪些平台上有单元、现在能不能派下去采。面的名称与说明来自知识库，新增面不需要发前端。",
-            "Which families this knowledge version defines, on which platforms they have units, and whether they can be collected right now. Names and summaries come from the knowledge base — adding a family needs no frontend release.",
-          )}
-        </p>
-        <p className={styles.scopeHint}>
-          {t(
-            "这是目录全貌：目录里 macOS 与 Linux 的单元都会列出来，不按本机平台过滤 —— 「平台」列才是适用范围。",
-            "This is the catalog as a whole: both macOS and Linux units are listed, not filtered by this host's platform — the “Platforms” column is what says where they apply.",
-          )}
-        </p>
       </header>
 
       {loading ? (
@@ -392,7 +379,6 @@ export function ContentFamilyOverview({
                   <th>{t("说明", "Summary")}</th>
                   <th>{t("采集就绪", "Collect ready")}</th>
                   <th>{t("解析就绪", "Parse ready")}</th>
-                  <th>{t("覆盖机型", "Machine classes")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -456,13 +442,10 @@ export function ContentFamilyOverview({
                             ? "—"
                             : `${row.parseReadyUnits} / ${row.activeUnits}`}
                         </td>
-                        <td className={styles.classesCell}>
-                          {row.machineClasses.map(machineClassLabel).join("、") || "—"}
-                        </td>
                       </tr>
                       {open ? (
                         <tr className={styles.detailRow}>
-                          <td colSpan={6}>
+                          <td colSpan={5}>
                             <UnitDetails row={row} />
                           </td>
                         </tr>

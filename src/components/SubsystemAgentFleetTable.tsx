@@ -18,6 +18,8 @@ interface SubsystemAgentFleetTableProps {
   nowMs?: number;
   /** 空列表的说明：在线 / 离线两页各自要有自己的说法。 */
   emptyText?: string;
+  /** 删除一台离线 Agent（点一下只开确认框，由调用方控制二次确认）。 */
+  onDelete?: (agent: RecentOnlineRegisteredAgent) => void;
 }
 
 function formatMemory(bytes?: number): string {
@@ -56,6 +58,7 @@ export function SubsystemAgentFleetTable({
   loading,
   nowMs,
   emptyText,
+  onDelete,
 }: SubsystemAgentFleetTableProps) {
   if (loading) {
     return (
@@ -228,12 +231,41 @@ export function SubsystemAgentFleetTable({
                   {formatDateTimeShort(agent.onlineSince)}
                 </td>
                 <td className={styles.colAction}>
-                  <Link
-                    className={styles.actionLink}
-                    to={`/agents/${encodeURIComponent(agent.agentId)}/metrics`}
-                  >
-                    {t("指标 →", "Metrics →")}
-                  </Link>
+                  <span className={styles.rowActions}>
+                    <Link
+                      className={styles.actionLink}
+                      to={`/agents/${encodeURIComponent(agent.agentId)}/work`}
+                    >
+                      {t("采集 →", "Collection →")}
+                    </Link>
+                    <Link
+                      className={styles.actionLink}
+                      to={`/agents/${encodeURIComponent(agent.agentId)}/metrics`}
+                    >
+                      {t("指标 →", "Metrics →")}
+                    </Link>
+                    {onDelete ? (
+                      <button
+                        type="button"
+                        className={styles.deleteButton}
+                        disabled={online}
+                        title={
+                          online
+                            ? t(
+                                "在线 Agent 不能删除 —— 它还在上报，删了下一刻可能又注册回来",
+                                "An online agent cannot be deleted — it is still reporting, and would likely register again right after deletion",
+                              )
+                            : t(
+                                "删除这台离线 Agent（不可恢复）",
+                                "Delete this offline agent (irreversible)",
+                              )
+                        }
+                        onClick={() => onDelete(agent)}
+                      >
+                        {t("删除", "Delete")}
+                      </button>
+                    ) : null}
+                  </span>
                 </td>
               </tr>
             );

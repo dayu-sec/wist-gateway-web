@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, getAdminApiToken, isRateLimitedError } from "../api";
 import { parseUpgradeSpec } from "../api/admin";
+
 import { useRolloutPlan, useRolloutPlanAction } from "../hooks";
 import { RateLimitNotice } from "./RateLimitNotice";
 import { rolloutActionLabel } from "./rolloutActionNotice";
@@ -10,7 +12,6 @@ import {
   currentPhase,
   entryStatusLabel,
   entryStatusTone,
-  phaseIncompleteCount,
   phaseSettled,
   phaseStatusLabel,
   phaseStatusTone,
@@ -72,6 +73,16 @@ function loadErrorMessage(error: unknown): string {
 /** 批准/推进失败：409 是与当前状态冲突（并发操作、状态已变），要把正文透出来。 */
 function actionErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.status === 401)
+      return t(
+        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
+        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
+      );
+    if (error.status === 429)
+      return t(
+        "认证失败次数过多，请稍后再试。",
+        "Too many failed authentications; try again later.",
+      );
     if (error.status === 409)
       return t(
         "操作与当前状态冲突（HTTP 409）：{detail}",
@@ -86,10 +97,15 @@ function actionErrorMessage(error: unknown): string {
         },
       );
     if (error.status === 404)
-      return t(
-        "网关没有这个接口（HTTP 404）：正在运行的 gateway 很可能是旧构建，请重新构建并重启网关后重试。",
-        "The gateway has no such endpoint (HTTP 404): the running gateway is most likely an old build; rebuild and restart the gateway, then try again.",
-      );
+      return isUnknownPlanError(error)
+        ? t(
+            "网关里没有这份升级计划（HTTP 404）：它可能刚被删除或被清理，请返回升级计划列表核对。",
+            "The gateway has no such upgrade plan (HTTP 404): it may have just been deleted or cleaned up; go back to the upgrade plan list and check.",
+          )
+        : t(
+            "网关没有这个接口（HTTP 404）：正在运行的 gateway 很可能是旧构建，请重新构建并重启网关后重试。",
+            "The gateway has no such endpoint (HTTP 404): the running gateway is most likely an old build; rebuild and restart the gateway, then try again.",
+          );
     return error.detail
       ? t(
           "操作失败（HTTP {status}）：{detail}",
@@ -131,6 +147,43 @@ function toneClass(tone: RolloutTone): string {
   }
 }
 
+/** 共享 crate 的状态表还没有 `canceled` 这一档，页面补一层，避免把原始字符串漏给人看。 */
+function phaseLabel(status: string): string {
+  return status === "canceled" ? t("已取消", "Canceled") : phaseStatusLabel(status);
+}
+
+function phaseTone(status: string): RolloutTone {
+  return status === "canceled" ? "unknown" : phaseStatusTone(status);
+}
+
+function entryLabel(status: string): string {
+  return status === "canceled" ? t("已取消", "Canceled") : entryStatusLabel(status);
+}
+
+function entryTone(status: string): RolloutTone {
+  return status === "canceled" ? "unknown" : entryStatusTone(status);
+}
+
+/** 把各状态的数量拼成环形图的 conic-gradient；总数 0 时画成整圈灰色。 */
+function conicGradient(
+  slices: { color: string; value: number }[],
+  total: number,
+): string {
+  if (total <= 0) return "conic-gradient(var(--surface-3) 0% 100%)";
+  let cursor = 0;
+  const stops: string[] = [];
+  for (const slice of slices) {
+    if (slice.value <= 0) continue;
+    const start = (cursor / total) * 100;
+    cursor += slice.value;
+    const end = (cursor / total) * 100;
+    stops.push(`${slice.color} ${start}% ${end}%`);
+  }
+  return stops.length > 0
+    ? `conic-gradient(${stops.join(", ")})`
+    : "conic-gradient(var(--surface-3) 0% 100%)";
+}
+
 /**
  * 升级计划详情页（模型 `Control.Rollout` 的具体化：`ViewRolloutPlan` + `ApproveRolloutPlan`
  * + `AdvanceRolloutPlan`）。
@@ -141,32 +194,53 @@ function toneClass(tone: RolloutTone): string {
  * 失败的目标可以**重试**（逐台或一次全部）—— 网关会派一件新工作并把计划重开为进行中。
  * 逐台进度是条目（entry），由 agentd 上报的升级结果回填而来。
  */
-export function SubsystemAgentUpgradeDetailPage() {
-  const { planId = "" } = useParams<{ planId: string }>();
+interface SubsystemAgentUpgradeDetailPageProps {
+  /** 省略时取路由参数（独立详情页）；列表页内嵌最新计划时直接传入。 */
+  planId?: string;
+  /** 内嵌在列表页卡片里：不渲染独立页头，也不套页面级宽度。 */
+  embedded?: boolean;
+}
+
+export function SubsystemAgentUpgradeDetailPage({
+  planId: planIdProp,
+  embedded = false,
+}: SubsystemAgentUpgradeDetailPageProps = {}) {
+  const { planId: routePlanId = "" } = useParams<{ planId: string }>();
+  const planId = planIdProp ?? routePlanId;
   const detail = useRolloutPlan(planId);
   const action = useRolloutPlanAction();
+  const pendingKind = action.isPending ? action.variables?.kind : undefined;
+  const [confirmingAbandon, setConfirmingAbandon] = useState(false);
 
   const unknownPlan = detail.isError && isUnknownPlanError(detail.error);
   const plan = detail.data?.plan ?? null;
   const entries = detail.data?.entries ?? [];
   const counts = countEntries(entries);
   const spec = plan ? parseUpgradeSpec(plan.spec) : null;
+  const canceledCount = entries.filter(
+    (entry) => entry.status === "canceled",
+  ).length;
+  const statusTotal =
+    counts.succeeded +
+    counts.failed +
+    counts.dispatched +
+    counts.pending +
+    canceledCount;
+
   const active = plan ? currentPhase(plan) : null;
   const activeSettled = active ? phaseSettled(active, entries) : false;
-  const activeIncomplete = active ? phaseIncompleteCount(active, entries) : 0;
   const isLastPhase = plan ? plan.currentPhase === plan.phases.length : false;
 
   return (
-    <div className={styles.container}>
-      <header className={styles.pageHeader}>
-        <Link className={styles.back} to="/upgrade">
-          <span aria-hidden="true">←</span>{" "}
-          {t("返回升级计划", "Back to upgrade plans")}
-        </Link>
-        <div className={styles.titleRow}>
-          <h1 className={styles.pageTitle}>
+    <div className={embedded ? styles.embedded : styles.container}>
+      {embedded ? (
+        <div className={styles.embeddedHead}>
+          <Link
+            className={styles.embeddedPlanLink}
+            to={`/upgrade/${encodeURIComponent(planId)}`}
+          >
             {planId || t("未指定计划", "No plan specified")}
-          </h1>
+          </Link>
           {plan ? (
             <span
               className={`${styles.badge} ${toneClass(planStatusTone(plan.status))}`}
@@ -175,13 +249,26 @@ export function SubsystemAgentUpgradeDetailPage() {
             </span>
           ) : null}
         </div>
-        <p className={styles.pageSummary}>
-          {t(
-            "这份计划把 agentd 升级按灰度阶段铺到它覆盖的 Agent：批准/推进时才真正派发升级，逐台成败由 agentd 上报回填。本页不自动轮询，操作后或点右上角「刷新」重取。",
-            "This plan rolls the agentd upgrade out to the agents it covers, phase by phase: upgrades are actually dispatched only on approve/advance, and per-agent success or failure is reported back by agentd. This page does not poll; refetch after an operation or via “Refresh” in the top-right corner.",
-          )}
-        </p>
-      </header>
+      ) : (
+        <header className={styles.pageHeader}>
+          <Link className={styles.back} to="/upgrade">
+            <span aria-hidden="true">←</span>{" "}
+            {t("返回升级计划", "Back to upgrade plans")}
+          </Link>
+          <div className={styles.titleRow}>
+            <h1 className={styles.pageTitle}>
+              {planId || t("未指定计划", "No plan specified")}
+            </h1>
+            {plan ? (
+              <span
+                className={`${styles.badge} ${toneClass(planStatusTone(plan.status))}`}
+              >
+                {planStatusLabel(plan.status)}
+              </span>
+            ) : null}
+          </div>
+        </header>
+      )}
 
       {unknownPlan ? (
         <section className={styles.unknown} role="alert">
@@ -242,80 +329,165 @@ export function SubsystemAgentUpgradeDetailPage() {
       ) : null}
 
       {plan ? (
-        <div className={styles.viewWrap}>
+        <div className={embedded ? styles.viewWrapEmbedded : styles.viewWrap}>
           <section
             className={styles.summary}
             aria-label={t("升级计划摘要", "Upgrade plan summary")}
           >
-            <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>
-                {t("Agent 数", "Agents")}
-              </span>
-              <span className={styles.summaryValue}>
-                {planTargetCount(plan)}
-              </span>
-            </div>
-            <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>
-                {t("成功", "Succeeded")}
-              </span>
-              <span className={`${styles.summaryValue} ${styles.valueOk}`}>
-                {counts.succeeded}
-              </span>
-            </div>
-            <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>{t("失败", "Failed")}</span>
-              <span
-                className={`${styles.summaryValue} ${
-                  counts.failed > 0 ? styles.valueCrit : ""
-                }`}
+            <div className={styles.statusChart}>
+              <div
+                className={styles.donut}
+                style={{
+                  background: conicGradient(
+                    [
+                      { color: "var(--ok)", value: counts.succeeded },
+                      { color: "var(--crit)", value: counts.failed },
+                      { color: "var(--accent)", value: counts.dispatched },
+                      { color: "var(--border-strong)", value: counts.pending },
+                      { color: "var(--text-4)", value: canceledCount },
+                    ],
+                    statusTotal,
+                  ),
+                }}
               >
-                {counts.failed}
-              </span>
+                <div className={styles.donutHole}>
+                  <span className={styles.donutValue}>
+                    {planTargetCount(plan)}
+                  </span>
+                  <span className={styles.donutLabel}>{t("台", "agents")}</span>
+                </div>
+              </div>
+              <div className={styles.legend}>
+                <div className={styles.legendItem}>
+                  <span
+                    className={`${styles.legendDot} ${styles.legendDotOk}`}
+                  />
+                  <span className={styles.legendLabel}>
+                    {t("成功", "Succeeded")}
+                  </span>
+                  <span className={styles.legendValue}>
+                    {counts.succeeded}
+                  </span>
+                </div>
+                <div className={styles.legendItem}>
+                  <span
+                    className={`${styles.legendDot} ${styles.legendDotCrit}`}
+                  />
+                  <span className={styles.legendLabel}>
+                    {t("失败", "Failed")}
+                  </span>
+                  <span className={styles.legendValue}>{counts.failed}</span>
+                </div>
+                <div className={styles.legendItem}>
+                  <span
+                    className={`${styles.legendDot} ${styles.legendDotActive}`}
+                  />
+                  <span className={styles.legendLabel}>
+                    {t("执行中", "Running")}
+                  </span>
+                  <span className={styles.legendValue}>
+                    {counts.dispatched}
+                  </span>
+                </div>
+                <div className={styles.legendItem}>
+                  <span
+                    className={`${styles.legendDot} ${styles.legendDotPending}`}
+                  />
+                  <span className={styles.legendLabel}>
+                    {t("待派发", "Awaiting dispatch")}
+                  </span>
+                  <span className={styles.legendValue}>{counts.pending}</span>
+                </div>
+                {canceledCount > 0 ? (
+                  <div className={styles.legendItem}>
+                    <span
+                      className={`${styles.legendDot} ${styles.legendDotCanceled}`}
+                    />
+                    <span className={styles.legendLabel}>
+                      {t("已取消", "Canceled")}
+                    </span>
+                    <span className={styles.legendValue}>
+                      {canceledCount}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
             </div>
-            <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>
-                {t("执行中", "Running")}
-              </span>
-              <span className={styles.summaryValue}>{counts.dispatched}</span>
-            </div>
-            <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>
-                {t("待派发", "Awaiting dispatch")}
-              </span>
-              <span className={styles.summaryValue}>{counts.pending}</span>
-            </div>
-            <div className={styles.summaryItem}>
-              <span className={styles.summaryLabel}>{t("阶段", "Phase")}</span>
-              <span className={styles.summaryValue}>
-                {plan.currentPhase} / {plan.phases.length}
+            <div className={styles.phaseChart}>
+              <div className={styles.phaseChartHead}>
+                <span className={styles.summaryLabel}>
+                  {t("阶段", "Phase")}
+                </span>
+                <span className={styles.summaryPhaseCount}>
+                  {plan.currentPhase} / {plan.phases.length}
+                </span>
+              </div>
+              <span className={styles.summaryPhases}>
+                {plan.phases.map((phase) => (
+                  <span
+                    key={phase.phaseIndex}
+                    className={`${styles.phaseStep} ${
+                      phase.status === "completed"
+                        ? styles.phaseStepDone
+                        : phase.status === "canceled"
+                          ? styles.phaseStepCanceled
+                          : phase.status === "rolling" ||
+                              (plan.status === "rolling" &&
+                                phase.phaseIndex === plan.currentPhase)
+                            ? styles.phaseStepActive
+                            : ""
+                    }`}
+                    title={t(
+                      "第 {index} 批（{n} 台）：{status}",
+                      "Batch {index} ({n} hosts): {status}",
+                      {
+                        index: phase.phaseIndex,
+                        n: phase.targetIds.length,
+                        status: phaseLabel(phase.status),
+                      },
+                    )}
+                  >
+                    {phase.phaseIndex}
+                  </span>
+                ))}
               </span>
             </div>
           </section>
 
           {action.isError ? (
-            <div className={styles.errorBanner} role="alert">
-              {actionErrorMessage(action.error)}
-            </div>
+            isRateLimitedError(action.error) ? (
+              <RateLimitNotice error={action.error} />
+            ) : (
+              <div className={styles.errorBanner} role="alert">
+                {actionErrorMessage(action.error)}
+              </div>
+            )
           ) : null}
           {action.isSuccess ? (
             <div className={styles.noticeBanner} role="status">
               {t("已{action}：", "{action}: ", {
                 action: rolloutActionLabel(action.variables?.kind),
               })}
-              {plan.status === "completed"
-                ? t("计划已完成。", "Plan completed.")
+              {action.variables?.kind === "cancel" || plan.status === "canceled"
+                ? t(
+                    "计划已取消，未完成的升级工作已撤回。",
+                    "Plan canceled; unfinished upgrade work was canceled.",
+                  )
+                : plan.status === "completed"
+                  ? t("计划已完成。", "Plan completed.")
+                  : t(
+                      "当前处于第 {phase} 阶段。",
+                      "Currently in phase {phase}.",
+                      {
+                        phase: plan.currentPhase,
+                      },
+                    )}
+              {action.variables?.kind === "cancel" || plan.status === "canceled"
+                ? null
                 : t(
-                    "当前处于第 {phase} 阶段。",
-                    "Currently in phase {phase}.",
-                    {
-                      phase: plan.currentPhase,
-                    },
+                    "Agent 下一次拉快照（≤30 秒）后会看到新派的工作。",
+                    " The agent will see the newly dispatched work at its next snapshot (≤30 seconds).",
                   )}
-              {t(
-                "Agent 下一次拉快照（≤30 秒）后会看到新派的工作。",
-                " The agent will see the newly dispatched work at its next snapshot (≤30 seconds).",
-              )}
             </div>
           ) : null}
 
@@ -327,13 +499,10 @@ export function SubsystemAgentUpgradeDetailPage() {
               <h2 className={styles.cardTitle} id="rollout-plan-meta-title">
                 {t("升级参数", "Upgrade parameters")}
               </h2>
-              <span className={styles.cardHint}>
-                {t("各阶段共用一份", "Shared by all phases")}
-              </span>
             </header>
             <dl className={styles.metaList}>
               <div className={styles.metaRow}>
-                <dt>{t("任务类型", "Task type")}</dt>
+                <dt className={styles.srOnly}>{t("任务类型", "Task type")}</dt>
                 <dd>
                   <span className={styles.mono}>
                     {plan.action === "upgrade"
@@ -343,7 +512,7 @@ export function SubsystemAgentUpgradeDetailPage() {
                 </dd>
               </div>
               <div className={styles.metaRow}>
-                <dt>{t("目标版本", "Target version")}</dt>
+                <dt className={styles.srOnly}>{t("目标版本", "Target version")}</dt>
                 <dd>
                   {spec?.error ? (
                     <span className={styles.valueWarn}>
@@ -375,32 +544,10 @@ export function SubsystemAgentUpgradeDetailPage() {
                   </span>
                 </dd>
               </div>
-              <div className={`${styles.metaRow} ${styles.metaRowWide}`}>
-                <dt>{t("包地址", "Package URL")}</dt>
-                <dd>
-                  <span className={styles.mono}>
-                    {spec?.packageUrl ??
-                      t(
-                        "（按 Agent 平台自动选择）",
-                        "(selected automatically per agent platform)",
-                      )}
-                  </span>
-                </dd>
-              </div>
-              <div className={`${styles.metaRow} ${styles.metaRowWide}`}>
-                <dt>{t("包摘要", "Package digest")}</dt>
-                <dd>
-                  <span className={styles.mono}>
-                    {spec?.packageSha256 ??
-                      t(
-                        "（按 Agent 平台自动选择）",
-                        "(selected automatically per agent platform)",
-                      )}
-                  </span>
-                </dd>
-              </div>
               <div className={styles.metaRow}>
-                <dt>{t("单个 Agent 超时", "Per-agent timeout")}</dt>
+                <dt className={styles.srOnly}>
+                  {t("单个 Agent 超时", "Per-agent timeout")}
+                </dt>
                 <dd>
                   <span className={styles.mono}>
                     {t("{n} 秒", "{n} seconds", { n: plan.timeoutSeconds })}
@@ -408,7 +555,9 @@ export function SubsystemAgentUpgradeDetailPage() {
                 </dd>
               </div>
               <div className={styles.metaRow}>
-                <dt>{t("阶段内并发", "Concurrency within a phase")}</dt>
+                <dt className={styles.srOnly}>
+                  {t("阶段内并发", "Concurrency within a phase")}
+                </dt>
                 <dd>
                   <span className={styles.mono}>
                     {plan.batchSize === 0
@@ -459,12 +608,24 @@ export function SubsystemAgentUpgradeDetailPage() {
               <h2 className={styles.cardTitle} id="rollout-plan-phases-title">
                 {t("灰度阶段", "Rollout phases")}
               </h2>
-              <span className={styles.cardHint}>
-                {t(
-                  "逐阶段推进：金丝雀确认无问题，再铺下一阶段",
-                  "Advance phase by phase: confirm the canary is fine, then roll out the next phase",
-                )}
-              </span>
+              {plan.status === "rolling" ? (
+                <button
+                  type="button"
+                  className={
+                    activeSettled
+                      ? styles.primaryButton
+                      : `${styles.primaryButton} ${styles.primaryButtonWarn}`
+                  }
+                  disabled={action.isPending}
+                  onClick={() => action.mutate({ kind: "advance", planId })}
+                >
+                  {pendingKind === "advance"
+                    ? t("正在推进…", "Advancing…")
+                    : isLastPhase
+                      ? t("推进并收尾", "Advance and finish")
+                      : t("推进", "Advance")}
+                </button>
+              ) : null}
             </header>
 
             {plan.status === "draft" ? (
@@ -490,65 +651,14 @@ export function SubsystemAgentUpgradeDetailPage() {
                   disabled={action.isPending}
                   onClick={() => action.mutate({ kind: "approve", planId })}
                 >
-                  {action.isPending
+                  {pendingKind === "approve"
                     ? t("正在批准…", "Approving…")
                     : t("批准", "Approve")}
                 </button>
               </div>
             ) : null}
 
-            {plan.status === "rolling" ? (
-              <div className={styles.gateRow}>
-                <div className={styles.gateCopy}>
-                  <span className={styles.gateTitle}>
-                    {isLastPhase
-                      ? t("推进并收尾计划", "Advance and finish the plan")
-                      : t("推进到下一阶段", "Advance to the next phase")}
-                  </span>
-                  <span className={styles.gateHint}>
-                    {activeSettled
-                      ? isLastPhase
-                        ? t(
-                            "当前阶段已全部了结，推进后计划完成。",
-                            "The current phase is fully settled; advancing completes the plan.",
-                          )
-                        : t(
-                            "当前阶段已全部了结，推进后为第 {phase} 批的 {n} 个 Agent 派发升级。",
-                            "The current phase is fully settled; advancing dispatches upgrades to the {n} agents in batch {phase}.",
-                            {
-                              phase: plan.currentPhase + 1,
-                              n:
-                                plan.phases[plan.currentPhase]?.targetIds
-                                  .length ?? 0,
-                            },
-                          )
-                      : t(
-                          "当前阶段还有 {n} 个目标未了结（执行中或待派发）。",
-                          "{n} targets in the current phase are still unsettled (running or awaiting dispatch).",
-                          { n: activeIncomplete },
-                        )}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className={
-                    activeSettled
-                      ? styles.primaryButton
-                      : `${styles.primaryButton} ${styles.primaryButtonWarn}`
-                  }
-                  disabled={action.isPending}
-                  onClick={() => action.mutate({ kind: "advance", planId })}
-                >
-                  {action.isPending
-                    ? t("正在推进…", "Advancing…")
-                    : isLastPhase
-                      ? t("推进并收尾", "Advance and finish")
-                      : t("推进", "Advance")}
-                </button>
-              </div>
-            ) : null}
-
-            {counts.failed > 0 ? (
+            {counts.failed > 0 && plan.status !== "canceled" ? (
               <div className={styles.gateRow}>
                 <div className={styles.gateCopy}>
                   <span className={styles.gateTitle}>
@@ -568,7 +678,7 @@ export function SubsystemAgentUpgradeDetailPage() {
                   disabled={action.isPending}
                   onClick={() => action.mutate({ kind: "retry", planId })}
                 >
-                  {action.isPending
+                  {pendingKind === "retry" && !action.variables?.targetIds
                     ? t("正在重试…", "Retrying…")
                     : t("重试失败项", "Retry failed items")}
                 </button>
@@ -586,8 +696,9 @@ export function SubsystemAgentUpgradeDetailPage() {
 
             <ol className={styles.phaseList}>
               {plan.phases.map((phase) => {
-                const settled = phaseSettled(phase, entries);
-                const isActive = phase.phaseIndex === plan.currentPhase;
+                const isActive =
+                  phase.phaseIndex === plan.currentPhase &&
+                  plan.status !== "canceled";
                 return (
                   <li
                     key={phase.phaseIndex}
@@ -604,9 +715,9 @@ export function SubsystemAgentUpgradeDetailPage() {
                         })}
                       </span>
                       <span
-                        className={`${styles.badge} ${toneClass(phaseStatusTone(phase.status))}`}
+                        className={`${styles.badge} ${toneClass(phaseTone(phase.status))}`}
                       >
-                        {phaseStatusLabel(phase.status)}
+                        {phaseLabel(phase.status)}
                       </span>
                       <span className={styles.phaseMeta}>
                         {t("{n} 个 Agent", "{n} agents", {
@@ -618,13 +729,6 @@ export function SubsystemAgentUpgradeDetailPage() {
                           phase.phaseIndex === plan.phases.length,
                         )}
                       </span>
-                    </div>
-                    <div className={styles.phaseProgress}>
-                      {settled
-                        ? t("已全部了结", "Fully settled")
-                        : t("未了结 {n} 个", "{n} unsettled", {
-                            n: phaseIncompleteCount(phase, entries),
-                          })}
                     </div>
                   </li>
                 );
@@ -682,10 +786,10 @@ export function SubsystemAgentUpgradeDetailPage() {
                         <td>
                           <span
                             className={`${styles.badge} ${toneClass(
-                              entryStatusTone(entry.status),
+                              entryTone(entry.status),
                             )}`}
                           >
-                            {entryStatusLabel(entry.status)}
+                            {entryLabel(entry.status)}
                           </span>
                         </td>
                         <td>
@@ -702,7 +806,8 @@ export function SubsystemAgentUpgradeDetailPage() {
                           </span>
                         </td>
                         <td>
-                          {entry.status === "failed" ? (
+                          {entry.status === "failed" &&
+                          plan.status !== "canceled" ? (
                             <button
                               type="button"
                               className={styles.smallButton}
@@ -715,7 +820,10 @@ export function SubsystemAgentUpgradeDetailPage() {
                                 })
                               }
                             >
-                              {t("重试", "Retry")}
+                              {pendingKind === "retry" &&
+                              action.variables?.targetIds?.includes(entry.targetId)
+                                ? t("重试中…", "Retrying…")
+                                : t("重试", "Retry")}
                             </button>
                           ) : (
                             <span className={styles.valueMuted}>—</span>
@@ -728,6 +836,64 @@ export function SubsystemAgentUpgradeDetailPage() {
               </div>
             )}
           </section>
+
+          {plan.status === "draft" || plan.status === "rolling" ? (
+            <section
+              className={styles.abandonZone}
+              aria-labelledby="rollout-plan-abandon-title"
+            >
+              <div className={styles.abandonCopy}>
+                <h2
+                  className={styles.abandonTitle}
+                  id="rollout-plan-abandon-title"
+                >
+                  {t("放弃本次升级计划", "Abandon this upgrade plan")}
+                </h2>
+                <p className={styles.abandonHint}>
+                  {t(
+                    "放弃后停止派发后续批次，并撤回尚未完成的升级工作；已成功或失败的结果保留，计划标记为已取消且不可恢复。",
+                    "Abandoning stops dispatching remaining batches and cancels unfinished upgrade work; succeeded or failed results are kept, the plan is marked canceled and cannot be resumed.",
+                  )}
+                </p>
+              </div>
+              {confirmingAbandon ? (
+                <div className={styles.abandonActions}>
+                  <button
+                    type="button"
+                    className={styles.dangerButton}
+                    disabled={action.isPending}
+                    onClick={() =>
+                      action.mutate(
+                        { kind: "cancel", planId },
+                        { onSuccess: () => setConfirmingAbandon(false) },
+                      )
+                    }
+                  >
+                    {pendingKind === "cancel"
+                      ? t("正在放弃…", "Abandoning…")
+                      : t("确认放弃", "Confirm abandon")}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.ghostButton}
+                    disabled={action.isPending}
+                    onClick={() => setConfirmingAbandon(false)}
+                  >
+                    {t("取消", "Cancel")}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.dangerButton}
+                  disabled={action.isPending}
+                  onClick={() => setConfirmingAbandon(true)}
+                >
+                  {t("放弃", "Abandon")}
+                </button>
+              )}
+            </section>
+          ) : null}
         </div>
       ) : null}
     </div>

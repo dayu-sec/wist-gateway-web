@@ -48,14 +48,6 @@ export function InvestigationGrantsPanel() {
 
   return (
     <section className={styles.container}>
-      <header className={styles.header}>
-        <div className={styles.headerCopy}>
-          <h1 className={styles.title}>
-            {t("调查授权", "Investigation grants")}
-          </h1>
-        </div>
-      </header>
-
       {agentsQuery.isError ? (
         <p className={styles.error}>
           {t(
@@ -372,12 +364,6 @@ function SurfaceGrantsView({
                 {topicName(surface)}
                 <span className={styles.detailId}>{surface}</span>
               </h2>
-              <p className={styles.detailSummary}>
-                {t(
-                  "授权 = 上界（allowed_topics）∩ 本机。已开启主机只读；未开启主机勾选后批量开启；不可授权行说明上界或旧网关原因。",
-                  "A grant is the ceiling (allowed_topics) intersect this host. Enabled hosts are read-only; select off hosts to grant in batch; blocked rows explain the ceiling or an old gateway.",
-                )}
-              </p>
             </div>
             <span className={styles.countChip}>
               {offCount} {t("可授权", "grantable")} · {enabledCount}{" "}
@@ -406,12 +392,6 @@ function SurfaceGrantsView({
             />
             <span>{t("全选可授权", "Select all grantable")}</span>
           </label>
-          <span className={styles.toolbarHint}>
-            {t(
-              "已开启主机只读；需要关闭某个面时用行内「关闭该面」。",
-              "Enabled hosts are read-only; use “Turn off” in the row to revoke.",
-            )}
-          </span>
         </div>
 
         <div className={styles.hostList}>
@@ -502,7 +482,7 @@ function SurfaceGrantsView({
                 ? t("{n} 台可授权", "{n} grantable", {
                     n: serverOff.length,
                   })
-                : t("当前没有可授权的主机", "No grantable host")}
+                : null}
           </span>
           <button
             type="button"

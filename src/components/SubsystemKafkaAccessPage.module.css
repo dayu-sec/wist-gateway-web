@@ -7,6 +7,20 @@
   padding-bottom: 56px;
 }
 
+/* 内嵌到知识库页 tab 时：去掉页面级宽度与页头，内容跟随知识库页容器。 */
+.embeddedRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mainEmbedded {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
 .pageHeader {
   display: flex;
   flex-direction: column;

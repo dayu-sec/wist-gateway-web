@@ -18,5 +18,7 @@ export function machineClassLabel(machineClass: MachineClass): string {
       return t("Linux 计算服务器", "Linux compute server");
     case "LinuxData":
       return t("Linux 数据服务器", "Linux data server");
+    case "WindowsServer":
+      return t("Windows 服务器", "Windows server");
   }
 }

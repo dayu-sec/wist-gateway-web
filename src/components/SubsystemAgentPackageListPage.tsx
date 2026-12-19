@@ -84,7 +84,7 @@ export function SubsystemAgentPackageListPage() {
       <main className={styles.main}>
         <header className={styles.pageHeader}>
           <h1 className={styles.pageTitle}>
-            {t("安装包管理", "Install packages")}
+            {t("制品管理", "Artifact management")}
           </h1>
         </header>
 

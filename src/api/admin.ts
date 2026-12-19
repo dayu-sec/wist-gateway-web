@@ -3411,7 +3411,8 @@ function requiredMachineClass(value: unknown, fieldName: string): MachineClass {
     value === "MacDev" ||
     value === "LinuxHost" ||
     value === "LinuxCompute" ||
-    value === "LinuxData"
+    value === "LinuxData" ||
+    value === "WindowsServer"
   ) {
     return value;
   }
@@ -5038,6 +5039,22 @@ export async function retryRolloutPlan(
   return normalizeRolloutPlan(payload);
 }
 
+/**
+ * 放弃（取消）一份计划：只对 `draft` / `rolling` 有效。
+ *
+ * 网关把计划与未完成的阶段/条目标记 `canceled`，并撤回在飞的一次性升级工作；
+ * 已成功 / 已失败的结果保留。取消后不可恢复（要继续升级请新建计划）。
+ */
+export async function cancelRolloutPlan(
+  planId: string,
+): Promise<RolloutPlanView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/rollout-plans/cancel",
+    { method: "POST", body: JSON.stringify({ plan_id: planId }) },
+  );
+  return normalizeRolloutPlan(payload);
+}
+
 // ── 知识库内容（策展数据）的管理与发布 ───────────────────────────────────────
 //
 // 网关的「知识库」= 采集目录 / 采集包 / 采集模板 + 用途规则 + 发现策略这五份策展数据。
@@ -5652,14 +5669,6 @@ export interface LaunchInvestigationInput {
   limit?: number;
   /** `logins`：只看命中的来源（IP 或 CIDR）。 */
   source?: string;
-  /** `flow-watch`：限时观测时长（秒，1..=1800；缺省 600）。 */
-  durationSeconds?: number;
-  /** `flow-watch`：关注网段（缺省 RFC1918 + IPv6 ULA）。 */
-  cidrs?: string[];
-  /** `flow-watch`：关注端口（缺省常见横向移动端口）。 */
-  ports?: number[];
-  /** `flow-watch`：限定网卡（缺省全部物理网卡）。 */
-  ifname?: string;
 }
 
 function normalizeInvestigationCommand(
@@ -5924,14 +5933,6 @@ export async function launchAgentInvestigation(
   if (input.limit !== undefined) body.limit = input.limit;
   if (input.source !== undefined && input.source.trim() !== "")
     body.source = input.source.trim();
-  if (input.durationSeconds !== undefined)
-    body.duration_seconds = input.durationSeconds;
-  if (input.cidrs !== undefined && input.cidrs.length > 0)
-    body.cidrs = input.cidrs;
-  if (input.ports !== undefined && input.ports.length > 0)
-    body.ports = input.ports;
-  if (input.ifname !== undefined && input.ifname.trim() !== "")
-    body.ifname = input.ifname.trim();
   const payload = await requestJson<unknown>(
     `/api/v1/admin/agents/${encodeURIComponent(agentId)}/investigations`,
     { method: "POST", body: JSON.stringify(body) },

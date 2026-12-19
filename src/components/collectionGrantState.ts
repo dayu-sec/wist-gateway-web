@@ -188,6 +188,7 @@ export function resolveHostGrantState(input: {
 const PLATFORM_TEXT: Record<string, string> = {
   macos: "macOS",
   linux: "Linux",
+  windows: "Windows",
 };
 
 function platformText(platform: string): string {

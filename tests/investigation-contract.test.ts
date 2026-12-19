@@ -245,53 +245,17 @@ async function main() {
   assert(launched.capabilities?.privileged === false, "下发响应也应回带 capabilities（非 root = 部分答案）");
   assert(launched.allowedTopics?.join(",") === "disk", "下发响应也应回带 allowed_topics");
 
-  // ②b 新增题目（process）按 topic 原样下发，没给的参数不出现在 body。
+  // ②b 其它题目（telemetry-health）按 topic 原样下发，没给的参数不出现在 body。
   recorded = [];
-  await launchAgentInvestigation("agent-x", { topic: "process" });
+  await launchAgentInvestigation("agent-x", { topic: "telemetry-health" });
   assert(
     recorded[0].url.endsWith("/api/v1/admin/agents/agent-x/investigations"),
-    `process POST 路径不对：${recorded[0].url}`,
+    `telemetry-health POST 路径不对：${recorded[0].url}`,
   );
-  assert(recorded[0].method === "POST", "process POST 方法不对");
-  const processBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
-  assert(processBody.topic === "process", "process 应原样下发");
-  assert(!("top" in processBody), "未给的 top 不应出现在 body");
-
-  // ②c flow-watch：参数名与后端 wire 一致，空数组/未给字段不下发。
-  recorded = [];
-  await launchAgentInvestigation("agent-x", { topic: "flow-watch" });
-  const flowDefaultBody = JSON.parse(recorded[0].body) as Record<
-    string,
-    unknown
-  >;
-  assert(flowDefaultBody.topic === "flow-watch", "flow-watch 应原样下发");
-  assert(
-    !("duration_seconds" in flowDefaultBody) &&
-      !("cidrs" in flowDefaultBody) &&
-      !("ports" in flowDefaultBody) &&
-      !("ifname" in flowDefaultBody),
-    "未给的 flow-watch 参数不应出现在 body",
-  );
-  recorded = [];
-  await launchAgentInvestigation("agent-x", {
-    topic: "flow-watch",
-    durationSeconds: 600,
-    cidrs: ["10.0.0.0/8", "192.168.0.0/16"],
-    ports: [22, 445],
-    ifname: "eth0",
-  });
-  const flowBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
-  assert(flowBody.duration_seconds === 600, "duration_seconds 字段应下发");
-  assert(
-    JSON.stringify(flowBody.cidrs) ===
-      JSON.stringify(["10.0.0.0/8", "192.168.0.0/16"]),
-    "cidrs 字段应下发",
-  );
-  assert(
-    JSON.stringify(flowBody.ports) === JSON.stringify([22, 445]),
-    "ports 字段应下发",
-  );
-  assert(flowBody.ifname === "eth0", "ifname 字段应下发");
+  assert(recorded[0].method === "POST", "telemetry-health POST 方法不对");
+  const telemetryBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
+  assert(telemetryBody.topic === "telemetry-health", "telemetry-health 应原样下发");
+  assert(!("top" in telemetryBody), "未给的 top 不应出现在 body");
 
   // ③ GET 单份报告：路径编码
   recorded = [];
@@ -440,20 +404,15 @@ async function main() {
     assert((caught as ApiError).code === code, `${code} 稳定码应透传`);
   }
 
-  // ⑨ 前端词表（授权页 / 调查页共用一份）：与网关词表同源，别缺题也别缺标签。
+  // ⑨ 前端词表（授权页 / 调查页共用一份）：与网关词表同源（7 个 EvidenceTable 题面）。
   const expectedTopics = [
     "disk",
     "load",
     "accounts",
     "persistence",
-    "sessions",
-    "packages",
     "exposure",
-    "telemetry-health",
-    "diagnose",
     "logins",
-    "process",
-    "flow-watch",
+    "telemetry-health",
   ];
   assert(
     new Set(INVESTIGATION_TOPICS).size === INVESTIGATION_TOPICS.length,

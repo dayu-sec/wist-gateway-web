@@ -84,26 +84,10 @@ export function SubsystemAgentInstallPage() {
     });
   };
 
-  const summary = reinstall
-    ? t(
-        "给某台已经在网的主机重装一次，换掉它的客户端证书；其它一概不变。",
-        "Reinstall a host that is already in the fleet to swap in a fresh client certificate; nothing else changes.",
-      )
-    : batch
-      ? t(
-          "在一小段时间内（默认 5 分钟）给多台新主机装 Agent：生成一张短时 Token，再用同一份命令在多台机器上执行。",
-          "Install the agent on many new hosts within a short window (5 minutes by default): generate one short-lived token, then run the same command on each machine.",
-        )
-      : t(
-          "在目标主机上装一次采集 Agent，它就会把该主机的指标与日志持续上报到本网关。",
-          "Install the collection agent once on a target host, and it keeps reporting that host's metrics and logs to this gateway.",
-        );
-
   return (
     <div className={styles.container}>
       <header className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>{t("安装 Agent", "Install agent")}</h1>
-        <p className={styles.pageSummary}>{summary}</p>
         <div
           className={styles.modeSwitch}
           role="group"
@@ -127,72 +111,6 @@ export function SubsystemAgentInstallPage() {
             </button>
           ))}
         </div>
-        <ol className={styles.steps}>
-          {reinstall ? (
-            <>
-              <li>
-                {t(
-                  "复制 Bootstrap Token（一次性注册凭证）",
-                  "Copy the Bootstrap Token (one-time enrollment credential)",
-                )}
-              </li>
-              <li>
-                {t(
-                  "在要重装的那台主机上按架构执行重装命令（它会替换这台机器的客户端证书）",
-                  "Run the reinstall command for its architecture on the host being reinstalled (it replaces that host's client certificate)",
-                )}
-              </li>
-              <li>
-                {t(
-                  "回到机队视图确认它重新上线，且证书状态回到「有效」",
-                  "Return to the fleet view to confirm it is back online with the certificate state back to Valid",
-                )}
-              </li>
-            </>
-          ) : batch ? (
-            <>
-              <li>
-                {t(
-                  "生成批量 Token（短时有效，默认 5 分钟）",
-                  "Generate a batch token (short-lived, 5 minutes by default)",
-                )}
-              </li>
-              <li>
-                {t(
-                  "在有效期内，按架构在多台目标主机上执行同一份命令",
-                  "During the window, run the same command for the architecture on each target host",
-                )}
-              </li>
-              <li>
-                {t(
-                  "回到「主机指标」确认这些主机开始上报；没装完就重新生成一张",
-                  "Return to Host metrics to confirm they start reporting; regenerate a token if you run out of time",
-                )}
-              </li>
-            </>
-          ) : (
-            <>
-              <li>
-                {t(
-                  "复制 Bootstrap Token（一次性注册凭证）",
-                  "Copy the Bootstrap Token (one-time enrollment credential)",
-                )}
-              </li>
-              <li>
-                {t(
-                  "在目标主机上按架构执行对应安装命令",
-                  "Run the matching install command for the architecture on the target host",
-                )}
-              </li>
-              <li>
-                {t(
-                  "回到「主机指标」确认该主机已开始上报",
-                  "Return to Host metrics to confirm the host has started reporting",
-                )}
-              </li>
-            </>
-          )}
-        </ol>
       </header>
       {reinstall ? (
         <div className={styles.modeNotice}>
@@ -235,41 +153,6 @@ export function SubsystemAgentInstallPage() {
             )}
           </p>
         </div>
-      ) : batch ? (
-        <div className={styles.modeNotice}>
-          <p className={styles.modeNoticeLead}>
-            {t(
-              "批量 Token 是短时共享凭据，用之前先知道这几件事：",
-              "A batch token is a short-lived shared credential — know these before using it:",
-            )}
-          </p>
-          <ul className={styles.modeNoticeList}>
-            <li>
-              {t(
-                "有效期内谁拿到它都能让一台新主机加入本环境 —— 只在受控终端/内网传递，别贴群、别写进镜像；",
-                "While valid, anyone holding it can enroll a new host into this environment — pass it only over controlled terminals or the intranet, never in chat or images;",
-              )}
-            </li>
-            <li>
-              {t(
-                "到点或到台数上限即不可再用（上限见下方 Token 卡）；重新生成会立即作废当前这张（也可点「作废本批 Token」）—— 没装完的主机要用新 Token 重试；",
-                "It stops working at the deadline or once the host cap is reached (the cap is shown on the token card below); regenerating revokes the current one immediately (or use the “Revoke this token” button) — unfinished hosts must retry with a new token;",
-              )}
-            </li>
-            <li>
-              {t(
-                "每台机器仍然只注册一次身份，不会因为共用 Token 而混成同一台；",
-                "Each host still registers its own identity — sharing the token does not merge machines;",
-              )}
-            </li>
-            <li>
-              {t(
-                "建议先在一台上跑通命令，再并发下发到其余主机。",
-                "Run it on one host first, then roll it out to the rest in parallel.",
-              )}
-            </li>
-          </ul>
-        </div>
       ) : null}
       {isError ? (
         isRateLimitedError(error) ? (
@@ -289,17 +172,6 @@ export function SubsystemAgentInstallPage() {
               <h2 className={styles.sectionTitle}>
                 {t("生成批量 Token", "Generate a batch token")}
               </h2>
-              <p className={styles.batchPanelHint}>
-                {batchCode?.maxUses
-                  ? t(
-                      `本张最多可注册 ${batchCode.maxUses} 台；有效期见下方倒计时。重新生成或作废会立即切断旧码。`,
-                      `This token enrolls up to ${batchCode.maxUses} hosts; see the countdown below. Regenerating or revoking cuts it off immediately.`,
-                    )
-                  : t(
-                      "有效期与最多可注册台数由上方「批量安装策略」决定。生成后立刻复制命令，别让时间白流。",
-                      "Validity and host cap come from the batch install policy above. Copy the command right away so the window is not wasted.",
-                    )}
-              </p>
               {revokeNotice ? (
                 <p className={styles.revokedNotice}>
                   {t(
@@ -384,12 +256,6 @@ export function SubsystemAgentInstallPage() {
                 ))}
               </div>
             </div>
-            <p className={styles.platformNote}>
-              {t(
-                "命令要按「目标主机」的架构选：平台不符会在动手之前就被拒绝，不会改动那台机器。",
-                "Pick the command for the target host's architecture: a platform mismatch is refused before anything on that host is changed.",
-              )}
-            </p>
             {/* 三份命令来自同一次请求，切换是纯本地状态，无重新取数。 */}
             <div role="tabpanel" className={styles.archPanel}>
               {activeArch === "x86" ? (

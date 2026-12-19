@@ -15,7 +15,8 @@ export type MachineClass =
   | "MacDev"
   | "LinuxHost"
   | "LinuxCompute"
-  | "LinuxData";
+  | "LinuxData"
+  | "WindowsServer";
 
 /**
  * 事实摘要（模型 `AgentFactSummary`）。
@@ -613,7 +614,7 @@ export interface RolloutPhaseView {
   targetIds: string[];
   /** 推进闸门：manual | all_succeeded | success_rate:<NN>。 */
   advanceRule: string;
-  /** pending | rolling | completed。 */
+  /** pending | rolling | completed | canceled。 */
   status: string;
 }
 
@@ -631,7 +632,7 @@ export interface RolloutPlanView {
   batchSize: number;
   /** 当前进行到第几阶段（0 = 尚未开始；对应 `phases[i].phaseIndex`）。 */
   currentPhase: number;
-  /** draft | rolling | completed（模型的 approved/failed/canceled 留待后续）。 */
+  /** draft | rolling | completed | failed | canceled。 */
   status: string;
   createdBy: string;
   createdAt: string;
@@ -645,7 +646,7 @@ export interface RolloutPlanEntryView {
   targetId: string;
   /** 物化出的执行单元（一次性工作）标识；还没进入该阶段时为 `null`。 */
   workId: string | null;
-  /** pending | dispatched | succeeded | failed（`rolled_back` 在 agentd 侧映射成 failed）。 */
+  /** pending | dispatched | succeeded | failed | canceled（`rolled_back` 在 agentd 侧映射成 failed）。 */
   status: string;
   /** 结果说明：失败原因/回滚到哪一版写在这里。 */
   detail: string;

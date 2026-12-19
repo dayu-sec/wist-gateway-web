@@ -1,4 +1,4 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ApiError,
   type GrantStandingWorkAllOutcome,
@@ -7,7 +7,6 @@ import {
 } from "../api";
 import {
   useAgentPurpose,
-  useAgentRuntimeStatus,
   useAgentWork,
   useContentCatalog,
   useGrantAllStandingWork,
@@ -15,18 +14,29 @@ import {
   useWorkAction,
 } from "../hooks";
 import { RateLimitNotice } from "./RateLimitNotice";
-import { t, dateLocale } from "../i18n";
+import { t } from "../i18n";
 import {
   SubsystemAgentWorkView,
   type WorkActionCommand,
 } from "./SubsystemAgentWorkView";
-import { SubsystemAgentUplinkStatusPanel } from "./SubsystemAgentUplinkStatusPanel";
-import { SubsystemAgentIdentityPanel } from "./SubsystemAgentIdentityPanel";
+import {
+  AgentInvestigationGrantTab,
+  AgentResponseGrantTab,
+} from "./SubsystemAgentWorkGrants";
 import styles from "./SubsystemAgentWorkPage.module.css";
 import { AgentPageHeader } from "./AgentPageHeader";
 
 interface SubsystemAgentWorkPageProps {
   children?: React.ReactNode;
+}
+
+/** 授权页子 tab：采集 / 调查 / 处置。 */
+type GrantTab = "collection" | "investigation" | "response";
+
+function parseGrantTab(value: string | null): GrantTab {
+  if (value === "investigation") return "investigation";
+  if (value === "response") return "response";
+  return "collection";
 }
 
 /**
@@ -136,12 +146,6 @@ function actionErrorMessage(error: unknown): string {
   );
 }
 
-function formatTimestamp(value: string): string {
-  const at = new Date(value);
-  if (Number.isNaN(at.getTime())) return value;
-  return at.toLocaleString(dateLocale(), { hour12: false });
-}
-
 /**
  * Agent 工作页（模型 `ServeWorkGrant` 的管理面查看 + `AdminGrantWork`/`AdminRevokeWork`/
  * `AdminPauseWork`/`AdminResumeWork`）。
@@ -151,8 +155,14 @@ function formatTimestamp(value: string): string {
  */
 export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
   const { agentId = "" } = useParams<{ agentId: string }>();
+  const [params, setParams] = useSearchParams();
+  const tab = parseGrantTab(params.get("tab"));
+  const selectTab = (next: GrantTab) => {
+    const merged = new URLSearchParams(params);
+    merged.set("tab", next);
+    setParams(merged, { replace: true });
+  };
   const work = useAgentWork(agentId);
-  const runtime = useAgentRuntimeStatus(agentId);
   const catalog = useContentCatalog();
   const purpose = useAgentPurpose(agentId);
   const grantStanding = useGrantStandingWork(agentId);
@@ -160,11 +170,6 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
   const workAction = useWorkAction(agentId);
 
   const unknownAgent = work.isError && isUnknownAgentError(work.error);
-  // 未知 Agent（404）由上面的横幅负责；这里只把**其它**运行态读取错误报出来。
-  const runtimeLoadError =
-    runtime.isError && !isUnknownAgentError(runtime.error)
-      ? loadErrorMessage(runtime.error)
-      : null;
   const pending =
     grantStanding.isPending ||
     grantAllStanding.isPending ||
@@ -183,26 +188,35 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
         agentId={agentId}
         active="work"
         badge={
-          <span className={styles.scopeBadge}>
-            {t(
-              "系统采集：授权 / 确认 / 漂移",
-              "System collection: grant / confirm / drift",
-            )}
-          </span>
+          <Link
+            className={styles.headerLink}
+            to={`/agents/${encodeURIComponent(agentId)}/link`}
+          >
+            {t("链接", "Link")} <span aria-hidden="true">→</span>
+          </Link>
         }
-      >
-        <p>
-          {work.data
-            ? `${t("视图生成", "View generated")} ${formatTimestamp(
-                work.data.generatedAt,
-              )} · `
-            : ""}
-          {t(
-            "不自动轮询：授权由管理面人工操作、Agent 按 30 秒的节拍拉快照。提交操作后会自动重取，确认到达即可见 —— 需要重取用右上角「刷新」。",
-            "No automatic polling: grants are made by hand on the admin side and agents pull snapshots on a 30 s beat. Submitting an operation refetches automatically, so it becomes visible once it arrives — use “Refresh” at the top right to refetch.",
-          )}
-        </p>
-      </AgentPageHeader>
+      />
+
+      <nav className={styles.grantTabs} role="tablist">
+        {(
+          [
+            ["collection", t("采集", "Collection")],
+            ["investigation", t("调查", "Investigation")],
+            ["response", t("处置", "Disposition")],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={tab === key ? styles.grantTabActive : styles.grantTab}
+            onClick={() => selectTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
 
       {unknownAgent ? (
         <section className={styles.unknownAgent} role="alert">
@@ -230,7 +244,7 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
         </section>
       ) : null}
 
-      {work.isError && !unknownAgent ? (
+      {tab === "collection" && work.isError && !unknownAgent ? (
         isRateLimitedError(work.error) ? (
           <RateLimitNotice error={work.error} />
         ) : (
@@ -240,15 +254,15 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
         )
       ) : null}
 
-      {work.isLoading ? (
+      {tab === "collection" ? work.isLoading ? (
         <div className={styles.skeletonWrap}>
           {[0, 1, 2].map((index) => (
             <div key={index} className={styles.skeletonPanel} />
           ))}
         </div>
-      ) : null}
+      ) : null : null}
 
-      {!work.isLoading && !work.isError && !work.data ? (
+      {tab === "collection" && !work.isLoading && !work.isError && !work.data ? (
         <div className={styles.idleNotice} role="status">
           {getAdminApiToken()
             ? t(
@@ -262,7 +276,7 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
         </div>
       ) : null}
 
-      {work.data ? (
+      {tab === "collection" && work.data ? (
         <div className={styles.viewWrap}>
           {mutationError ? (
             <div className={styles.errorBanner} role="alert">
@@ -274,18 +288,6 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
               {notice}
             </div>
           ) : null}
-          <SubsystemAgentUplinkStatusPanel
-            uplinkState={runtime.data?.uplinkState ?? null}
-            loading={runtime.isLoading}
-            loadError={runtimeLoadError}
-          />
-          <SubsystemAgentIdentityPanel
-            agentId={agentId}
-            certificateStatus={runtime.data?.certificateStatus ?? null}
-            revoked={runtime.data?.revoked ?? false}
-            loading={runtime.isLoading}
-            loadError={runtimeLoadError}
-          />
           <SubsystemAgentWorkView
             agentWorkView={work.data}
             catalog={catalog.data ?? null}
@@ -305,6 +307,14 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
             }
           />
         </div>
+      ) : null}
+
+      {tab === "investigation" && !unknownAgent ? (
+        <AgentInvestigationGrantTab agentId={agentId} />
+      ) : null}
+
+      {tab === "response" && !unknownAgent ? (
+        <AgentResponseGrantTab agentId={agentId} />
       ) : null}
     </div>
   );

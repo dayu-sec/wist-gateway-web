@@ -185,19 +185,19 @@ export function SubsystemAgentKeyServicesPage() {
 
   return (
     <div className={styles.container}>
+      <AgentPageHeader
+        agentId={agentId}
+        active="key-services"
+        badge={
+          <span className={styles.badge}>
+            {counts
+              ? t("{total} 个服务", "{total} services", { total: counts.total })
+              : t("关键服务", "Key services")}
+          </span>
+        }
+      >
+      </AgentPageHeader>
       <div className={styles.main}>
-        <AgentPageHeader
-          agentId={agentId}
-          active="key-services"
-          badge={
-            <span className={styles.badge}>
-              {counts
-                ? t("{total} 个服务", "{total} services", { total: counts.total })
-                : t("关键服务", "Key services")}
-            </span>
-          }
-        >
-        </AgentPageHeader>
 
         <div className={styles.subTabs} role="tablist">
           <button

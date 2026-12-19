@@ -20,6 +20,8 @@ interface SubsystemAgentFleetCardProps {
    * 会出现「在离线圈里、却顶着在线胶囊」。
    */
   nowMs?: number;
+  /** 删除这台 Agent（仅离线可用；由调用方控制二次确认）。 */
+  onDelete?: (agent: RecentOnlineRegisteredAgent) => void;
 }
 
 function formatMemory(bytes?: number): string {
@@ -59,6 +61,7 @@ function formatLatency(ms?: number): string {
 export function SubsystemAgentFleetCard({
   agent,
   nowMs,
+  onDelete,
 }: SubsystemAgentFleetCardProps) {
   const at = nowMs ?? Date.now();
   const offlineSeconds = Math.round(onlineSecondsAgo(agent.onlineSince, at));
@@ -297,6 +300,27 @@ export function SubsystemAgentFleetCard({
           >
             {t("系统采集 →", "System collection →")}
           </Link>
+          {onDelete ? (
+            <button
+              type="button"
+              className={styles.deleteButton}
+              disabled={online}
+              title={
+                online
+                  ? t(
+                      "在线 Agent 不能删除 —— 它还在上报，删了下一刻可能又注册回来",
+                      "An online agent cannot be deleted — it is still reporting, and would likely register again right after deletion",
+                    )
+                  : t(
+                      "删除这台离线 Agent（不可恢复）",
+                      "Delete this offline agent (irreversible)",
+                    )
+              }
+              onClick={() => onDelete(agent)}
+            >
+              {t("删除", "Delete")}
+            </button>
+          ) : null}
         </span>
       </div>
     </article>

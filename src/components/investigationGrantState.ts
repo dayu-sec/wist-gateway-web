@@ -169,7 +169,7 @@ export function resolveSurfaceGrantState(input: {
             "跟随网关默认（旧构建：上界全开）",
             "Inherits the gateway default (old build: the whole ceiling)",
           )
-        : t("本机已授权", "Granted on this host")),
+        : null),
   };
 }
 

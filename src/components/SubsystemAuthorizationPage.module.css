@@ -1,31 +1,45 @@
-/* 授权页的 tab 条：与「数据采集」页同一套观感（下划线 tab，横跨内容宽度）。 */
+/* 授权页的三段式 tab：与页面内容同宽的分段控件（大一级的层级）。 */
 .tabs {
   display: flex;
-  gap: 2px;
-  width: 100%;
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 0 var(--page-pad-x);
-  border-bottom: 1px solid var(--border);
+  gap: 4px;
+  width: calc(100% - 48px);
+  max-width: calc(var(--content-max) - 48px);
+  margin: 12px auto 16px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-sm);
 }
 
 .tab,
 .tabActive {
-  padding: 8px 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-3);
+  font-family: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 650;
+  text-align: center;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
 .tab:hover {
+  background: var(--surface-3);
   color: var(--text);
 }
 
-.tabActive {
+.tabActive,
+.tabActive:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
   color: var(--accent-strong);
-  border-bottom-color: var(--accent);
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
 }

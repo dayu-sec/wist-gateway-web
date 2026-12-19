@@ -191,10 +191,33 @@
 }
 
 .cardHeader {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+}
+
+.cardBadges {
+  display: grid;
+  grid-template-columns: 58px 78px 66px;
+  align-items: center;
+  gap: 6px;
+}
+
+.cardBadges .badge {
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .cardHeader {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .workNameCode {
+    display: none;
+  }
 }
 
 .cardToggle {
@@ -241,15 +264,23 @@
 
 /* 工作名（人话）与面名（协议值）并排：前者给人读，后者用于查日志 / 对数。 */
 .workName {
+  min-width: 0;
   color: var(--text);
   font-size: 14px;
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .workNameCode {
+  min-width: 0;
   color: var(--text-4);
   font-family: var(--font-mono);
   font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .workSummary {

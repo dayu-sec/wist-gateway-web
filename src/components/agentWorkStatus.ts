@@ -866,17 +866,19 @@ export function parseIntervalSeconds(raw: string): number | null {
  */
 export function platformForMachineClass(
   machineClass: MachineClass,
-): "macos" | "linux" {
-  return machineClass === "MacDaily" || machineClass === "MacDev"
-    ? "macos"
-    : "linux";
+): "macos" | "linux" | "windows" {
+  if (machineClass === "MacDaily" || machineClass === "MacDev") return "macos";
+  if (machineClass === "WindowsServer") return "windows";
+  return "linux";
 }
 
 /** 平台 → **基线类别**（该平台最小集模板的键）。与网关 `baseline_machine_class` 同口径。 */
 export function baselineClassForPlatform(
-  platform: "macos" | "linux",
+  platform: "macos" | "linux" | "windows",
 ): MachineClass {
-  return platform === "macos" ? "MacDaily" : "LinuxHost";
+  if (platform === "macos") return "MacDaily";
+  if (platform === "windows") return "WindowsServer";
+  return "LinuxHost";
 }
 
 /**
@@ -892,7 +894,8 @@ export function effectiveMachineClassForHost(
   machineClass: MachineClass | null | undefined,
   platform: string | null | undefined,
 ): MachineClass | null {
-  const knownPlatform = platform === "macos" || platform === "linux";
+  const knownPlatform =
+    platform === "macos" || platform === "linux" || platform === "windows";
   // 分类行与**已观测平台**矛盾时不信分类行：网关 `effective_machine_class` 也只看
   // “这个类别的平台是不是当前平台”，否则会拿一个 mac 的模板去给 linux 机器派活。
   if (

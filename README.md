@@ -117,29 +117,34 @@ React Query 缓存里，不会重新拉。
 | `/install` | 安装 Agent |
 | `/link-upstream` | 链接上级（接入上级控制中心） |
 | `/gateway-info` | 网关配置（网关对外地址，只读 / 数据面上送地址与开关，可改） |
-| `/install-package` | 安装包管理（已托管包：组件 / 版本 / 平台 / 状态 / 兼容性 / 录入时间） |
+| `/install-package` | 制品管理（已托管包：组件 / 版本 / 平台 / 状态 / 兼容性 / 录入时间） |
 | `/install-package/add` | 安装包录入（三平台一次录入 + GitHub Release 一键填充 + 最近录入） |
-| `/knowledge` | 知识库（策展内容：录入包 / 切换生效版本 / 锁旧版的工作 / 包兼容性） |
+| `/knowledge` | 知识库（策展内容：录入包 / 切换生效版本 / 锁旧版的工作 / 包兼容性；含「采集指南」tab） |
 | `/init` | 已改名 `/link-upstream`，保留重定向 |
 | `/gateway-init`、`/uplink`、`/agent-init` | 已改名 `/gateway-info`，保留重定向 |
 | `/hosts` | 主机列表 |
 | `/key-services` | 服务列表（整个机队识别出的关键服务实例；勾选后批量授权） |
 | `/pipeline` | 数据链路（吞吐 / 配置与规则） |
 | `/logs` | 日志观测（下拉选文件 + tail 数据面输出；支持 `grep` 式行过滤） |
-| `/work` | 系统采集（按主机查看在采什么、授权/暂停/撤回） |
+
 
 | `/harvest` | 云资产采集（host worker 状态 / 采集计划 / 手动触发与记录） |
-| `/collection-grants` | 授权（两个 tab：采集面授权 = 按面选主机批量下发；调查授权 = 按主机勾选调查面，即时生效） |
-| `/fleet` | Agent 机队（在册 Agent，含离线；删除离线机器，不可恢复） |
+| `/collection-grants` | 工作授权（三个 tab：采集面 = 按面选主机批量下发；调查 = 按主机勾选调查面；处置 = 时间窗授权单） |
+
 | `/commands` | 任务队列（agentd 待执行 / 执行中 / 已回执的一次性命令，含中心下发；只读） |
 | `/approvals` | 响应审批（待批 / 已批 / 全部；通过 / 驳回 / 签发并下发） |
 | `/upgrade` | Agent 升级（灰度发布计划） |
+| `/upgrade/new` | 新建升级计划 |
 | `/upgrade/:planId` | 升级计划详情 |
 | `/agents/:agentId/metrics` | 主机指标详情 |
 | `/agents/:agentId/key-services` | 关键服务（这台机器识别出的服务实例；勾选后批量允许/禁止/恢复默认） |
-| `/agents/:agentId/work` | 系统采集（在采什么 / 授权 / 暂停 / 撤回） |
+| `/agents/:agentId/link` | 链接（数据面上送状态 + 身份与证书 + agentd 自报） |
+| `/agents/:agentId/work` | 授权（在采什么 / 授权 / 暂停 / 撤回；含调查、处置子 tab） |
 | `/agents/:agentId/log-sources` | 自定义采集目录（目录 + 可选后缀，配置即授权） |
 | `/agents/:agentId/investigations` | 一次性调查（下发只读取证 + 看 wparse 落盘的报告） |
+| `/agents/:agentId/response` | 处置（单机处置动作下发与记录） |
+| `/collection-guide`、`/kafka-access` | 已并入 `/knowledge?view=guide`，保留重定向 |
+| `/work`、`/fleet`、`/revocations` | 已下线，保留重定向 |
 
 ## 代码生成
 

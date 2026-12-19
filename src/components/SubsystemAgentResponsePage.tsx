@@ -1,7 +1,6 @@
 import { useParams } from "react-router-dom";
 import { AgentPageHeader } from "./AgentPageHeader";
 import { ResponseLaunchPanel } from "./ResponseLaunchPanel";
-import { t } from "../i18n";
 
 /**
  * 单机「处置」页：`/agents/:agentId/response`。
@@ -14,12 +13,7 @@ export function SubsystemAgentResponsePage() {
   const { agentId = "" } = useParams();
   return (
     <>
-      <AgentPageHeader agentId={agentId} active="response">
-        {t(
-          "先预览（只读）扫出要清理的东西，再提交清理进审批。预览也走处置授权，所以这台机器需要有生效中的授权单。",
-          "Preview (read-only) lists what would be removed; then submit the cleanup for approval. Preview is a disposition too, so the agent needs an active disposition grant.",
-        )}
-      </AgentPageHeader>
+      <AgentPageHeader agentId={agentId} active="response" />
       <ResponseLaunchPanel agentId={agentId} embedded />
     </>
   );

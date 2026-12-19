@@ -53,30 +53,9 @@ export function SubsystemBootstrapTokenCard({
     ? t("批量安装 Token（短时）", "Batch install token (short-lived)")
     : t("Bootstrap Token", "Bootstrap Token");
 
-  const desc = batch
-    ? maxUses
-      ? t(
-          `短时凭证：有效期内最多 ${maxUses} 台新主机可用同一张 Token；到点、到上限或作废后需重新生成。`,
-          `A short-lived credential: at most ${maxUses} new hosts can use this token; it dies at the deadline, the cap, or when revoked — regenerate then.`,
-        )
-      : t(
-          "短时凭证：有效期内同一张 Token 可给多台新主机用；到点、到上限或作废后需重新生成。",
-          "A short-lived credential: the same token can enroll multiple new hosts; it dies at the deadline, the cap, or when revoked — regenerate then.",
-        )
-    : reinstall
-      ? t(
-          "一次性凭证，已包含在下面的重装命令里；用完即作废（刷新本页可重取）。",
-          "A one-shot credential, already included in the reinstall command below; void once used (reload this page for a new one).",
-        )
-      : t(
-          "一次性凭证，已包含在下面的安装命令里；用完即作废（刷新本页可重取）。",
-          "A one-shot credential, already included in the install command below; void once used (reload this page for a new one).",
-        );
-
   return (
     <section className={styles.container}>
       <h2 className={styles.title}>{title}</h2>
-      <p className={styles.desc}>{desc}</p>
       <code className={styles.token}>{display}</code>
       {batch && token ? (
         <p className={styles.countdown}>

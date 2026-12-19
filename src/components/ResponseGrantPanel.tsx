@@ -152,52 +152,40 @@ export function ResponseGrantPanel() {
 
   return (
     <section className={styles.container}>
-      <header className={styles.header}>
-        <h2 className={styles.title}>{t("处置授权", "Disposition grants")}</h2>
-        <p className={styles.summary}>
-          {t(
-            "给一台机器签发一段有期限的授权窗口。窗口内、风险上限以内的动作可以直接下发，不必逐次审批；窗口一过就重新签发。高风险（R3）不允许走授权单，必须一次一议。",
-            "Issue a time-boxed authorization window for one machine. Within the window and under the risk cap, actions can be dispatched without per-action approval; once it expires, re-issue. R3 (destructive) cannot be covered by a grant and must be approved case by case.",
-          )}
-        </p>
-        <p className={styles.note}>
-          {t(
-            "没有授权单的机器，只读处置也发不出去 —— 这是刻意的：不留「永久免审」。授权单本身请当作一次审批动作对待。",
-            "A machine without a grant cannot dispatch even read-only responses — that is intentional: there is no permanent exemption. Treat issuing a grant as an approval action.",
-          )}
-        </p>
-      </header>
+      <div className={styles.body}>
+        {agentsQuery.isError ? (
+          <p className={styles.error}>
+            {t(
+              "读取主机列表失败，请检查 Admin Token 与网关。",
+              "Failed to load hosts; check the Admin Token and the gateway.",
+            )}
+          </p>
+        ) : null}
+        {!hasToken ? (
+          <p className={styles.note}>
+            {t(
+              "未设置 Admin Token：先在右上角填入 Token 才能读取和签发授权。",
+              "No Admin Token is set: enter one from the top right before reading or issuing grants.",
+            )}
+          </p>
+        ) : null}
+        {agentsQuery.isLoading && agents.length === 0 ? (
+          <p className={styles.note}>
+            {t("正在读取主机列表…", "Loading hosts…")}
+          </p>
+        ) : null}
+        {!agentsQuery.isLoading && agents.length === 0 ? (
+          <p className={styles.note}>
+            {t("还没有已登记的 Agent。", "No registered agents yet.")}
+          </p>
+        ) : null}
 
-      {agentsQuery.isError ? (
-        <p className={styles.error}>
-          {t(
-            "读取主机列表失败，请检查 Admin Token 与网关。",
-            "Failed to load hosts; check the Admin Token and the gateway.",
-          )}
-        </p>
-      ) : null}
-      {!hasToken ? (
-        <p className={styles.note}>
-          {t(
-            "未设置 Admin Token：先在右上角填入 Token 才能读取和签发授权。",
-            "No Admin Token is set: enter one from the top right before reading or issuing grants.",
-          )}
-        </p>
-      ) : null}
-      {agentsQuery.isLoading && agents.length === 0 ? (
-        <p className={styles.note}>
-          {t("正在读取主机列表…", "Loading hosts…")}
-        </p>
-      ) : null}
-      {!agentsQuery.isLoading && agents.length === 0 ? (
-        <p className={styles.note}>
-          {t("还没有已登记的 Agent。", "No registered agents yet.")}
-        </p>
-      ) : null}
-
-      {agents.length > 0 ? (
-        <GrantTable agents={agents} hasToken={hasToken} />
-      ) : null}
+        {agents.length > 0 ? (
+          <div className={styles.card}>
+            <GrantTable agents={agents} hasToken={hasToken} />
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

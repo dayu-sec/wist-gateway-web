@@ -25,7 +25,6 @@ export function SubsystemMetricsLabelsResult({
   refreshNotice = null,
 }: SubsystemMetricsLabelsResultProps) {
   const keys = METRIC_LABEL_KEYS.filter((key) => key in view.labels);
-  const overrideCount = Object.keys(view.overrides).length;
 
   return (
     <section
@@ -105,14 +104,6 @@ export function SubsystemMetricsLabelsResult({
           </tbody>
         </table>
       )}
-
-      <p className={styles.foot}>
-        {t(
-          "手工覆盖 {n} 项；清空覆盖后回落到网关推断 / 部署默认。标签贴在全部指标序列上，改完历史序列不会重新贴标。",
-          "{n} manual overrides; clearing them falls back to inference / deployment defaults. Labels apply to every series, and already-written history is not relabelled.",
-          { n: overrideCount },
-        )}
-      </p>
     </section>
   );
 }

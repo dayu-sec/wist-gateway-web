@@ -68,7 +68,7 @@
   width: calc(100% - 48px);
   max-width: calc(var(--content-max) - 48px);
   margin: 0 auto;
-  padding: 12px 16px 13px;
+  padding: 14px 16px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -94,7 +94,7 @@
 
 .selectorTitle {
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -130,12 +130,20 @@
   font-size: 12px;
 }
 
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 0;
+}
+
 .platformTabs {
   display: inline-flex;
   align-self: flex-start;
   flex-wrap: wrap;
   gap: 2px;
-  margin-top: 10px;
+  margin-top: 0;
   padding: 2px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -146,13 +154,13 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 24px;
-  padding: 0 9px;
+  height: 28px;
+  padding: 0 11px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -193,63 +201,77 @@
 }
 
 .familyGroups {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  align-items: start;
+  gap: 12px 16px;
+  margin-top: 12px;
 }
 
 .familyGroup {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
 }
 
-/* 分组标题：比 chip 轻一级，不抢采集面名字；数量用 tabular-nums 不抖。 */
+/* 分组标题：左侧主题色竖条 + 加粗文字，一眼看出分组边界。 */
 .familyGroupHead {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: var(--text-3);
-  font-size: 11.5px;
+  gap: 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--accent);
+  color: var(--text-2);
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
 }
 
 .familyGroupCount {
-  color: var(--text-4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-/* 每行最多 5 个，超出换行；窄屏按断点降列，不横向滚动。 */
+/* 组内按列对齐：每个面一张等宽小卡，状态靠右对齐。 */
 .familyStrip {
   display: grid;
-  /* 保持“每行大约 5 个”的观感，但不再硬写 5 列：窄窗口下自动减列，
-     短分组（如“崩溃与存储健康”2 项）也不会拉成两根超宽胶囊。 */
-  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: 6px;
 }
 
 .familyChip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   width: 100%;
   min-width: 0;
-  height: 30px;
+  height: 36px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
   font-weight: 650;
   white-space: nowrap;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
 }
 
 .familyChip:hover {
@@ -260,15 +282,16 @@
 
 .familyChipActive,
 .familyChipActive:hover {
-  border-color: var(--accent-border);
+  border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-strong);
+  box-shadow: 0 0 0 1px var(--accent-border) inset;
 }
 
 .familyDot {
   flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
   background: var(--text-4);
 }
@@ -304,15 +327,20 @@
   color: var(--accent-strong);
 }
 
+.familyChip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .familyState {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  height: 18px;
-  padding: 0 7px;
+  height: 20px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -355,12 +383,23 @@
 
 .detailTitleRow {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.detailTitleCopy {
+.detailTitleLine {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.detailSummaryInline {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.6;
   min-width: 0;
 }
 
@@ -837,6 +876,35 @@
   justify-content: flex-end;
   min-width: 0;
   text-align: right;
+}
+
+.hostActionGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.revokeButton {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--crit-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--crit);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.revokeButton:hover:not(:disabled) {
+  background: var(--crit-soft);
+}
+
+.revokeButton:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .actionHint {

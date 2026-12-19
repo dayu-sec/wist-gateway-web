@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ApiError, getAdminApiToken, isRateLimitedError } from "../api";
 import {
   useAgentInvestigationReport,
@@ -12,18 +12,11 @@ import { t } from "../i18n";
 import {
   INVESTIGATION_TOPICS as TOPICS,
   investigationTopicLabel as topicLabel,
+  investigationTopicName as topicName,
   type InvestigationTopic,
 } from "../lib/investigationTopics";
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentInvestigationsPage.module.css";
-
-/** 把逗号/空白分隔的 flow-watch 列表输入拆成非空项。 */
-function splitFlowItems(value: string): string[] {
-  return value
-    .split(/[,\s]+/)
-    .map((item) => item.trim())
-    .filter((item) => item !== "");
-}
 
 interface SubsystemAgentInvestigationsPageProps {
   children?: React.ReactNode;
@@ -58,6 +51,11 @@ function investigationErrorAdvice(code: string): string | null {
       return t(
         "网关不认识这个题目（只认网关词表里的调查主题）。",
         "The gateway does not know this topic (only topics in the gateway vocabulary are accepted).",
+      );
+    case "investigation_topic_moved":
+      return t(
+        "这个题目已迁出调查通道：自检、主机清单、限时观测、进程事实都有各自入口。",
+        "This topic has moved out of the investigation channel: self-check, host inventory, timed watch and process facts each have their own entry.",
       );
     case "investigation_bad_params":
       return t(
@@ -212,7 +210,7 @@ interface ReportFinding {
 interface ReportBody {
   verdict: string;
   observedAt: string;
-  /** `false` = 只出证据、不做安全判定（当前 `exposure` / `process`）。 */
+  /** `false` = 只出证据、不做安全判定（当前 `exposure`）。 */
   judged: boolean;
   /** 能力边界（快照 / 未覆盖容器 / 非 root…）：不得被当成结论。 */
   limits: string[];
@@ -293,11 +291,6 @@ export function SubsystemAgentInvestigationsPage(
   const [top, setTop] = useState("10");
   const [source, setSource] = useState("");
   const [since, setSince] = useState("");
-  const [durationSeconds, setDurationSeconds] = useState("");
-  const [cidrs, setCidrs] = useState("");
-  const [ports, setPorts] = useState("");
-  const [ifname, setIfname] = useState("");
-  const [flowWatchError, setFlowWatchError] = useState("");
   const [selectedCommandId, setSelectedCommandId] = useState<string | null>(
     null,
   );
@@ -399,14 +392,7 @@ export function SubsystemAgentInvestigationsPage(
         <RateLimitNotice error={investigations.error} />
       ) : null}
 
-      <AgentPageHeader agentId={agentId} active="investigations">
-        <p>
-          {t(
-            "只读、有界的一次性取证：下发命令 → Agent 当场查 → 证据表经数据面落到网关本机报告目录。",
-            "Read-only, bounded forensics: dispatch a command, the agent inspects the host, and the evidence table lands in the gateway's local report directory via the data plane.",
-          )}
-        </p>
-      </AgentPageHeader>
+      <AgentPageHeader agentId={agentId} active="investigations" />
 
       <div className={styles.section}>
         <h2 className={styles.sectionTitle}>{t("发起调查", "Launch an investigation")}</h2>
@@ -415,51 +401,6 @@ export function SubsystemAgentInvestigationsPage(
           onSubmit={(event) => {
             event.preventDefault();
             if (effectiveTopic === null) return;
-            if (effectiveTopic === "flow-watch") {
-              const durationText = durationSeconds.trim();
-              const parsedDuration =
-                durationText === "" ? undefined : Number(durationText);
-              if (
-                parsedDuration !== undefined &&
-                (!Number.isInteger(parsedDuration) ||
-                  parsedDuration < 1 ||
-                  parsedDuration > 1800)
-              ) {
-                setFlowWatchError(
-                  t(
-                    "观测时长需为 1..=1800 秒的整数",
-                    "Duration must be an integer in 1..=1800 seconds",
-                  ),
-                );
-                return;
-              }
-              const parsedPorts: number[] = [];
-              for (const item of splitFlowItems(ports)) {
-                const port = Number(item);
-                if (!Number.isInteger(port) || port < 1 || port > 65535) {
-                  setFlowWatchError(
-                    t(
-                      `端口不合法：${item}（需为 1..=65535）`,
-                      `Invalid port: ${item} (expected 1..=65535)`,
-                    ),
-                  );
-                  return;
-                }
-                parsedPorts.push(port);
-              }
-              const parsedCidrs = splitFlowItems(cidrs);
-              setFlowWatchError("");
-              launch.mutate({
-                topic: effectiveTopic,
-                ...(parsedDuration !== undefined
-                  ? { durationSeconds: parsedDuration }
-                  : {}),
-                ...(parsedCidrs.length > 0 ? { cidrs: parsedCidrs } : {}),
-                ...(parsedPorts.length > 0 ? { ports: parsedPorts } : {}),
-                ...(ifname.trim() !== "" ? { ifname: ifname.trim() } : {}),
-              });
-              return;
-            }
             const parsedTop = Number.parseInt(top, 10);
             const parsedSince = Number.parseInt(since, 10);
             launch.mutate({
@@ -476,26 +417,36 @@ export function SubsystemAgentInvestigationsPage(
             });
           }}
         >
-          <label className={styles.field}>
-            <span>{t("题目", "Topic")}</span>
-            <select
-              value={effectiveTopic ?? ""}
-              onChange={(event) => setTopic(event.target.value)}
-              disabled={!hasToken || launch.isPending || effectiveTopic === null}
+          <div className={styles.topicBlock}>
+            <span className={styles.topicBlockLabel}>{t("题目", "Topic")}</span>
+            <div
+              className={styles.topicTabs}
+              role="tablist"
+              aria-label={t("调查题目", "Investigation topic")}
             >
-              {effectiveTopic === null ? (
-                <option value="">
-                  {t("没有可用的调查面", "No investigable surface")}
-                </option>
-              ) : null}
-              {topicStates.map((item) => (
-                <option key={item.topic} value={item.topic} disabled={!item.selectable}>
-                  {topicLabel(item.topic)}
-                  {item.selectable ? "" : ` — ${item.reason}`}
-                </option>
-              ))}
-            </select>
-          </label>
+              {topicStates.map((item) => {
+                const active = item.topic === effectiveTopic;
+                const reason = item.selectable ? "" : ` — ${item.reason}`;
+                return (
+                  <button
+                    key={item.topic}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    title={`${topicLabel(item.topic)}${reason}`}
+                    className={`${styles.topicTab} ${active ? styles.topicTabActive : ""}`}
+                    disabled={!item.selectable || !hasToken || launch.isPending}
+                    onClick={() => setTopic(item.topic)}
+                  >
+                    <span className={styles.topicTabName}>
+                      {topicName(item.topic)}
+                    </span>
+                    <span className={styles.topicTabId}>{item.topic}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           {/* 扫描根只对 `disk` 有意义；新三题不接这个参数，显示出来只会让人以为能限定范围。 */}
           {effectiveTopic === "disk" ? (
             <label className={styles.field}>
@@ -536,68 +487,17 @@ export function SubsystemAgentInvestigationsPage(
               </label>
             </>
           ) : null}
-          {effectiveTopic === "flow-watch" ? (
-            <>
-              <label className={`${styles.field} ${styles.fieldNarrow}`}>
-                <span>{t("观测时长秒（可空）", "Duration sec (optional)")}</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={1800}
-                  value={durationSeconds}
-                  placeholder="600"
-                  onChange={(event) => setDurationSeconds(event.target.value)}
-                  disabled={!hasToken || launch.isPending}
-                />
-              </label>
-              <label className={styles.field}>
-                <span>{t("关注网段（可空）", "CIDRs (optional)")}</span>
-                <input
-                  type="text"
-                  value={cidrs}
-                  placeholder="10.0.0.0/8, 192.168.0.0/16"
-                  onChange={(event) => setCidrs(event.target.value)}
-                  disabled={!hasToken || launch.isPending}
-                />
-              </label>
-              <label className={styles.field}>
-                <span>{t("关注端口（可空）", "Ports (optional)")}</span>
-                <input
-                  type="text"
-                  value={ports}
-                  placeholder="22, 445, 3389"
-                  onChange={(event) => setPorts(event.target.value)}
-                  disabled={!hasToken || launch.isPending}
-                />
-              </label>
-              <label className={styles.field}>
-                <span>{t("限定网卡（可空）", "Interface (optional)")}</span>
-                <input
-                  type="text"
-                  value={ifname}
-                  placeholder="eth0"
-                  onChange={(event) => setIfname(event.target.value)}
-                  disabled={!hasToken || launch.isPending}
-                />
-              </label>
-            </>
-          ) : null}
-          {effectiveTopic === "flow-watch" ? null : (
-            <label className={`${styles.field} ${styles.fieldNarrow}`}>
-              <span>{t("列前 N 条", "Top N")}</span>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={top}
-                onChange={(event) => setTop(event.target.value)}
-                disabled={!hasToken || launch.isPending}
-              />
-            </label>
-          )}
-          {flowWatchError ? (
-            <p className={styles.error}>{flowWatchError}</p>
-          ) : null}
+          <label className={`${styles.field} ${styles.fieldNarrow}`}>
+            <span>{t("列前 N 条", "Top N")}</span>
+            <input
+              type="number"
+              min={1}
+              max={50}
+              value={top}
+              onChange={(event) => setTop(event.target.value)}
+              disabled={!hasToken || launch.isPending}
+            />
+          </label>
           <button
             type="submit"
             className={styles.primaryButton}
@@ -664,27 +564,6 @@ export function SubsystemAgentInvestigationsPage(
         {view ? (
           <>
             <dl className={styles.statusGrid}>
-              <dt>{t("允许的面", "Allowed surfaces")}</dt>
-              <dd>
-                {view.allowedTopics === null
-                  ? t("未知（网关是旧构建）", "Unknown (old gateway build)")
-                  : view.allowedTopics.length === 0
-                    ? t("一个都不许", "None")
-                    : view.allowedTopics.map(topicLabel).join("、")}
-              </dd>
-              <dt>{t("本机已授权", "Granted to this host")}</dt>
-              <dd>
-                {view.grant === null
-                  ? t("未知（网关是旧构建）", "Unknown (old gateway build)")
-                  : view.grant.inherited
-                    ? t(
-                        "跟随网关默认（旧构建）",
-                        "Gateway default (old build)",
-                      )
-                    : view.grant.topics.length === 0
-                      ? t("未授权任何面", "No surface granted")
-                      : view.grant.topics.map(topicLabel).join("、")}
-              </dd>
               <dt>{t("本小时额度", "Hourly quota")}</dt>
               <dd>
                 {view.quota === null
@@ -701,34 +580,7 @@ export function SubsystemAgentInvestigationsPage(
                     ? t("不限", "Unlimited")
                     : t("{days} 天", "{days} day(s)", { days: view.retentionDays })}
               </dd>
-              <dt>{t("Agent 自报能力", "Agent capabilities")}</dt>
-              <dd>
-                {capabilities === null
-                  ? t("尚未上报（旧 agentd / 刚升级）", "Not reported yet (old agentd / just upgraded)")
-                  : `${capabilities.surfaces.map(topicLabel).join("、")}${
-                      capabilities.privileged
-                        ? t("（root：完整答案）", " (root: complete answers)")
-                        : t("（非 root：部分答案）", " (non-root: partial answers)")
-                    }`}
-              </dd>
             </dl>
-            <p className={styles.note}>
-              {t(
-                "这些是网关的生效值，改它们要改网关配置的 [investigations] 段（allowed_topics / max_per_agent_per_hour / report_retention_days），改完重启网关。",
-                "These are the gateway's effective values. Change them in the gateway config's [investigations] section (allowed_topics / max_per_agent_per_hour / report_retention_days), then restart the gateway.",
-              )}
-            </p>
-            {view.allowedTopics !== null && view.grant !== null ? (
-              <p className={styles.note}>
-                {t("按机器授权在「授权」页调整：", "Per-host grants live on the Authorization page: ")}
-                <Link
-                  className={styles.inlineLink}
-                  to={`/collection-grants?tab=investigation&agent=${encodeURIComponent(agentId)}`}
-                >
-                  {t("调查授权", "Investigation grants")} <span aria-hidden="true">→</span>
-                </Link>
-              </p>
-            ) : null}
           </>
         ) : null}
       </div>

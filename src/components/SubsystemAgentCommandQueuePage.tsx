@@ -348,13 +348,10 @@ export function SubsystemAgentCommandQueuePage() {
         <header className={styles.pageHeader}>
           <h1 className={styles.pageTitle}>{t("任务队列", "Command queue")}</h1>
           <div className={styles.headerLinks}>
-            <Link className={styles.crossLink} to="/fleet">
-              {t("Agent 列表", "Agent fleet")} <span aria-hidden="true">→</span>
+            <Link className={styles.crossLink} to="/">
+              {t("Agent 总览", "Agent overview")} <span aria-hidden="true">→</span>
             </Link>
-            <Link className={styles.crossLink} to="/work">
-              {t("系统采集", "System collection")}{" "}
-              <span aria-hidden="true">→</span>
-            </Link>
+
           </div>
         </header>
 

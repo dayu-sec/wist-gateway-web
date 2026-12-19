@@ -8,12 +8,11 @@ import { AdminTokenControl } from "./AdminTokenControl";
 import styles from "./AppStatusBar.module.css";
 
 /** 一级分组。文案表必须是**函数**：模块级常量只在导入时求值一次，切语言不会变。 */
-type RouteSection = "monitoring" | "collection" | "fleet" | "gateway";
+type RouteSection = "monitoring" | "fleet" | "gateway";
 
 function sectionLabels(): Record<RouteSection, string> {
   return {
     monitoring: t("观测", "Monitoring"),
-    collection: t("采集", "Collection"),
     fleet: t("Agent管理", "Agent management"),
     gateway: t("网关", "Gateway"),
   };
@@ -26,11 +25,17 @@ interface RouteMeta {
 
 /** 路由 → 面包屑。detail 段由页面自身补充，这里只负责到二级。
  * `t()` 在这里（渲染期）求值 —— 本函数每次渲染都调，切语言才会跟着变。 */
-function describeRoute(pathname: string): RouteMeta {
+function describeRoute(pathname: string, search: string): RouteMeta {
   if (matchPath("/agents/:agentId/metrics", pathname)) {
     return {
       section: "monitoring",
       crumbs: [t("主机指标", "Host metrics"), t("主机详情", "Host detail")],
+    };
+  }
+  if (matchPath("/agents/:agentId/link", pathname)) {
+    return {
+      section: "monitoring",
+      crumbs: [t("主机指标", "Host metrics"), t("链接", "Link")],
     };
   }
   if (matchPath("/agents/:agentId/labels", pathname)) {
@@ -41,22 +46,22 @@ function describeRoute(pathname: string): RouteMeta {
   }
   if (matchPath("/agents/:agentId/work", pathname)) {
     return {
-      section: "collection",
-      crumbs: [t("系统采集", "System collection"), t("工作清单", "Work list")],
+      section: "fleet",
+      crumbs: [t("授权", "Authorization"), t("工作清单", "Work list")],
     };
   }
   if (matchPath("/agents/:agentId/log-sources", pathname)) {
     return {
-      section: "collection",
+      section: "fleet",
       crumbs: [
-        t("系统采集", "System collection"),
+        t("授权", "Authorization"),
         t("采集目录", "Log directories"),
       ],
     };
   }
   if (matchPath("/agents/:agentId/key-services", pathname)) {
     return {
-      section: "collection",
+      section: "monitoring",
       crumbs: [t("关键服务", "Key services"), t("主机详情", "Host detail")],
     };
   }
@@ -70,6 +75,12 @@ function describeRoute(pathname: string): RouteMeta {
     return {
       section: "monitoring",
       crumbs: [t("主机指标", "Host metrics"), t("调查", "Investigation")],
+    };
+  }
+  if (matchPath("/upgrade/new", pathname)) {
+    return {
+      section: "fleet",
+      crumbs: [t("Agent 升级", "Agent upgrade"), t("新建升级计划", "New upgrade plan")],
     };
   }
   if (matchPath("/upgrade/:planId", pathname)) {
@@ -96,34 +107,31 @@ function describeRoute(pathname: string): RouteMeta {
         section: "monitoring",
         crumbs: [t("日志观测", "Log observation")],
       };
-    case "/work":
-      return {
-        section: "collection",
-        crumbs: [t("系统采集", "System collection")],
-      };
+
     case "/harvest":
       return {
-        section: "collection",
+        section: "fleet",
         crumbs: [t("云资产采集", "Cloud asset harvest")],
       };
     case "/collection-grants":
       return {
-        section: "collection",
-        crumbs: [t("采集授权", "Collection grants")],
+        section: "fleet",
+        crumbs: [t("工作授权", "Work grants")],
       };
     case "/upgrade":
       return { section: "fleet", crumbs: [t("Agent 升级", "Agent upgrade")] };
-    case "/fleet":
-      return { section: "fleet", crumbs: [t("Agent 列表", "Agent fleet")] };
+
     case "/commands":
-      return { section: "fleet", crumbs: [t("任务队列", "Command queue")] };
+      return {
+        section: "monitoring",
+        crumbs: [t("任务队列", "Command queue")],
+      };
     case "/approvals":
       return {
         section: "fleet",
         crumbs: [t("处置审批", "Disposition approvals")],
       };
-    case "/revocations":
-      return { section: "fleet", crumbs: [t("吊销名单", "Revocations")] };
+
     case "/install":
       return { section: "fleet", crumbs: [t("安装 Agent", "Install agent")] };
     case "/gateway-info":
@@ -140,13 +148,13 @@ function describeRoute(pathname: string): RouteMeta {
     case "/install-package":
       return {
         section: "gateway",
-        crumbs: [t("安装包管理", "Install packages")],
+        crumbs: [t("制品管理", "Artifact management")],
       };
     case "/install-package/add":
       return {
         section: "gateway",
         crumbs: [
-          t("安装包管理", "Install packages"),
+          t("制品管理", "Artifact management"),
           t("安装包录入", "Install package entry"),
         ],
       };
@@ -154,17 +162,20 @@ function describeRoute(pathname: string): RouteMeta {
       return {
         section: "gateway",
         crumbs: [
-          t("安装包管理", "Install packages"),
+          t("制品管理", "Artifact management"),
           t("审批终端安装包", "Approval CLI packages"),
         ],
       };
-    case "/knowledge":
-      return { section: "collection", crumbs: [t("知识库", "Knowledge base")] };
-    case "/collection-guide":
+    case "/knowledge": {
+      const guide = new URLSearchParams(search).get("view") === "guide";
       return {
-        section: "collection",
-        crumbs: [t("采集指南", "Collection guide")],
+        section: "fleet",
+        crumbs: guide
+          ? [t("知识库", "Knowledge base"), t("采集指南", "Collection guide")]
+          : [t("知识库", "Knowledge base")],
       };
+    }
+
     case "/link-upstream":
       return { section: "gateway", crumbs: [t("链接上级", "Link upstream")] };
     case "/":
@@ -199,7 +210,7 @@ function freshnessLabel(ageMs: number | null): string | null {
 }
 
 export function AppStatusBar() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const queryClient = useQueryClient();
   const fetching = useIsFetching();
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
@@ -245,7 +256,7 @@ export function AppStatusBar() {
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
 
-  const route = describeRoute(pathname);
+  const route = describeRoute(pathname, search);
   const labels = sectionLabels();
   const syncing = fetching > 0;
   // 自动刷新是 5 秒一次：明显超过这个间隔还没更新，说明轮询卡住了（或页面被挂起），

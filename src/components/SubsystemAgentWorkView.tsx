@@ -237,26 +237,11 @@ export function SubsystemAgentWorkView({
             {t("授权序号", "Grant sequence")}
           </span>
           <span className={styles.summaryValue}>{agentWorkView.sequence}</span>
-          <span className={styles.summaryHint}>
-            {lag > 0
-              ? t(
-                  "本机上报时还停在 {at}（落后 {lag} 版）",
-                  "The agent was still on {at} at its last report ({lag} version(s) behind)",
-                  { at: agentWorkView.sequence - lag, lag },
-                )
-              : t(
-                  "本机上报时已跟到这一版（它每 30 秒拉一次快照）",
-                  "The agent had already caught up with this version at its last report (it pulls a snapshot every 30 seconds)",
-                )}
-          </span>
         </div>
         <div className={styles.summaryItem}>
           <span className={styles.summaryLabel}>{t("生效中", "Active")}</span>
           <span className={styles.summaryValue}>
             {systemStanding.length}
-          </span>
-          <span className={styles.summaryHint}>
-            {t("个采集面在下发中", "collection families being delivered")}
           </span>
         </div>
         <div
@@ -264,12 +249,6 @@ export function SubsystemAgentWorkView({
         >
           <span className={styles.summaryLabel}>{t("漂移", "Drift")}</span>
           <span className={styles.summaryValue}>{drift}</span>
-          <span className={styles.summaryHint}>
-            {t(
-              "期望版本与 Agent 确认对不上的工作数",
-              "Work items whose expected version does not match what the agent acknowledged",
-            )}
-          </span>
         </div>
         <div
           className={`${styles.summaryItem} ${
@@ -280,16 +259,8 @@ export function SubsystemAgentWorkView({
             {t("采集异常", "Collection issues")}
           </span>
           <span className={styles.summaryValue}>{collectionProblems}</span>
-          <span className={styles.summaryHint}>
-            {t(
-              "本机自报「部分失败 / 采集失败」的采集面数",
-              "Collection families the agent reports as partially or fully failing",
-            )}
-          </span>
         </div>
       </section>
-
-      <LocalReportStrip local={agentWorkView.local} />
 
       {actionError ? (
         <div className={styles.errorBanner} role="alert">
@@ -310,24 +281,6 @@ export function SubsystemAgentWorkView({
           <h2 className={styles.sectionTitle} id="agent-work-standing-title">
             {t("常驻工作", "Standing work")}
           </h2>
-          <span className={styles.sectionHint}>
-            {t(
-              "一个采集面一份，点卡头展开详情与操作；可派的面在展开后直接授权。已授权的卡：头两行是网关",
-              "One card per collection family; click a card header to expand details and actions; grantable families are granted from the expanded card. On a granted card the first two lines show what the gateway ",
-            )}
-            <strong>{t("期望", "expects")}</strong>
-            {t(
-              "的样子，下面那行「本机实际」是 agentd 自报的 —— 两者对不上才是要查的事。暂停是",
-              ". The “Local actual” line below is what agentd reports about itself — only a mismatch is worth looking into. Pausing is ",
-            )}
-            <strong>
-              {t("期望状态的一部分", "part of the expected state")}
-            </strong>
-            {t(
-              "（Agent 没在做不算漂移），撤回才是停止；要改这份采什么，撤回后重新授权（同一份工作、版本 +1，按最新事实重新派生）",
-              " (the agent not doing the work is not drift); only revocation stops it. To change what this work collects, revoke and grant again (same work, version +1, re-derived from the latest facts)",
-            )}
-          </span>
           {/* 多于一格待授权卡时才给「全部授权」：一格时卡上那个按钮就是全部。 */}
           {systemUngranted.length > 1 ? (
             <button
@@ -347,13 +300,6 @@ export function SubsystemAgentWorkView({
             </button>
           ) : null}
         </header>
-
-        <p className={styles.scopeNote}>
-          {t(
-            "这里是系统面。服务面（数据库指标 / 数据库服务 / 消息队列指标 / 网络服务）在「关键服务 → 服务采集」：它们按服务实例授权。",
-            "This page lists system families. Service families (DatabaseMetrics / DatabaseService / MessageQueueMetrics / NetworkService) live under “Key services → Service collection” and are granted per service instance.",
-          )}
-        </p>
 
         {systemStanding.length === 0 && systemUngranted.length === 0 ? (
           <p className={styles.emptyNotice}>
@@ -428,20 +374,16 @@ export function SubsystemAgentWorkView({
               " triple configured): work parameters cannot be expanded, so work cannot be granted. Configure the content catalog, restart the gateway, then come back.",
             )}
           </p>
-        ) : !catalog ? (
-          <p className={styles.blockedNotice}>
-            {t(
-              "正在加载采集内容目录（可派的面来自它）。",
-              "Loading the content catalog (grantable families come from it).",
-            )}
-          </p>
-        ) : (
+        ) : !catalog ? null : (
           <>
             {grantable.length === 0 ? (
               <p className={styles.blockedNotice}>
                 <strong>{effectiveClass}</strong>
                 {t("（{platform}）当前", " ({platform}) currently has ", {
-                  platform: platformForMachineClass(effectiveClass),
+                  platform: (() => {
+                    const key = platformForMachineClass(effectiveClass);
+                    return key === "windows" ? "Windows" : key === "macos" ? "macOS" : key === "linux" ? "Linux" : key;
+                  })(),
                 })}
                 <strong>
                   {t("没有任何可采的采集面", "no grantable collection family")}
@@ -498,14 +440,25 @@ export function SubsystemAgentWorkView({
  *   · `null`：旧版 agentd 不上报 ——「没数据」，卡片上的「本机实际」整行都不显示；
  *   · `error`：报了但读不了（多半是网关与 agentd 版本不一致）——「有数据但读不了」，要修版本。
  */
-function LocalReportStrip({ local }: { local: AgentLocalWorkView | null }) {
+export function LocalReportStrip({
+  local,
+  variant = "work",
+}: {
+  local: AgentLocalWorkView | null;
+  variant?: "work" | "link";
+}) {
   if (!local) {
     return (
       <p className={styles.localStripEmpty}>
-        {t(
-          "这台 Agent 还没上报本机视图（旧版本 agentd 不上报此字段）—— 下面每张工作卡的「本机实际」都看不到。",
-          "This agent has not reported its local view yet (older agentd versions do not report this field) — the “Local actual” line on every work card below is unavailable.",
-        )}
+        {variant === "link"
+          ? t(
+              "这台 Agent 还没上报本机视图（旧版本 agentd 不上报此字段）。",
+              "This agent has not reported its local view yet (older agentd versions do not report this field).",
+            )
+          : t(
+              "这台 Agent 还没上报本机视图（旧版本 agentd 不上报此字段）—— 下面每张工作卡的「本机实际」都看不到。",
+              "This agent has not reported its local view yet (older agentd versions do not report this field) — the “Local actual” line on every work card below is unavailable.",
+            )}
       </p>
     );
   }
@@ -747,23 +700,8 @@ function StandingWorkCard({
   const localAckBehind = localWork
     ? localWork.acknowledgedVersion !== localWork.planVersion
     : false;
-  // 正常卡默认收起，只看面名 / 状态 / 确认；有本地不一致、重复采集或参数错误时
-  // 自动展开，别把需要处理的问题藏进折叠里。
-  const hasProblem =
-    Boolean(work.spec.error) ||
-    (local !== null &&
-      (localWork === null ||
-        localWork.status !== work.status ||
-        staleLocalVersion ||
-        localAckBehind ||
-        filesMismatch ||
-        collectionBroken)) ||
-    sharedFiles.length > 0;
   // 展开状态提到父级按「视觉行」共享：点一张卡，同一行的卡一起展开。
-  // 有本地不一致 / 参数错误 / 撤回确认时自动展开整行，不把问题藏进收起态。
-  useEffect(() => {
-    if (hasProblem) onRequestExpand(row);
-  }, [hasProblem, row, onRequestExpand]);
+  // 默认收起；只有点开或进入撤回流程时才展开（不因问题自动展开）。
   useEffect(() => {
     if (revokeTarget === work.workId) onRequestExpand(row);
   }, [revokeTarget, work.workId, row, onRequestExpand]);
@@ -811,26 +749,28 @@ function StandingWorkCard({
           {collectionFamilyName(work.family, familyText)}
         </span>
         <span className={styles.workNameCode}>{work.family}</span>
-        <span
-          className={`${styles.badge} ${toneClass(STANDING_STATUS_TONE[work.status])}`}
-        >
-          {STANDING_STATUS_LABEL[work.status]}
-        </span>
-        <span
-          className={`${styles.badge} ${toneClass(ACK_STATE_TONE[ackState])}`}
-        >
-          {ACK_STATE_LABEL[ackState]}
-        </span>
-        {collection ? (
+        <span className={styles.cardBadges}>
           <span
-            className={`${styles.badge} ${toneClass(
-              collectionToneOf(collection),
-            )}`}
-            title={collectionDetailText(collection) || undefined}
+            className={`${styles.badge} ${toneClass(STANDING_STATUS_TONE[work.status])}`}
           >
-            {collectionLabelOf(collection)}
+            {STANDING_STATUS_LABEL[work.status]}
           </span>
-        ) : null}
+          <span
+            className={`${styles.badge} ${toneClass(ACK_STATE_TONE[ackState])}`}
+          >
+            {ACK_STATE_LABEL[ackState]}
+          </span>
+          {collection ? (
+            <span
+              className={`${styles.badge} ${toneClass(
+                collectionToneOf(collection),
+              )}`}
+              title={collectionDetailText(collection) || undefined}
+            >
+              {collectionLabelOf(collection)}
+            </span>
+          ) : null}
+        </span>
         <span className={styles.cardChevron} aria-hidden="true">
           {expanded ? "▾" : "▸"}
         </span>
@@ -1267,18 +1207,20 @@ function GrantCandidateCard({
           {collectionFamilyName(entry.family, familyText)}
         </span>
         <span className={styles.workNameCode}>{entry.family}</span>
-        <span className={`${styles.badge} ${styles.toneUnknown}`}>
-          {t("未授权", "Not granted")}
+        <span className={styles.cardBadges}>
+          <span className={`${styles.badge} ${styles.toneUnknown}`}>
+            {t("未授权", "Not granted")}
+          </span>
+          {entry.hostConfigured ? (
+            <span className={`${styles.badge} ${styles.toneOk}`}>
+              {t("按主机配置", "Per host")}
+            </span>
+          ) : entry.parseReady ? null : (
+            <span className={styles.muted}>
+              {t("原文未归类", "Raw text not classified")}
+            </span>
+          )}
         </span>
-        {entry.hostConfigured ? (
-          <span className={`${styles.badge} ${styles.toneOk}`}>
-            {t("按主机配置", "Per host")}
-          </span>
-        ) : entry.parseReady ? null : (
-          <span className={styles.muted}>
-            {t("原文未归类", "Raw text not classified")}
-          </span>
-        )}
         <span className={styles.cardChevron} aria-hidden="true">
           {expanded ? "▾" : "▸"}
         </span>

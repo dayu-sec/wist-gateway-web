@@ -327,27 +327,6 @@ function IconUpgrade() {
   );
 }
 
-/** 系统采集：带勾选的行列表形 —— 「这台机器在干什么」的清单。 */
-function IconWork() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      <path
-        d="M3 2.6h10v10.8H3z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M5.4 6h5.2M5.4 8.6h5.2M5.4 11.2h3.2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
 function IconGrant() {
   return (
@@ -393,90 +372,8 @@ function IconQueue() {
   );
 }
 
-/** Agent 机队：三节点网格 —— 注册在册的一批机器（含离线）。 */
-function IconFleet() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      <circle
-        cx="4"
-        cy="4"
-        r="2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <circle
-        cx="12"
-        cy="4"
-        r="2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <circle
-        cx="8"
-        cy="12"
-        r="2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M5.7 5.3 6.9 10.3M10.3 5.3 9.1 10.3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
-}
 
-/** 吹销名单：禁止符号（圆 + 斜杠）—— 被拒绝接入的一批 Agent。 */
-function IconRevocation() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      <circle
-        cx="8"
-        cy="8"
-        r="5.6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M4.1 4.1 11.9 11.9"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
-/** 知识库：书本外形 —— 网关装载的策展内容（目录 / 包 / 模板 + 规则 + 策略）。 */
-function IconGuide() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      <circle
-        cx="8"
-        cy="8"
-        r="6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M6.4 6.2a1.7 1.7 0 0 1 3.3.5c0 1.1-1.7 1.2-1.7 2.4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-      <circle cx="8" cy="11.4" r="0.8" fill="currentColor" />
-    </svg>
-  );
-}
 
 function IconHarvest() {
   return (
@@ -584,9 +481,10 @@ function IconApproval() {
  * 全站文案都守这条（渲染期求值，见 `src/i18n/index.ts`）。
  */
 function navGroups(): { label: string; items: NavItem[] }[] {
-  // 分组按**任务阶段**（观测 → 采集 → 机器 → 网关），不按技术模块：
-  //   · 采集组内部就是一条工作流：知识库（有什么可采）→ 采集指南（目标系统怎么授权）
-  //     → 采集授权（派给哪些机器）→ 系统采集（在采吗）→ 采集日志（为什么没采到）；
+  // 分组按**任务阶段**（观测 → Agent管理 → 网关），不按技术模块：
+  //   · 采集已并入 Agent管理（授权 / 采集 / 安装 / 升级 都是机器上的操作）；
+  //     组内按使用频率排序：工作授权 → 安装 / 升级 → 云资产 / 处置 → 知识库（含采集指南）；
+  //     （单机的「系统采集」从 Agent 总览的机队列表直接进入，不再维护单独的机队索引页。）
   //   · 「网关状态 / 网关配置 / 链接上级」都是**网关自己**（活着吗 / 对外是什么 / 连到谁），
   //     不再拆在「监控」与「设置」两组。
   return [
@@ -624,60 +522,22 @@ function navGroups(): { label: string; items: NavItem[] }[] {
           label: t("日志观测", "Log observation"),
           icon: <IconLogs />,
         },
-      ],
-    },
-    {
-      label: t("采集", "Collection"),
-      items: [
-        {
-          to: "/knowledge",
-          label: t("知识库", "Knowledge base"),
-          icon: <IconKnowledge />,
-        },
-        {
-          to: "/collection-guide",
-          label: t("采集指南", "Collection guide"),
-          icon: <IconGuide />,
-        },
-        {
-          to: "/collection-grants",
-          label: t("采集授权", "Collection grants"),
-          icon: <IconGrant />,
-        },
-        {
-          to: "/work",
-          label: t("系统采集", "System collection"),
-          icon: <IconWork />,
-        },
-        // 云资产采集：宿主 harvest worker 拉取采集计划、手动触发与记录。
-        // 它原先嵌在「网关配置」页里（那是本网关的对外地址/上送），对象不同。
-        {
-          to: "/harvest",
-          label: t("云资产采集", "Cloud asset harvest"),
-          icon: <IconHarvest />,
-        },
-      ],
-    },
-    {
-      // 机器本身的生命周期：在册 → 装 → 升 → 封。取件来源（安装包）也归这里。
-      label: t("Agent管理", "Agent management"),
-      items: [
-        {
-          to: "/fleet",
-          label: t("Agent 列表", "Agent fleet"),
-          icon: <IconFleet />,
-        },
-        // 队列跟机队一样是「机器身上正在发生什么」：Agent 列表是静态名册，队列是动态待办。
+        // 任务队列：机器身上正在发生什么（待执行 / 执行中 / 已回执）—— 也是观测。
         {
           to: "/commands",
           label: t("任务队列", "Command queue"),
           icon: <IconQueue />,
         },
-        // 审批是下发的**前置**：先批、再签发、然后才排进任务队列。
+      ],
+    },
+    {
+      // 采集与机器生命周期合在 Agent管理：按使用频率从高到低排。
+      label: t("Agent管理", "Agent management"),
+      items: [
         {
-          to: "/approvals",
-          label: t("处置审批", "Disposition approvals"),
-          icon: <IconApproval />,
+          to: "/collection-grants",
+          label: t("工作授权", "Work grants"),
+          icon: <IconGrant />,
         },
         {
           to: "/install",
@@ -689,10 +549,22 @@ function navGroups(): { label: string; items: NavItem[] }[] {
           label: t("Agent 升级", "Agent upgrade"),
           icon: <IconUpgrade />,
         },
+        // 云资产采集：宿主 harvest worker 拉取采集计划、手动触发与记录。
         {
-          to: "/revocations",
-          label: t("吊销名单", "Revocations"),
-          icon: <IconRevocation />,
+          to: "/harvest",
+          label: t("云资产采集", "Cloud asset harvest"),
+          icon: <IconHarvest />,
+        },
+        // 审批是下发的**前置**：先批、再签发、然后才排进任务队列。
+        {
+          to: "/approvals",
+          label: t("处置审批", "Disposition approvals"),
+          icon: <IconApproval />,
+        },
+        {
+          to: "/knowledge",
+          label: t("知识库", "Knowledge base"),
+          icon: <IconKnowledge />,
         },
       ],
     },
@@ -718,7 +590,7 @@ function navGroups(): { label: string; items: NavItem[] }[] {
         // 放在网关组更贴合它实际的职责；机器侧只管“装/升/剔”。
         {
           to: "/install-package",
-          label: t("安装包", "Install packages"),
+          label: t("制品管理", "Artifact management"),
           icon: <IconPackage />,
         },
       ],

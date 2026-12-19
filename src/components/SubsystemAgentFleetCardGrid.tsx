@@ -10,6 +10,8 @@ interface SubsystemAgentFleetCardGridProps {
   nowMs?: number;
   /** 空列表的说明：在线 / 离线两页各自要有自己的说法。 */
   emptyText?: string;
+  /** 删除一台离线 Agent（点一下只开确认框，由调用方控制二次确认）。 */
+  onDelete?: (agent: RecentOnlineRegisteredAgent) => void;
 }
 
 export function SubsystemAgentFleetCardGrid({
@@ -17,6 +19,7 @@ export function SubsystemAgentFleetCardGrid({
   loading,
   nowMs,
   emptyText,
+  onDelete,
 }: SubsystemAgentFleetCardGridProps) {
   if (loading) {
     return <div className={styles.empty}>{t("正在加载机队", "Loading fleet")}</div>;
@@ -37,6 +40,7 @@ export function SubsystemAgentFleetCardGrid({
           key={agent.agentId}
           agent={agent}
           nowMs={nowMs}
+          onDelete={onDelete}
         />
       ))}
     </div>

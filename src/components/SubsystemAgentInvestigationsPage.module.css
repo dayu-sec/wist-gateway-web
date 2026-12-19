@@ -7,17 +7,6 @@
   padding-bottom: 56px;
 }
 
-.inlineLink {
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.inlineLink:hover {
-  color: var(--accent-strong);
-}
-
 .section {
   width: 100%;
   max-width: var(--content-max);
@@ -58,6 +47,75 @@
 .fieldNarrow {
   min-width: 96px;
   max-width: 120px;
+}
+
+.topicBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.topicBlockLabel {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+
+.topicTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.topicTab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topicTab:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.topicTab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.topicTabActive,
+.topicTabActive:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.topicTabName {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.topicTabId {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-4);
+  line-height: 1.2;
+}
+
+.topicTabActive .topicTabId {
+  color: var(--text-3);
 }
 
 .field select,

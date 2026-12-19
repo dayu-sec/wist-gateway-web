@@ -17,9 +17,11 @@ export const AGENTD_PLATFORMS: readonly string[] = PLATFORM_SLOTS.map(
   (slot) => slot.id,
 );
 
-const PLATFORM_LABELS: Record<string, string> = Object.fromEntries(
-  PLATFORM_SLOTS.map((slot) => [slot.id, slot.label]),
-);
+const PLATFORM_LABELS: Record<string, string> = {
+  ...Object.fromEntries(PLATFORM_SLOTS.map((slot) => [slot.id, slot.label])),
+  // 后端已支持 Windows Server 制品；录入槽位仍保持三平台清单，但列表/升级页要能读出名字。
+  "x86_64-pc-windows-msvc": "Windows · x86_64",
+};
 
 /** target-triple → 人读标签；不认识的平台原样返回（宁可露出 triple，也不要编一个名字）。 */
 export function platformLabel(platform: string): string {

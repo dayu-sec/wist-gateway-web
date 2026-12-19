@@ -98,6 +98,22 @@ export function distinctVersionOptions(
   return [...byVersion.values()];
 }
 
+/** 新建升级计划页最多展示几个最近版本（tab 选择块）。 */
+export const RECENT_VERSION_OPTIONS_LIMIT = 3;
+
+/**
+ * 最近录入的 `limit` 个版本（历史已按 `created_at` 倒序，所以取前几个就是最近版本）。
+ *
+ * 新建升级计划页用 tab 选择块直接把这些版本摆出来，不再用下拉；版本读不出 / 重复的由
+ * [`distinctVersionOptions`] 折叠掉。
+ */
+export function recentVersionOptions(
+  packages: readonly InstallPackageView[],
+  limit: number = RECENT_VERSION_OPTIONS_LIMIT,
+): VersionOption[] {
+  return distinctVersionOptions(packages).slice(0, Math.max(0, limit));
+}
+
 /** 下拉项文字：`版本 · 平台1, 平台2`；平台读不出时只说版本。 */
 export function versionOptionLabel(option: VersionOption): string {
   return option.platforms.length > 0

@@ -23,8 +23,8 @@ export function SubsystemApproverPackagePage() {
           </h1>
           <p className={styles.pageSummary}>
             {t(
-              "审批人从本网关下载 wist-approve（客户与隔离站点连不上 GitHub），所以网关要先持有三个平台的制品。这里登记的是审批终端，agentd 的包在「安装包管理」里。",
-              "Approvers download wist-approve from this gateway (customers and air-gapped sites cannot reach GitHub), so the gateway must hold the artifacts for all three platforms. This page manages the approval CLI; agentd packages live under Install packages.",
+              "审批人从本网关下载 wist-approve（客户与隔离站点连不上 GitHub），所以网关要先持有三个平台的制品。这里登记的是审批终端，agentd 的包在「制品管理」里。",
+              "Approvers download wist-approve from this gateway (customers and air-gapped sites cannot reach GitHub), so the gateway must hold the artifacts for all three platforms. This page manages the approval CLI; agentd packages live under Artifact management.",
             )}
           </p>
         </header>

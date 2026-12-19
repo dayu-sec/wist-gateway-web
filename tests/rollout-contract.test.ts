@@ -2,6 +2,7 @@ import {
   ApiError,
   advanceRolloutPlan,
   approveRolloutPlan,
+  cancelRolloutPlan,
   createRolloutPlan,
   fetchRolloutPlan,
   fetchRolloutPlans,
@@ -467,10 +468,26 @@ assert(
   "retry without targets must send an empty list（= 全部失败项）",
 );
 
-// 成功提示条的动词：三个动作各说各的 —— `retry` 不能落进「推进」分支（曾显示成「已推进」）。
+// 放弃（取消）计划：只带 plan_id，返回规范化后的计划。
+recorded = [];
+responder = () => Response.json(planPayload({ status: "canceled" }));
+const canceled = await cancelRolloutPlan(PLAN_ID);
+assert(
+  recorded[0].url === "/api/v1/admin/rollout-plans/cancel",
+  "cancel path",
+);
+assert(recorded[0].method === "POST", "cancel must be POST");
+assert(
+  JSON.parse(recorded[0].body).plan_id === PLAN_ID,
+  "cancel must carry plan_id",
+);
+assert(canceled.status === "canceled", "cancel returns the canceled plan");
+
+// 成功提示条的动词：四个动作各说各的 —— `retry` 不能落进「推进」分支（曾显示成「已推进」）。
 assert(rolloutActionLabel("approve") === "批准", "approve → 批准");
 assert(rolloutActionLabel("advance") === "推进", "advance → 推进");
 assert(rolloutActionLabel("retry") === "重试失败项", "retry 不能被当成推进");
+assert(rolloutActionLabel("cancel") === "放弃", "cancel → 放弃");
 assert(rolloutActionLabel(undefined) === "操作", "认不出时退化为中性说法");
 
 // --- 6. spec 解析：成功 + 失败不静默 ---------------------------------------

@@ -219,8 +219,8 @@ export function SubsystemAgentPackageAddPage() {
           <h1 className={styles.pageTitle}>{t("安装包录入", "Install package entry")}</h1>
           <p className={styles.pageSummary}>
             {t(
-              "把 agentd 的三个平台制品录进网关包目录；已托管包一览见「安装包管理」。",
-              "Record the three agentd platform artifacts into the gateway's package catalog. The hosted list lives under Install packages.",
+              "把 agentd 的三个平台制品录进网关包目录；已托管包一览见「制品管理」。",
+              "Record the three agentd platform artifacts into the gateway's package catalog. The hosted list lives under Artifact management.",
             )}
           </p>
         </header>

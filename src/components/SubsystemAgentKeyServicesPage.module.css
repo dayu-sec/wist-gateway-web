@@ -1,5 +1,9 @@
 .container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   min-height: 100%;
+  gap: 18px;
   background: var(--bg);
   color: var(--text);
 }
@@ -8,7 +12,7 @@
   width: 100%;
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: 18px 24px 56px;
+  padding: 0 24px 56px;
 }
 
 .badge {

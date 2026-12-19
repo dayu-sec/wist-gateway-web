@@ -84,12 +84,6 @@ export function SubsystemMetricsLabelsForm({
     >
       <header className={styles.header}>
         <h2 className={styles.title}>{t("手工覆盖", "Manual overrides")}</h2>
-        <span className={styles.subtitle}>
-          {t(
-            "留空 = 不覆盖，回落到网关推断 / 部署默认。保存后网关会让该 Agent 立刻刷新，最迟 5 分钟自动生效。",
-            "Empty means no override: the value falls back to what the gateway inferred or the deployment default. After saving, the gateway asks the agent to refresh; it applies within 5 minutes at the latest.",
-          )}
-        </span>
       </header>
 
       <div className={styles.grid}>

@@ -12,6 +12,7 @@ import {
   useResolveGitHubRelease,
 } from "../hooks";
 import { ContentFamilyOverview } from "./ContentFamilyOverview";
+import { SubsystemKafkaAccessPage } from "./SubsystemKafkaAccessPage";
 import { CopyButton } from "./CopyButton";
 import { CompatibilityBadge, CompatibilityDetail } from "./Compatibility";
 import { RateLimitNotice } from "./RateLimitNotice";
@@ -84,18 +85,26 @@ export function SubsystemKnowledgePage() {
   // 两个 tab 答的是两个问题：「哪一版内容在生效」与「这一版里有哪些面」。
   // tab 落在 URL 上（`?view=families`）：可直接分享 / 收藏到全景页，刷新也不会跳回去。
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab: "packages" | "families" | "record" =
+  const tab: "packages" | "families" | "record" | "guide" =
     searchParams.get("view") === "families"
       ? "families"
       : searchParams.get("view") === "record"
         ? "record"
-        : "packages";
-  function selectTab(next: "packages" | "families" | "record") {
+        : searchParams.get("view") === "guide"
+          ? "guide"
+          : "packages";
+  function selectTab(next: "packages" | "families" | "record" | "guide") {
     const params = new URLSearchParams(searchParams);
     // 默认视图不写进 URL：`/knowledge` 就是「知识包」，链接保持短。
     if (next === "families") params.set("view", "families");
     else if (next === "record") params.set("view", "record");
+    else if (next === "guide") params.set("view", "guide");
     else params.delete("view");
+    // 离开采集指南时清掉面/厂商参数，避免下次进入恢复旧面或把无关参数留在 URL 上。
+    if (next !== "guide") {
+      params.delete("face");
+      params.delete("vendor");
+    }
     // replace：切 tab 是换视图，不是导航，不该堆历史记录。
     setSearchParams(params, { replace: true });
   }
@@ -239,7 +248,9 @@ export function SubsystemKnowledgePage() {
 
         {/* 出厂初始内容 / 空载时，把「下一步该干什么」摆在最上面：
             这两种状态下面包/采集面 tab 都是只读的，不给 CTA 就只能是“看完不知道怎么办”。 */}
-        {current && (sourceKind === "initial" || !current.configured) ? (
+        {tab !== "guide" &&
+        current &&
+        (sourceKind === "initial" || !current.configured) ? (
           <div className={styles.updateGuide} role="status">
             <div className={styles.updateGuideText}>
               <strong>
@@ -299,6 +310,15 @@ export function SubsystemKnowledgePage() {
           <button
             type="button"
             role="tab"
+            aria-selected={tab === "guide"}
+            className={`${styles.tab} ${tab === "guide" ? styles.tabActive : ""}`}
+            onClick={() => selectTab("guide")}
+          >
+            {t("采集指南", "Collection guide")}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === "record"}
             className={`${styles.tab} ${tab === "record" ? styles.tabActive : ""}`}
             onClick={() => selectTab("record")}
@@ -313,6 +333,8 @@ export function SubsystemKnowledgePage() {
             loading={catalog.isLoading}
             error={catalog.isError ? catalog.error : null}
           />
+        ) : tab === "guide" ? (
+          <SubsystemKafkaAccessPage embedded />
         ) : (
           <>
             {tab === "packages" ? (

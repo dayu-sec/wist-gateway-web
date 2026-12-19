@@ -158,18 +158,6 @@ export function SubsystemAgentLogSourcesPage() {
           ) : null
         }
       >
-        <p>
-          {t(
-            "给这台机器指定一个日志目录（如 /data/logs/myproj），只采其中的普通文件；后缀可选 —— 目录里混着归档、锁文件、socket 时，写上后缀（如 log）就只收命中的文件。子目录、FIFO、socket、断链一律自动跳过。",
-            "Point this host at a log directory (e.g. /data/logs/myproj) and only regular files in it are collected. Suffixes are optional: when the directory also holds archives, lock files and sockets, list the suffixes (e.g. log) and only matching files are taken. Sub-directories, FIFOs, sockets and broken symlinks are always skipped.",
-          )}
-        </p>
-        <p>
-          {t(
-            "保存即授权：这条配置会立刻物化成 ApplicationLog 面的常驻工作并下发给 agent；删掉最后一条后该面转为「已撤销」。目录必须落在网关允许的 roots 内。",
-            "Saving is granting: the entry is materialized into standing work for the ApplicationLog family and dispatched to the agent; deleting the last one revokes that work. The directory must live under the gateway's allowed roots.",
-          )}
-        </p>
       </AgentPageHeader>
 
       {isError ? (
@@ -215,12 +203,6 @@ export function SubsystemAgentLogSourcesPage() {
                   ? t("编辑采集目录", "Edit log directory")
                   : t("新增采集目录", "Add log directory")}
               </h2>
-              <p className={styles.subtitle}>
-                {t(
-                  "目录是这台机器上的绝对路径；可选后缀用来从目录里挑出日志文件。同一目录再保存即更新，不会重复添加。",
-                  "The directory is an absolute path on this host; optional suffixes pick the log files inside it. Saving the same directory again updates it instead of adding a duplicate.",
-                )}
-              </p>
             </header>
 
             {roots.length === 0 ? (
@@ -331,13 +313,6 @@ export function SubsystemAgentLogSourcesPage() {
           <section className={styles.card}>
             <header className={styles.cardHeader}>
               <h2 className={styles.title}>{t("已配置的目录", "Configured directories")}</h2>
-              <p className={styles.subtitle}>
-                {t(
-                  "该面工作状态：{status}。同一目录只读一次（symlink 与真实文件按 realpath 去重）。",
-                  "Family work status: {status}. Each real file is read once (symlinks and their targets dedupe by realpath).",
-                  { status: workStatusLabel(data.workStatus) },
-                )}
-              </p>
             </header>
 
             {remove.isError ? (

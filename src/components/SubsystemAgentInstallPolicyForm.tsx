@@ -71,12 +71,6 @@ export function SubsystemAgentInstallPolicyForm() {
         <h2 className={styles.title}>
           {t("批量安装策略", "Batch install policy")}
         </h2>
-        <p className={styles.hint}>
-          {t(
-            "决定之后生成的批量 Token 的有效期与最多可注册台数；已经发出去的码不受影响。",
-            "Controls the validity window and host cap of tokens generated from now on; already issued tokens are unaffected.",
-          )}
-        </p>
       </div>
       {policy.isLoading ? (
         <p className={styles.hint}>{t("策略加载中...", "Loading policy...")}</p>
@@ -150,17 +144,6 @@ export function SubsystemAgentInstallPolicyForm() {
                 `有效期 ${data.batchTtlSeconds} 秒 · 最多 ${data.batchMaxUses} 台`,
                 `Valid for ${data.batchTtlSeconds}s · up to ${data.batchMaxUses} hosts`,
               )}
-            </p>
-            <p className={styles.source}>
-              {data.source === "setting"
-                ? t(
-                    `来自本页设置${data.updatedBy ? `（${data.updatedBy}）` : ""}`,
-                    `Set from this page${data.updatedBy ? ` (${data.updatedBy})` : ""}`,
-                  )
-                : t(
-                    "来自部署配置（本页尚未设置）",
-                    "From deployment config (not set here)",
-                  )}
             </p>
             <button
               type="button"

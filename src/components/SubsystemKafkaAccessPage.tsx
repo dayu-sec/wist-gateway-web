@@ -38,7 +38,12 @@ import {
  * 找不到条目却不知道为什么。字符串与门控表在 `collectionGuideContent.ts`，
  * 由 `tests/collection-guide-contract.test.ts` 钉住与 agentd / 知识库的一致性。
  */
-export function SubsystemKafkaAccessPage() {
+export function SubsystemKafkaAccessPage({
+  embedded = false,
+}: {
+  /** 内嵌在知识库页的 tab 里：不渲染自己的页头与外层页面宽度。 */
+  embedded?: boolean;
+} = {}) {
   // tab 落在 URL 上（`?face=database`）：可直接分享 / 收藏到某个面，刷新不跳回去。
   const [searchParams, setSearchParams] = useSearchParams();
   type Face = "kafka" | "database" | "cloud";
@@ -66,14 +71,16 @@ export function SubsystemKafkaAccessPage() {
   }
 
   return (
-    <div className={styles.container}>
-      <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>
-          {t("采集指南", "Collection guide")}
-        </h1>
-      </header>
+    <div className={embedded ? styles.embeddedRoot : styles.container}>
+      {embedded ? null : (
+        <header className={styles.pageHeader}>
+          <h1 className={styles.pageTitle}>
+            {t("采集指南", "Collection guide")}
+          </h1>
+        </header>
+      )}
 
-      <main className={styles.main}>
+      <div className={embedded ? styles.mainEmbedded : styles.main}>
         <div
           className={styles.tabs}
           role="tablist"
@@ -207,7 +214,7 @@ export function SubsystemKafkaAccessPage() {
             </h3>
             <p className={styles.cardNote}>
               {t(
-                "采集授权页只列「这台机器上被选中」的单元。Linux 的三个指标单元随 linux-datastore 包派发，没有门控；macOS 用开发机大包，所以三个 mac 单元各自带条件：",
+                "工作授权页只列「这台机器上被选中」的单元。Linux 的三个指标单元随 linux-datastore 包派发，没有门控；macOS 用开发机大包，所以三个 mac 单元各自带条件：",
                 "The grants page only lists units selected for that host. The three Linux metric units ship with the linux-datastore pack and have no gate; macOS uses a broad developer pack, so each mac unit carries its own condition:",
               )}
             </p>
@@ -236,7 +243,7 @@ export function SubsystemKafkaAccessPage() {
             </table>
             <p className={styles.cardNote}>
               {t(
-                "门控条件用的是「事实」：容器名（Docker / OrbStack 里的库）、监听端口、已探测的路径。都不满足时在采集授权页点「检查当前筛选」会顺带取预检，「预检」按钮可让机器自己再探一次。",
+                "门控条件用的是「事实」：容器名（Docker / OrbStack 里的库）、监听端口、已探测的路径。都不满足时在工作授权页点「检查当前筛选」会顺带取预检，「预检」按钮可让机器自己再探一次。",
                 "Gates are evaluated from facts: container names (databases in Docker / OrbStack), listening ports, and probed paths. When none match, “Check current filter” on the grants page also fetches the preflight, and the “Preflight” button lets the host probe itself again.",
               )}
             </p>
@@ -390,7 +397,7 @@ export function SubsystemKafkaAccessPage() {
               <div className={styles.faqRow}>
                 <dt>
                   {t(
-                    "采集授权页看不到 DatabaseMetrics / 显示不可授权",
+                    "工作授权页看不到 DatabaseMetrics / 显示不可授权",
                     "DatabaseMetrics is missing or not grantable on the grants page",
                   )}
                 </dt>
@@ -676,7 +683,7 @@ export function SubsystemKafkaAccessPage() {
           </section>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }
