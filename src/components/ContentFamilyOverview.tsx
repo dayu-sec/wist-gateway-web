@@ -86,6 +86,21 @@ function stateTone(state: FamilyState): string {
   }
 }
 
+function policyTierLabel(tier: string | undefined): string {
+  switch (tier) {
+    case "open":
+      return t("开放", "Open");
+    case "internal":
+      return t("内部", "Internal");
+    case "restricted":
+      return t("受限", "Restricted");
+    case "strict":
+      return t("严格", "Strict");
+    default:
+      return tier || "—";
+  }
+}
+
 function capabilityLabel(capability: string): string {
   switch (capability) {
     case "collect_logs":
@@ -261,13 +276,13 @@ export function ContentFamilyOverview({
   const rows = useMemo(() => buildFamilyOverview(catalog), [catalog]);
   // tab 与就绪度 chip 都在当前大类里算；顶部「共 N 个面」仍然是目录全貌。
   const scopedRows = useMemo(
-    () => rows.filter((row) => familyScope(row.family.id) === scopeTab),
+    () => rows.filter((row) => familyScope(row.family) === scopeTab),
     [rows, scopeTab],
   );
   const scopeCounts = useMemo(() => {
     const map = new Map<FamilyScopeId, number>();
     for (const row of rows) {
-      const id = familyScope(row.family.id);
+      const id = familyScope(row.family);
       map.set(id, (map.get(id) ?? 0) + 1);
     }
     return map;
@@ -377,6 +392,7 @@ export function ContentFamilyOverview({
                   <th>{t("采集面", "Family")}</th>
                   <th>{t("平台", "Platforms")}</th>
                   <th>{t("说明", "Summary")}</th>
+                  <th>{t("敏感度", "Sensitivity")}</th>
                   <th>{t("采集就绪", "Collect ready")}</th>
                   <th>{t("解析就绪", "Parse ready")}</th>
                 </tr>
@@ -428,6 +444,17 @@ export function ContentFamilyOverview({
                         <td className={styles.summaryCell}>
                           {collectionFamilySummary(row.family.id, familyText) ?? "—"}
                         </td>
+                        <td
+                          className={styles.mono}
+                          title={[
+                            row.family.impactScope,
+                            row.family.exploitability,
+                          ]
+                            .filter(Boolean)
+                            .join(" / ") || undefined}
+                        >
+                          {policyTierLabel(row.family.policyTier)}
+                        </td>
                         <td className={styles.mono} title={perPlatformTitle(row)}>
                           {row.state === "host"
                             ? t("按主机配置", "Per host")
@@ -445,7 +472,7 @@ export function ContentFamilyOverview({
                       </tr>
                       {open ? (
                         <tr className={styles.detailRow}>
-                          <td colSpan={5}>
+                          <td colSpan={6}>
                             <UnitDetails row={row} />
                           </td>
                         </tr>

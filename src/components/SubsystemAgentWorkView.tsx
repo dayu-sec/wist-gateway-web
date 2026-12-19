@@ -13,6 +13,7 @@ import type {
   AgentLocalWorkView,
   AgentWorkView,
   ContentCatalogView,
+  GrantOrigin,
   MachineClass,
   StandingWork,
   StandingWorkStatus,
@@ -52,7 +53,7 @@ import {
   type CollectionFamilyTextIndex,
 } from "./collectionFamilyText";
 import { t, dateLocale } from "../i18n";
-import { isServiceFamily } from "../lib/collectionScopes";
+import { familyScope } from "./collectionFamilyGroups";
 import styles from "./SubsystemAgentWorkView.module.css";
 
 export interface WorkActionCommand {
@@ -114,6 +115,19 @@ function formatTimestamp(value: string): string {
   return at.toLocaleString(dateLocale(), { hour12: false });
 }
 
+function grantOriginLabel(origin: GrantOrigin): string {
+  switch (origin) {
+    case "template":
+      return t("模板", "Template");
+    case "key_service":
+      return t("关键服务", "Key service");
+    case "auto_baseline":
+      return t("自动基线", "Auto baseline");
+    default:
+      return t("人工", "Manual");
+  }
+}
+
 function toneClass(tone: string): string {
   switch (tone) {
     case "ok":
@@ -157,6 +171,7 @@ export function SubsystemAgentWorkView({
 }: SubsystemAgentWorkViewProps) {
   const [revokeTarget, setRevokeTarget] = useState<string | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
+  const [originFilter, setOriginFilter] = useState<GrantOrigin | "all">("all");
   const cardListRef = useRef<HTMLUListElement>(null);
   const columns = useGridColumnCount(cardListRef);
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
@@ -184,8 +199,12 @@ export function SubsystemAgentWorkView({
   // 这一页只放**系统面**：服务面（DatabaseMetrics / DatabaseService / MessageQueueMetrics /
   // NetworkService）按服务实例授权，随服务走，见「关键服务 → 服务采集」。
   const systemStanding = agentWorkView.standing.filter(
-    (work) => !isServiceFamily(work.family),
+    (work) => familyScope(work.family, catalog) === "system",
   );
+  const visibleStanding =
+    originFilter === "all"
+      ? systemStanding
+      : systemStanding.filter((work) => work.grantOrigin === originFilter);
   const drift = driftingCountAt(systemStanding, Date.now());
   // 类别缺失就用**平台基线**兜底：网关侧本来就这么算（`template_for` 回退到平台基线模板），
   // 页面不兜底就会“网关能派、页面说没面”。口径只有一份：`effectiveMachineClassForHost`。
@@ -195,11 +214,11 @@ export function SubsystemAgentWorkView({
   // 能派但还没授权的面：它们也占一格卡（授权按钮就在卡上），不再另开一节挑面。
   const ungranted = ungrantedFamilies(grantable, agentWorkView.standing);
   const systemUngranted = ungranted.filter(
-    (entry) => !isServiceFamily(entry.family),
+    (entry) => familyScope(entry.family, catalog) === "system",
   );
   const blocked = (
     catalog && effectiveClass ? blockedFamilies(catalog, effectiveClass) : []
-  ).filter((entry) => !isServiceFamily(entry.family));
+  ).filter((entry) => familyScope(entry.family, catalog) === "system");
   // 自报存在且解析成功时才有「本机实际」可言：`null` 是没上报（旧 agentd），
   // `error` 是有上报但读不了 —— 两种都不该把卡片标成「本机没在做」。
   const local =
@@ -281,6 +300,21 @@ export function SubsystemAgentWorkView({
           <h2 className={styles.sectionTitle} id="agent-work-standing-title">
             {t("常驻工作", "Standing work")}
           </h2>
+          <label className={styles.originFilter}>
+            <span>{t("授权来源", "Grant origin")}</span>
+            <select
+              value={originFilter}
+              onChange={(event) =>
+                setOriginFilter(event.target.value as GrantOrigin | "all")
+              }
+            >
+              <option value="all">{t("全部", "All")}</option>
+              <option value="admin">{t("人工", "Manual")}</option>
+              <option value="template">{t("模板", "Template")}</option>
+              <option value="key_service">{t("关键服务", "Key service")}</option>
+              <option value="auto_baseline">{t("自动基线", "Auto baseline")}</option>
+            </select>
+          </label>
           {/* 多于一格待授权卡时才给「全部授权」：一格时卡上那个按钮就是全部。 */}
           {systemUngranted.length > 1 ? (
             <button
@@ -301,18 +335,28 @@ export function SubsystemAgentWorkView({
           ) : null}
         </header>
 
-        {systemStanding.length === 0 && systemUngranted.length === 0 ? (
+        {visibleStanding.length === 0 &&
+        (originFilter !== "all" || systemUngranted.length === 0) ? (
           <p className={styles.emptyNotice}>
-            {t("这台机器当前", "This machine currently has ")}
-            <strong>{t("没有", "no")}</strong>
-            {t(
-              "生效中的常驻工作，也没有可派的采集面。",
-              " standing work in effect and no grantable collection families.",
+            {originFilter !== "all" ? (
+              t(
+                "当前授权来源筛选下没有常驻工作。",
+                "No standing work matches the selected grant origin.",
+              )
+            ) : (
+              <>
+                {t("这台机器当前", "This machine currently has ")}
+                <strong>{t("没有", "no")}</strong>
+                {t(
+                  "生效中的常驻工作，也没有可派的采集面。",
+                  " standing work in effect and no grantable collection families.",
+                )}
+              </>
             )}
           </p>
         ) : (
           <ul className={styles.cardList} ref={cardListRef}>
-            {systemStanding.map((work, index) => {
+            {visibleStanding.map((work, index) => {
               const row = Math.floor(index / columns);
               return (
                 <StandingWorkCard
@@ -335,22 +379,23 @@ export function SubsystemAgentWorkView({
                 />
               );
             })}
-            {systemUngranted.map((entry, index) => {
-              const row = Math.floor(
-                (systemStanding.length + index) / columns,
-              );
+            {originFilter === "all" &&
+              systemUngranted.map((entry, index) => {
+                const row = Math.floor(
+                  (visibleStanding.length + index) / columns,
+                );
               return (
-                <GrantCandidateCard
-                  key={entry.family}
-                  entry={entry}
-                  familyText={familyText}
-                  pending={pending}
-                  onSubmit={onGrantStanding}
-                  expanded={expandedRows.has(row)}
-                  onToggle={() => toggleRow(row)}
-                />
-              );
-            })}
+                  <GrantCandidateCard
+                    key={entry.family}
+                    entry={entry}
+                    familyText={familyText}
+                    pending={pending}
+                    onSubmit={onGrantStanding}
+                    expanded={expandedRows.has(row)}
+                    onToggle={() => toggleRow(row)}
+                  />
+                );
+              })}
           </ul>
         )}
 
@@ -756,6 +801,12 @@ function StandingWorkCard({
             {STANDING_STATUS_LABEL[work.status]}
           </span>
           <span
+            className={styles.badge}
+            title={t("授权来源", "Grant origin")}
+          >
+            {grantOriginLabel(work.grantOrigin)}
+          </span>
+          <span
             className={`${styles.badge} ${toneClass(ACK_STATE_TONE[ackState])}`}
           >
             {ACK_STATE_LABEL[ackState]}
@@ -864,6 +915,61 @@ function StandingWorkCard({
               </span>
             </div>
           )}
+
+          {work.selectionBasis ? (
+            <div className={styles.localRow}>
+              <span className={styles.localRowLabel}>
+                {t("选中依据", "Selection basis")}
+              </span>
+              <span className={styles.mono}>{work.selectionBasis.mode}</span>
+              {work.selectionBasis.templateId ? (
+                <span className={styles.mono}>
+                  {work.selectionBasis.templateId}
+                  {work.selectionBasis.templateVersion !== null
+                    ? `@${work.selectionBasis.templateVersion}`
+                    : ""}
+                </span>
+              ) : null}
+              <span className={styles.muted}>
+                {t(
+                  "选中 {n} 单元",
+                  "{n} selected units",
+                  { n: work.selectionBasis.selectedUnits.length },
+                )}
+                {work.selectionBasis.excludedUnits.length > 0
+                  ? t(
+                      " · 排除 {list}",
+                      " · excluded {list}",
+                      {
+                        list: work.selectionBasis.excludedUnits
+                          .map((item) => `${item.unitId}=${item.reasonCode}`)
+                          .join(", "),
+                      },
+                    )
+                  : ""}
+                {work.selectionBasis.selectedTargets.length > 0
+                  ? t(
+                      " · 选中容器 {list}",
+                      " · selected containers {list}",
+                      {
+                        list: work.selectionBasis.selectedTargets.join(", "),
+                      },
+                    )
+                  : ""}
+                {work.selectionBasis.excludedTargets.length > 0
+                  ? t(
+                      " · 排除容器 {list}",
+                      " · excluded containers {list}",
+                      {
+                        list: work.selectionBasis.excludedTargets
+                          .map((item) => `${item.target}=${item.reasonCode}`)
+                          .join(", "),
+                      },
+                    )
+                  : ""}
+              </span>
+            </div>
+          ) : null}
 
           {/* 「本机实际」只在**对不上**时才出现：一致就是没话说，不必占一行。 */}
           {local && localWork === null ? (

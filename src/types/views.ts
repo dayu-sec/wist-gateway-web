@@ -239,6 +239,53 @@ export interface WorkResult {
   reportedAt: string;
 }
 
+/** 授权来源闭集（D6）：谁发起的这份常驻工作授权。 */
+export type GrantOrigin =
+  | "admin"
+  | "template"
+  | "key_service"
+  | "auto_baseline";
+
+/** 内容规格来源（D6/D8）：配置刷新改这里，不改授权来源。 */
+export type SpecOrigin = "curated" | "host_config" | "manual";
+
+export interface SelectionBasisFactView {
+  source: string;
+  key: string;
+  value: string;
+}
+
+export interface SelectionBasisExclusionView {
+  unitId: string;
+  reasonCode: string;
+  condition: string | null;
+}
+
+export interface SelectionBasisTargetExclusionView {
+  target: string;
+  reasonCode: string;
+  condition: string | null;
+}
+
+/** 选中依据（D6/D4）：授权/重新授权时落库的审计快照。 */
+export interface SelectionBasisView {
+  mode: string;
+  catalogVersion: number;
+  catalogOrigin: string;
+  templateId: string | null;
+  templateVersion: number | null;
+  factsUsed: SelectionBasisFactView[];
+  selectedUnits: string[];
+  excludedUnits: SelectionBasisExclusionView[];
+  /** 容器选择器展开结果（D4）：选中的容器标识。 */
+  selectedTargets: string[];
+  /** 容器选择器展开结果（D4）：排除的容器标识与原因。 */
+  excludedTargets: SelectionBasisTargetExclusionView[];
+  requiredPrivileges: string[];
+  decidedBy: string;
+  decidedAt: string;
+}
+
 /** 一份常驻工作（一个采集面一份）。 */
 export interface StandingWork {
   workId: string;
@@ -254,6 +301,12 @@ export interface StandingWork {
   planVersion: number;
   effectiveFrom: string;
   status: StandingWorkStatus;
+  /** 授权来源（D6）；旧网关缺省时按 `updatedBy` 推断。 */
+  grantOrigin: GrantOrigin;
+  /** 内容规格来源（D6/D8）；旧网关缺省时为 `curated`。 */
+  specOrigin: SpecOrigin;
+  /** 选中依据（D6/D4）；旧网关没有该字段时为 `null`。 */
+  selectionBasis: SelectionBasisView | null;
   updatedBy: string;
   updatedAt: string;
   ack: WorkAck | null;
@@ -458,13 +511,23 @@ export interface ContentTemplateView {
 export interface ContentFamilyView {
   /** 协议值（大小写敏感，不翻译）。 */
   id: string;
+  /** 作用域（D4）：`host` | `container` | `service_instance`。 */
+  scope?: string;
+  /** 类别级正交轴（D2/D9）。 */
+  contentKind?: string;
+  impactScope?: string;
+  exploitability?: string;
+  policyTier?: string;
   /** 允许出现的平台；空 = 全平台。 */
   platforms: string[];
   /**
-   * 单元是否**由每台机器自己配置**（`ApplicationLog`）。
-   *
-   * 这类面在知识库里没有单元：就绪不能用单元数判，页面应显示「按主机配置」。
-   * 前端按这个字段分支，**不要**按面 id 硬编码。
+   * 支持的单元来源（D8）：`curated` | `host_config`。
+   * 新代码读这个字段；`hostConfigured` 是保留一版的兼容别名。
+   */
+  origins?: string[];
+  /**
+   * 兼容别名：是否支持 `host_config`（由 `origins` 派生）。
+   * @deprecated 使用 `origins.includes("host_config")`
    */
   hostConfigured?: boolean;
   semanticsVersion: number;

@@ -105,6 +105,23 @@
   font-weight: 700;
 }
 
+.originFilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.originFilter select {
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
 .sectionHint {
   color: var(--text-4);
   font-size: 12px;

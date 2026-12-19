@@ -983,7 +983,8 @@ export function grantableFamilies(
   const hostConfigured: GrantableFamily[] = catalog.families
     .filter(
       (family) =>
-        family.hostConfigured &&
+        (family.origins?.includes("host_config") ??
+          family.hostConfigured === true) &&
         (family.platforms.length === 0 || family.platforms.includes(platform)) &&
         !template.familyScope.includes(family.id),
     )

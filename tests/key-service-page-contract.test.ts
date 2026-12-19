@@ -47,6 +47,8 @@ const listPayload = {
       endpoints: [{ protocol: "tcp", bind_ip: "0.0.0.0", port: 5432 }],
       exposure: "published",
       collectable: true,
+      log_faces: ["DatabaseService"],
+      metric_faces: ["DatabaseMetrics"],
       container_id: "c1",
       evidence: ["source=image_tag"],
       last_seen: "2026-12-04T10:00:00Z",
@@ -116,14 +118,23 @@ assert(nginx.collectable === false, "empty endpoints must not be collectable");
 const legacy = normalizeKeyServiceList({
   ...listPayload,
   services: [
-    { ...listPayload.services[0], collectable: undefined },
-    { ...listPayload.services[0], service_type: "redis", collectable: undefined },
+    {
+      ...listPayload.services[0],
+      collectable: undefined,
+      metric_faces: ["DatabaseMetrics"],
+    },
+    {
+      ...listPayload.services[0],
+      service_type: "redis",
+      collectable: undefined,
+      metric_faces: [],
+    },
   ],
 });
 assert(
   legacy.services[0].collectable === true &&
     legacy.services[1].collectable === false,
-  "legacy fallback: 有端点的 PG 可采，暂无探针的 redis 不可采",
+  "legacy fallback: 有端点的 PG 可按 metric_faces 判可采，没有指标面的 redis 不可采",
 );
 const explicitInternal = normalizeKeyServiceList({
   ...listPayload,
@@ -627,13 +638,13 @@ assert(
   hostPage.includes('t("服务实例", "Service instances")') &&
     hostPage.includes('t("服务采集", "Service collection")') &&
     // 分面聚合已抽成纯函数（可在 tests/key-service-faces.test.ts 里直接跑）。
-    read("src/components/keyServiceFaceRows.ts").includes("serviceFamilyOf"),
+    read("src/components/keyServiceFaceRows.ts").includes("metricFaces"),
   "主机页缺少 服务实例 / 服务采集 子 tab（或服务面分组没接上）",
 );
 assert(
-  workView.includes("isServiceFamily") &&
-    read("src/lib/collectionScopes.ts").includes("SERVICE_FAMILIES"),
-  "系统采集页要把服务面分流出去",
+  workView.includes("familyScope") &&
+    !existsSync(join(root, "src/lib/collectionScopes.ts")),
+  "系统采集页按目录 scope 分流，前端不再维护手写作用域常量",
 );
 assert(
   featureNav.includes('t("授权", "Authorization")') &&

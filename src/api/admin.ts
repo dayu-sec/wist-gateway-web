@@ -17,6 +17,7 @@ import type {
   ContentUnitSourceView,
   ContentUnitView,
   ContainerFilters,
+  GrantOrigin,
   FamilyReadinessView,
   MachineClass,
   OneShotWork,
@@ -26,6 +27,8 @@ import type {
   RolloutPlanDetailView,
   RolloutPlanEntryView,
   RolloutPlanView,
+  SelectionBasisView,
+  SpecOrigin,
   StandingWork,
   StandingWorkStatus,
   WorkAck,
@@ -3830,7 +3833,133 @@ function requiredStandingWorkStatus(
   throw new Error(`Invalid API response: invalid ${fieldName}`);
 }
 
+function normalizeGrantOrigin(value: unknown, updatedBy: string): GrantOrigin {
+  if (
+    value === "admin" ||
+    value === "template" ||
+    value === "key_service" ||
+    value === "auto_baseline"
+  ) {
+    return value;
+  }
+  // 旧网关没有 `grant_origin`：按 `updated_by` 的旧口径推断（与网关 `from_actor` 同源）。
+  if (updatedBy === "auto:baseline") return "auto_baseline";
+  if (updatedBy === "key-service") return "key_service";
+  if (updatedBy === "template") return "template";
+  return "admin";
+}
+
+function normalizeSpecOrigin(value: unknown): SpecOrigin {
+  if (value === "curated" || value === "host_config" || value === "manual") {
+    return value;
+  }
+  return "curated";
+}
+
+function normalizeSelectionBasis(payload: unknown): SelectionBasisView | null {
+  if (payload === null || payload === undefined) return null;
+  const record = requiredRecord(payload, "selectionBasis");
+  return {
+    mode: requiredString(record.mode, "selectionBasis.mode"),
+    catalogVersion: requiredNumber(
+      record.catalog_version ?? record.catalogVersion,
+      "selectionBasis.catalogVersion",
+    ),
+    catalogOrigin: optionalStringField(
+      record,
+      ["catalog_origin", "catalogOrigin"],
+      "selectionBasis.catalogOrigin",
+    ) ?? "",
+    templateId: nullableStringField(
+      record,
+      ["template_id", "templateId"],
+      "selectionBasis.templateId",
+    ),
+    templateVersion:
+      record.template_version === null ||
+      record.template_version === undefined
+        ? record.templateVersion === null || record.templateVersion === undefined
+          ? null
+          : requiredNumber(record.templateVersion, "selectionBasis.templateVersion")
+        : requiredNumber(record.template_version, "selectionBasis.templateVersion"),
+    factsUsed: requiredArray(
+      record.facts_used ?? record.factsUsed ?? [],
+      "selectionBasis.factsUsed",
+    ).map((value: any, index: number) => {
+      const fact = requiredRecord(value, `selectionBasis.factsUsed[${index}]`);
+      return {
+        source: requiredString(fact.source, `selectionBasis.factsUsed[${index}].source`),
+        key: requiredString(fact.key, `selectionBasis.factsUsed[${index}].key`),
+        value: requiredString(fact.value, `selectionBasis.factsUsed[${index}].value`),
+      };
+    }),
+    selectedUnits: requiredStringArray(
+      record.selected_units ?? record.selectedUnits ?? [],
+      "selectionBasis.selectedUnits",
+    ),
+    excludedUnits: requiredArray(
+      record.excluded_units ?? record.excludedUnits ?? [],
+      "selectionBasis.excludedUnits",
+    ).map((value: any, index: number) => {
+      const item = requiredRecord(value, `selectionBasis.excludedUnits[${index}]`);
+      return {
+        unitId: requiredString(
+          item.unit_id ?? item.unitId,
+          `selectionBasis.excludedUnits[${index}].unitId`,
+        ),
+        reasonCode: requiredString(
+          item.reason_code ?? item.reasonCode,
+          `selectionBasis.excludedUnits[${index}].reasonCode`,
+        ),
+        condition: nullableStringField(
+          item,
+          ["condition"],
+          `selectionBasis.excludedUnits[${index}].condition`,
+        ),
+      };
+    }),
+    selectedTargets: requiredStringArray(
+      record.selected_targets ?? record.selectedTargets ?? [],
+      "selectionBasis.selectedTargets",
+    ),
+    excludedTargets: requiredArray(
+      record.excluded_targets ?? record.excludedTargets ?? [],
+      "selectionBasis.excludedTargets",
+    ).map((value: any, index: number) => {
+      const item = requiredRecord(value, `selectionBasis.excludedTargets[${index}]`);
+      return {
+        target: requiredString(item.target, `selectionBasis.excludedTargets[${index}].target`),
+        reasonCode: requiredString(
+          item.reason_code ?? item.reasonCode,
+          `selectionBasis.excludedTargets[${index}].reasonCode`,
+        ),
+        condition: nullableStringField(
+          item,
+          ["condition"],
+          `selectionBasis.excludedTargets[${index}].condition`,
+        ),
+      };
+    }),
+    requiredPrivileges: requiredStringArray(
+      record.required_privileges ?? record.requiredPrivileges ?? [],
+      "selectionBasis.requiredPrivileges",
+    ),
+    decidedBy: requiredString(
+      record.decided_by ?? record.decidedBy,
+      "selectionBasis.decidedBy",
+    ),
+    decidedAt: requiredString(
+      record.decided_at ?? record.decidedAt,
+      "selectionBasis.decidedAt",
+    ),
+  };
+}
+
 function normalizeStandingWork(payload: any): StandingWork {
+  const updatedBy = requiredString(
+    payload.updated_by ?? payload.updatedBy,
+    "standingWork.updatedBy",
+  );
   return {
     workId: requiredString(
       payload.work_id ?? payload.workId,
@@ -3860,10 +3989,15 @@ function normalizeStandingWork(payload: any): StandingWork {
       "standingWork.effectiveFrom",
     ),
     status: requiredStandingWorkStatus(payload.status, "standingWork.status"),
-    updatedBy: requiredString(
-      payload.updated_by ?? payload.updatedBy,
-      "standingWork.updatedBy",
+    grantOrigin: normalizeGrantOrigin(
+      payload.grant_origin ?? payload.grantOrigin,
+      updatedBy,
     ),
+    specOrigin: normalizeSpecOrigin(payload.spec_origin ?? payload.specOrigin),
+    selectionBasis: normalizeSelectionBasis(
+      payload.selection_basis ?? payload.selectionBasis,
+    ),
+    updatedBy,
     updatedAt: requiredString(
       payload.updated_at ?? payload.updatedAt,
       "standingWork.updatedAt",
@@ -4429,8 +4563,22 @@ function normalizeContentTemplate(payload: any): ContentTemplateView {
 
 function normalizeContentFamily(payload: any): ContentFamilyView {
   const record = requiredRecord(payload, "contentFamily");
+  const contentKindRaw = record.content_kind ?? record.contentKind;
+  const impactScopeRaw = record.impact_scope ?? record.impactScope;
+  const exploitabilityRaw = record.exploitability;
+  const policyTierRaw = record.policy_tier ?? record.policyTier;
   return {
     id: requiredString(record.id, "contentFamily.id"),
+    scope:
+      typeof record.scope === "string" && record.scope.trim() !== ""
+        ? record.scope
+        : undefined,
+    contentKind: typeof contentKindRaw === "string" ? contentKindRaw : undefined,
+    impactScope:
+      typeof impactScopeRaw === "string" ? impactScopeRaw : undefined,
+    exploitability:
+      typeof exploitabilityRaw === "string" ? exploitabilityRaw : undefined,
+    policyTier: typeof policyTierRaw === "string" ? policyTierRaw : undefined,
     platforms: requiredArray(
       record.platforms ?? [],
       "contentFamily.platforms",
@@ -4441,8 +4589,17 @@ function normalizeContentFamily(payload: any): ContentFamilyView {
       record.semantics_version ?? record.semanticsVersion ?? 0,
       "contentFamily.semanticsVersion",
     ),
-    // 旧网关没有这个字段 → 缺省 false（行为与以前一致：按单元数判就绪）。
+    // D8：优先读 origins；旧网关只有 host_configured 别名时派生兼容值。
+    origins:
+      Array.isArray(record.origins) && record.origins.length > 0
+        ? record.origins.map((value: any, index: number) =>
+            requiredString(value, `contentFamily.origins[${index}]`),
+          )
+        : (record.host_configured ?? record.hostConfigured) === true
+          ? ["curated", "host_config"]
+          : ["curated"],
     hostConfigured:
+      (Array.isArray(record.origins) && record.origins.includes("host_config")) ||
       (record.host_configured ?? record.hostConfigured) === true,
     nameZh: requiredString(
       record.name_zh ?? record.nameZh ?? "",
@@ -4592,6 +4749,57 @@ export function normalizeContentCatalog(payload: any): ContentCatalogView {
 export async function fetchContentCatalog(): Promise<ContentCatalogView> {
   const payload = await requestJson<unknown>("/api/v1/admin/content");
   return normalizeContentCatalog(payload);
+}
+
+/** 采集运行时设置（D6）：`auto_baseline_enabled` 的管理面覆盖。 */
+export interface CollectionSettingsView {
+  autoBaselineEnabled: boolean;
+  /** 生效值来源：`store`（管理面覆盖）| `config`（启动配置默认值）。 */
+  source: "store" | "config";
+  configDefault: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+function normalizeCollectionSettings(payload: any): CollectionSettingsView {
+  const record = requiredRecord(payload, "collectionSettings");
+  const enabled = record.auto_baseline_enabled ?? record.autoBaselineEnabled;
+  if (typeof enabled !== "boolean") {
+    throw new Error(
+      "Invalid API response: missing collectionSettings.autoBaselineEnabled",
+    );
+  }
+  const source = record.source === "store" ? "store" : "config";
+  return {
+    autoBaselineEnabled: enabled,
+    source,
+    configDefault:
+      typeof record.config_default === "boolean"
+        ? record.config_default
+        : enabled,
+    updatedBy: optionalStringOrNull(record.updated_by ?? record.updatedBy),
+    updatedAt: optionalStringOrNull(record.updated_at ?? record.updatedAt),
+  };
+}
+
+export async function fetchCollectionSettings(): Promise<CollectionSettingsView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/collection/settings",
+  );
+  return normalizeCollectionSettings(payload);
+}
+
+export async function updateCollectionSettings(input: {
+  autoBaselineEnabled: boolean;
+}): Promise<CollectionSettingsView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/collection/settings",
+    {
+      method: "PUT",
+      body: JSON.stringify({ auto_baseline_enabled: input.autoBaselineEnabled }),
+    },
+  );
+  return normalizeCollectionSettings(payload);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -7775,8 +7983,12 @@ export interface KeyServiceView {
   endpoints: KeyServiceEndpointView[];
   /** `published`（有宿主端点）/ `container`（无宿主端口，agentd 进容器网络直采）/ `internal`（采不到）。 */
   exposure: string;
-  /** 有采集面且 agentd 能到达它（网关派生）；旧网关不返回时前端近似。 */
+  /** 有可采集面且 agentd 能到达它（网关派生）；旧网关不返回时前端按 metricFaces 近似。 */
   collectable: boolean;
+  /** 服务自己的日志面（D4，来自知识库/软件知识库 profile）。 */
+  logFaces: string[];
+  /** 服务自己的指标面（D4，来自知识库/软件知识库 profile）。 */
+  metricFaces: string[];
   containerId: string | null;
   evidence: string[];
   lastSeen: string;
@@ -7831,17 +8043,14 @@ function normalizeKeyServiceExposure(
 
 function normalizeKeyServiceCollectable(
   value: unknown,
-  serviceType: unknown,
+  metricFaces: string[],
   endpoints: KeyServiceEndpointView[],
   containerId: string | null,
 ): boolean {
   if (typeof value === "boolean") return value;
-  // 旧网关不返回 `collectable`：按已知探针面近似（发布顺序：网关先于前端）。
-  // 容器不需要宿主端口：agentd 进容器网络直采。
-  const type = typeof serviceType === "string" ? serviceType : "";
+  // 旧网关不返回 `collectable` / `metric_faces`：按可达性近似；没有指标面则不可采。
   return (
-    (endpoints.length > 0 || containerId !== null) &&
-    ["postgres", "mysql", "doris", "kafka"].includes(type)
+    metricFaces.length > 0 && (endpoints.length > 0 || containerId !== null)
   );
 }
 
@@ -7919,6 +8128,17 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
     record.container_id,
     `${fieldName}.container_id`,
   );
+  const readFaces = (raw: unknown, name: string): string[] =>
+    raw === undefined || raw === null
+      ? []
+      : requiredArray(raw, `${fieldName}.${name}`).map((value, index) =>
+          requiredString(value, `${fieldName}.${name}[${index}]`),
+        );
+  const logFaces = readFaces(record.log_faces ?? record.logFaces, "logFaces");
+  const metricFaces = readFaces(
+    record.metric_faces ?? record.metricFaces,
+    "metricFaces",
+  );
   return {
     key: requiredString(record.key, `${fieldName}.key`),
     hostId: requiredString(record.host_id, `${fieldName}.host_id`),
@@ -7935,10 +8155,12 @@ function normalizeKeyService(value: unknown, fieldName: string): KeyServiceView 
     exposure: normalizeKeyServiceExposure(record.exposure, endpoints, containerId),
     collectable: normalizeKeyServiceCollectable(
       record.collectable,
-      record.service_type,
+      metricFaces,
       endpoints,
       containerId,
     ),
+    logFaces,
+    metricFaces,
     containerId,
     evidence: requiredArray(record.evidence, `${fieldName}.evidence`).map(
       (line, index) => requiredString(line, `${fieldName}.evidence[${index}]`),

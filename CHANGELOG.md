@@ -5,6 +5,27 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.69.0-alpha] - 2026-12-19
+
+**采集正交化 D0–D12 前端落地：面级正交轴与敏感度展示、授权来源筛选与选中依据、自动基线开关、作用域改读词表。**
+
+### 新增
+
+- 采集面词表支持 D2/D4/D8/D9 字段：解析 `scope` / `content_kind` / `impact_scope` /
+  `exploitability` / `policy_tier` / `origins`；旧网关缺字段时兼容回落。
+- 采集面总览新增「敏感度」列（策略档展示，悬停显示两维取值）。
+- 主机常驻工作：展示授权来源（人工 / 模板 / 关键服务 / 自动基线）徽标、
+  支持按授权来源筛选；卡片展示选中依据（模式 / 模板版本 / 选中与排除单元 / 容器目标）。
+- 采集授权页新增自动基线开关（`GET/PUT /api/v1/admin/collection/settings`）。
+- 新增 `InternalFlow`（内网关注流）面到展示分组。
+
+### 变更
+
+- 删除手写 `collectionScopes.ts`（`SERVICE_FAMILIES` / `SERVICE_TYPE_FAMILY`）：
+  作用域判定改读知识库 `scope = service_instance`（D4）；关键服务分组改读网关返回的
+  `metric_faces` / `log_faces`。
+- 面来源判据改读 `origins.includes("host_config")`（兼容 `hostConfigured` 别名，D8）。
+
 ## [0.68.0-alpha] - 2026-12-19
 
 ### 新增

@@ -82,9 +82,12 @@ export function buildFamilyOverview(
       }
     }
 
-    const state: FamilyState = family.hostConfigured
-      ? // 按主机配置的面（`ApplicationLog`）：知识库里本来就没有单元，
-        // 不能用「有没有单元」去描述它 —— 那是另一维：配置在网关侧，按主机生效。
+    const supportsHostConfig =
+      family.origins?.includes("host_config") ??
+      family.hostConfigured === true;
+    const state: FamilyState = supportsHostConfig
+      ? // 支持 host_config 来源的面（`ApplicationLog`）：知识库里可能没有单元，
+        // 不能用「有没有单元」去描述它 —— 配置在网关侧，按主机生效。
         "host"
       : totalUnits === 0
         ? "unconfigured"

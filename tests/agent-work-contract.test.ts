@@ -2086,3 +2086,66 @@ for (const [machineClass, platform, want] of [
     `生效类别：class=${machineClass} platform=${platform} → ${want}`,
   );
 }
+
+// --- D6/D4：授权来源、规格来源与选中依据（旧网关缺字段时回退） -----------------
+const withOrigins = normalizeAgentWorkView(
+  workViewPayload({
+    standing: [
+      standingPayload({
+        grant_origin: "auto_baseline",
+        spec_origin: "host_config",
+        selection_basis: {
+          mode: "template",
+          catalog_version: 39,
+          catalog_origin: "Gateway",
+          template_id: "linux-daily",
+          template_version: 18,
+          facts_used: [
+            { source: "resource", key: "container", value: "postgres" },
+          ],
+          selected_units: ["linux-db-service"],
+          excluded_units: [
+            { unit_id: "linux-watch-flow", reason_code: "match_unsatisfied", condition: "installed:nginx" },
+          ],
+          selected_targets: ["postgres"],
+          excluded_targets: [
+            { target: "debug", reason_code: "match_unsatisfied", condition: "filters:name_not_in" },
+          ],
+          required_privileges: ["root"],
+          decided_by: "admin",
+          decided_at: "2026-12-19T00:00:00Z",
+        },
+      }),
+    ],
+  }),
+);
+const withOriginsWork = withOrigins.standing[0];
+assert(
+  withOriginsWork.grantOrigin === "auto_baseline",
+  "grant_origin was not normalized",
+);
+assert(
+  withOriginsWork.specOrigin === "host_config",
+  "spec_origin was not normalized",
+);
+assert(
+  withOriginsWork.selectionBasis?.selectedTargets[0] === "postgres",
+  "selection_basis.selected_targets was not normalized",
+);
+assert(
+  withOriginsWork.selectionBasis?.excludedTargets[0]?.condition === "filters:name_not_in",
+  "selection_basis.excluded_targets was not normalized",
+);
+assert(
+  withOriginsWork.selectionBasis?.excludedUnits[0]?.unitId === "linux-watch-flow",
+  "selection_basis.excluded_units was not normalized",
+);
+
+// 旧网关：没有新字段时从 updated_by 推断授权来源，缺失的选中依据保持 null。
+const legacyWork = normalizeAgentWorkView(workViewPayload()).standing[0];
+assert(
+  legacyWork.grantOrigin === "admin" &&
+    legacyWork.specOrigin === "curated" &&
+    legacyWork.selectionBasis === null,
+  "legacy payload fallback broken",
+);

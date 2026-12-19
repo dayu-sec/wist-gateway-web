@@ -1,7 +1,7 @@
 // 「采集面」的展示分组。
 //
 // 为什么分组在**前端**维护：知识库 `catalog.toml` 的 `[[families]]` 里没有分类字段
-// （26 个面是扁平闭集），分类属于「怎么给人看」，不是协议事实 —— 加进协议会多一份
+// （27 个面是扁平闭集），分类属于「怎么给人看」，不是协议事实 —— 加进协议会多一份
 // 要跨仓同步的闭集。代价是这里要跟词表对齐，所以用测试钉住（`tests/family-groups.test.ts`）。
 //
 // 分组口径：**按被采对象**（主机 / 安全 / 变更 / 网络 / 数据 / 计算 / 应用），
@@ -17,7 +17,7 @@
 // （数据库 / 消息队列 / 网络服务，实例级授权在主机页的「关键服务」里做）。
 // tab 内仍用语义分组：只分两层会把 22 个系统面揉成一大坨，语义分组才是「找得到」的关键。
 
-import { isServiceFamily } from "../lib/collectionScopes";
+import type { ContentCatalogView } from "../types/views";
 
 export type FamilyGroupId =
   | "host"
@@ -77,6 +77,7 @@ export const FAMILY_GROUPS: readonly FamilyGroup[] = [
       "NetworkFirewall",
       "NetworkService",
       "NetworkFlow",
+      "InternalFlow",
       "TrafficInspection",
     ],
   },
@@ -133,9 +134,16 @@ export const FAMILY_SCOPES: readonly FamilyScope[] = [
   { id: "service", labelZh: "服务", labelEn: "Service" },
 ];
 
-/** 面 → 作用域。判定只在一处：`collectionScopes.isServiceFamily`。 */
-export function familyScope(familyId: string): FamilyScopeId {
-  return isServiceFamily(familyId) ? "service" : "system";
+/** 面 → 作用域（D4：读词表的 `scope = service_instance`，不再维护前端常量）。 */
+export function familyScope(
+  family: { id: string; scope?: string } | string,
+  catalog?: ContentCatalogView | null,
+): FamilyScopeId {
+  const scope =
+    typeof family === "string"
+      ? catalog?.families?.find((entry) => entry.id === family)?.scope
+      : family.scope;
+  return scope === "service_instance" ? "service" : "system";
 }
 
 const GROUP_BY_FAMILY = new Map<string, FamilyGroup>(

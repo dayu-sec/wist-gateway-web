@@ -1,5 +1,4 @@
 import type { KeyServiceView } from "../api";
-import { serviceFamilyOf } from "../lib/collectionScopes";
 import {
   keyServiceCollectable,
   keyServiceCollectionTone,
@@ -68,7 +67,9 @@ export function groupKeyServicesByFamily(
 ): KeyServiceFaceGroup[] {
   const groups = new Map<string, KeyServiceFaceGroup>();
   for (const service of rows) {
-    const family = serviceFamilyOf(service.serviceType);
+    // D4：面来自网关（知识库/软件知识库 profile 投影），不再在前端手写类型映射。
+    const family =
+      service.metricFaces[0] ?? service.logFaces[0] ?? null;
     const key = family ?? "";
     let group = groups.get(key);
     if (!group) {

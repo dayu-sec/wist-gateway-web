@@ -51,6 +51,7 @@ import {
   fetchAgentWork,
   fetchAllAgentsHostMetrics,
   fetchBackendVersion,
+  fetchCollectionSettings,
   fetchContentCatalog,
   fetchDataPlaneFile,
   fetchDataPlaneOutputTail,
@@ -91,6 +92,7 @@ import {
   setAgentInstallPackage,
   setAgentMetricsLabels,
   setAgentUplink,
+  updateCollectionSettings,
   setDiscoverySnapshotGlobal,
   setGatewayLinkRequest,
   viewAgentLogs,
@@ -1399,6 +1401,36 @@ function invalidateRevocationState(queryClient: QueryClient, agentId: string) {
     queryKey: ["agent-runtime-status", agentId],
   });
   void queryClient.invalidateQueries({ queryKey: ["registered-agents"] });
+}
+
+/** 采集运行时设置（D6）：`auto_baseline_enabled` 的当前生效值与来源。 */
+export function useCollectionSettings() {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = Boolean(getAdminApiToken());
+  return useQuery({
+    queryKey: ["collection-settings"],
+    queryFn: fetchCollectionSettings,
+    enabled,
+    retry: false,
+  });
+}
+
+/** 切换 `auto_baseline_enabled`（管理面覆盖，不重启网关）。 */
+export function useUpdateCollectionSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (autoBaselineEnabled: boolean) =>
+      updateCollectionSettings({ autoBaselineEnabled }),
+    onSuccess: (view) => {
+      queryClient.setQueryData(["collection-settings"], view);
+    },
+  });
 }
 
 /** 采集内容目录（模板 + 各平台各面的就绪度）：派活表单的取值空间来自它。 */

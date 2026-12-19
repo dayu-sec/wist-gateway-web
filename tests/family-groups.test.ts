@@ -13,7 +13,7 @@ import {
  * 「采集面」分组的契约。
  *
  * 分组是**前端**维护的展示口径（知识库 `[[families]]` 没有分类字段），所以这里要钉两件事：
- *   1. 26 个面一个不多一个不少地被分到组里 —— 漏一个，那一面在页面上会掉进「其他」；
+ *   1. 27 个面一个不多一个不少地被分到组里 —— 漏一个，那一面在页面上会掉进「其他」；
  *   2. 词表里新加的面（网关不发版就能生效）不能被吞掉 —— 必须落进「其他」看得见。
  *
  * Usage: npm run test:family-groups
@@ -47,6 +47,7 @@ const CATALOG_FAMILIES = [
   "NetworkService",
   "TrafficInspection",
   "NetworkFlow",
+  "InternalFlow",
 ];
 
 // ── 覆盖：每个面恰好属于一个分组 ────────────────────────────────────────────
@@ -72,7 +73,7 @@ for (const group of FAMILY_GROUPS) {
 assert.deepEqual(
   [...owner.keys()].sort(),
   [...CATALOG_FAMILIES].sort(),
-  "分组必须覆盖词表里的 26 个面（多了是词表已删/改名，少了会掉进「其他」）",
+  "分组必须覆盖词表里的 27 个面（多了是词表已删/改名，少了会掉进「其他」）",
 );
 
 // ── 未知面：进「其他」并排在最后，不能丢 ────────────────────────────────────
@@ -129,16 +130,23 @@ assert.deepEqual(groupFamilies([]), [], "空列表不造分组");
 
 // ── 大类 tab：系统 / 服务 ────────────────────────────────────────────────
 //
-// 与设计稿 `collection-faces-ia.md` 同口径：服务面 = 跟着**服务实例**走的
-// 那四个面（数据库指标 / 数据库服务 / 消息队列指标 / 网络服务），其余都是系统面。
-// 这份名单要与 `src/lib/collectionScopes.ts` 的 `SERVICE_FAMILIES` 一致；
-// 这里钉的是「一个面只能归一个大类、而且不能漏」—— 漏了就点不到那个 tab。
+// 服务面的判定来自知识库 `scope = service_instance`（D4：前端不再维护手写常量）；
+// 这里用一份按闭集构造的目录验证「一个面只能归一个大类、而且不能漏」。
 const SERVICE_FAMILIES = [
   "DatabaseMetrics",
   "DatabaseService",
   "MessageQueueMetrics",
   "NetworkService",
 ];
+
+const mockCatalog = {
+  families: CATALOG_FAMILIES.map((id) => ({
+    id,
+    scope: SERVICE_FAMILIES.includes(id)
+      ? "service_instance"
+      : "host",
+  })),
+} as Parameters<typeof familyScope>[1];
 
 assert.deepEqual(
   FAMILY_SCOPES.map((scope) => scope.id),
@@ -148,7 +156,7 @@ assert.deepEqual(
 
 const scopedOwner = new Map<string, string>();
 for (const family of CATALOG_FAMILIES) {
-  const id = familyScope(family);
+  const id = familyScope(family, mockCatalog);
   assert.ok(
     !scopedOwner.has(family),
     `${family} 同时落进两个大类（${scopedOwner.get(family)} / ${id}）`,
@@ -170,7 +178,7 @@ assert.equal(
 );
 
 console.log(
-  "family groups: OK（26 面全覆盖 / 未知落「其他」/ 顺序与守恒 / 系统-服务两个 tab）",
+  "family groups: OK（27 面全覆盖 / 未知落「其他」/ 顺序与守恒 / 系统-服务两个 tab）",
 );
 
 // ── 两个页面必须共用同一个大类 tab 控件 ──────────────────────────────────────

@@ -7,11 +7,13 @@ import {
   useAgentFactRefreshes,
   useAgentPurposes,
   useAgentWorks,
+  useCollectionSettings,
   useContentCatalog,
   useGrantStandingWorkBatch,
   useRegisteredAgents,
   useRequestAgentFactRefresh,
   useRunAgentCollectionPreflights,
+  useUpdateCollectionSettings,
   type BatchGrantOutcome,
 } from "../hooks";
 import type {
@@ -321,6 +323,8 @@ function grantErrorMessage(error: unknown): string {
 export function SubsystemCollectionGrantPage() {
   const agentsQuery = useRegisteredAgents();
   const catalogQuery = useContentCatalog();
+  const settingsQuery = useCollectionSettings();
+  const updateSettings = useUpdateCollectionSettings();
   const catalog = catalogQuery.data ?? null;
 
   // 旧网关可能不返回词表：用 readiness 里的面 ID 兜底，至少还能按面分组。
@@ -481,7 +485,7 @@ export function SubsystemCollectionGrantPage() {
   const scopeCounts = useMemo(() => {
     const counts = new Map<FamilyScopeId, number>();
     for (const row of filteredFamilies) {
-      const id = familyScope(row.family.id);
+      const id = familyScope(row.family);
       counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     return counts;
@@ -489,7 +493,7 @@ export function SubsystemCollectionGrantPage() {
 
   const visibleFamilies = useMemo(
     () =>
-      filteredFamilies.filter((row) => familyScope(row.family.id) === scopeTab),
+      filteredFamilies.filter((row) => familyScope(row.family) === scopeTab),
     [filteredFamilies, scopeTab],
   );
 
@@ -887,6 +891,50 @@ export function SubsystemCollectionGrantPage() {
         </div>
       ) : (
         <>
+          {settingsQuery.data ? (
+            <section
+              className={styles.autoBaselinePanel}
+              aria-label={t("自动基线", "Auto baseline")}
+            >
+              <div className={styles.autoBaselineText}>
+                <strong>{t("自动基线", "Auto baseline")}</strong>
+                <span>
+                  {t(
+                    "开启时，开箱主机自动补上平台基线面；关闭只停新建与重算，不撤回已有自动基线工作，也不影响人工 / 关键服务授权。",
+                    "When on, new hosts automatically get their platform baseline faces. Turning it off only stops new grants and spec refreshes; existing auto-baseline work is not revoked, and manual / key-service grants are unaffected.",
+                  )}
+                </span>
+                {settingsQuery.data.updatedBy ? (
+                  <span className={styles.autoBaselineMeta}>
+                    {t("由 {by} 改于 {at}", "changed by {by} at {at}", {
+                      by: settingsQuery.data.updatedBy,
+                      at: settingsQuery.data.updatedAt ?? "",
+                    })}
+                  </span>
+                ) : null}
+              </div>
+              <label className={styles.autoBaselineToggle}>
+                <input
+                  type="checkbox"
+                  checked={settingsQuery.data.autoBaselineEnabled}
+                  disabled={updateSettings.isPending}
+                  onChange={(event) =>
+                    updateSettings.mutate(event.target.checked)
+                  }
+                />
+                <span>
+                  {settingsQuery.data.autoBaselineEnabled
+                    ? t("已开启", "On")
+                    : t("已关闭", "Off")}
+                </span>
+              </label>
+              {updateSettings.isError ? (
+                <span className={styles.autoBaselineError} role="alert">
+                  {adminApiErrorMessage(updateSettings.error)}
+                </span>
+              ) : null}
+            </section>
+          ) : null}
           <section
             className={styles.selector}
             aria-label={t("采集面", "Collection families")}

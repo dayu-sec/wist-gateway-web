@@ -31,6 +31,8 @@ function service(
     endpoints: [{ protocol: "tcp", bindIp: "127.0.0.1", port: 55439 }],
     exposure: "published",
     collectable: true,
+    logFaces: [],
+    metricFaces: ["DatabaseMetrics"],
     containerId: "abc",
     evidence: [],
     lastSeen: "2026-12-06T00:00:00Z",
@@ -91,9 +93,20 @@ const groups = groupKeyServicesByFamily([
   service({
     key: "host-a::nginx::18082",
     serviceType: "nginx",
-    containerId: "c9",
     collectable: false,
+    logFaces: ["NetworkService"],
+    metricFaces: [],
+    containerId: "c9",
     endpoints: [{ protocol: "tcp", bindIp: "0.0.0.0", port: 18082 }],
+  }),
+  service({
+    key: "host-a::mongodb::27017",
+    serviceType: "mongodb",
+    collectable: false,
+    logFaces: [],
+    metricFaces: [],
+    containerId: null,
+    endpoints: [],
   }),
 ]);
 
@@ -145,10 +158,15 @@ assert.equal(
 
 // 没有采集面的类型：单独成组，`family = null`，且不计入可采。
 const none = groups.find((group) => group.family === null);
-assert.ok(none, "nginx 这类没有采集面的实例要单独成组，而不是被塞进某个面");
+assert.ok(none, "mongodb 这类没有采集面的实例要单独成组，而不是被塞进某个面");
 assert.equal(none.total, 1);
 assert.equal(none.collectable, 0);
 assert.equal(none.collecting, 0);
+// 有日志面、没有指标面的服务（nginx → NetworkService）按日志面成组。
+const network = groups.find((group) => group.family === "NetworkService");
+assert.ok(network, "nginx 这类日志服务要按 profile 的 log_faces 成组");
+assert.equal(network.total, 1);
+assert.equal(network.collectable, 0);
 
 // 旧网关（没上报 observedCollection）：回落到 `collection`。
 const legacy = groupKeyServicesByFamily([
