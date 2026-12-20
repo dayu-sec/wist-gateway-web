@@ -163,8 +163,8 @@ assert(noVersion[0].version === "—", "读不出版本时显示 —");
 
 // --- 缺件平台：设置里没有，或地址为空，都算缺 ---
 assert(
-  missingPlatforms([], AGENTD_PLATFORMS).length === 3,
-  "一个都没设置 → 三个平台都缺",
+  missingPlatforms([], AGENTD_PLATFORMS).length === 4,
+  "一个都没设置 → 四个平台都缺",
 );
 assert(
   missingPlatforms(
@@ -173,7 +173,8 @@ assert(
       setting({ platform: "aarch64-unknown-linux-musl", packageUrl: "  " }),
     ],
     AGENTD_PLATFORMS,
-  ).join(",") === "x86_64-unknown-linux-musl,aarch64-unknown-linux-musl",
+  ).join(",") ===
+    "x86_64-unknown-linux-musl,aarch64-unknown-linux-musl,x86_64-pc-windows-msvc",
   "空白地址也算缺（后端从没写入过的样子）",
 );
 assert(
@@ -182,10 +183,11 @@ assert(
       setting({}),
       setting({ platform: "aarch64-unknown-linux-musl" }),
       setting({ platform: "x86_64-unknown-linux-musl" }),
+      setting({ platform: "x86_64-pc-windows-msvc" }),
     ],
     AGENTD_PLATFORMS,
   ).length === 0,
-  "三平台齐全时不报缺件",
+  "四平台齐全时不报缺件",
 );
 
 // --- 升级目标版本：只列**在用**版本（旧版本是存档，不能当升级目标） ---

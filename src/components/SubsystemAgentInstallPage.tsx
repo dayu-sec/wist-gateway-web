@@ -7,6 +7,7 @@ import { SubsystemAgentInstallPolicyForm } from "./SubsystemAgentInstallPolicyFo
 import { SubsystemX86LinuxInstallCode } from "./SubsystemX86LinuxInstallCode";
 import { SubsystemArmLinuxInstallCode } from "./SubsystemArmLinuxInstallCode";
 import { SubsystemMacOSInstallCode } from "./SubsystemMacOSInstallCode";
+import { SubsystemWindowsInstallCode } from "./SubsystemWindowsInstallCode";
 import { isRateLimitedError, type AgentInstallCode } from "../api";
 import { adminApiErrorMessage } from "./adminApiError";
 import {
@@ -25,6 +26,7 @@ const ARCH_TABS = [
   { key: "x86", label: "X86 Linux" },
   { key: "arm", label: "Arm Linux" },
   { key: "macos", label: "macOS" },
+  { key: "windows", label: "Windows" },
 ] as const;
 
 type ArchKey = (typeof ARCH_TABS)[number]["key"];
@@ -256,7 +258,7 @@ export function SubsystemAgentInstallPage() {
                 ))}
               </div>
             </div>
-            {/* 三份命令来自同一次请求，切换是纯本地状态，无重新取数。 */}
+            {/* 四份命令来自同一次请求，切换是纯本地状态，无重新取数。 */}
             <div role="tabpanel" className={styles.archPanel}>
               {activeArch === "x86" ? (
                 <SubsystemX86LinuxInstallCode
@@ -279,6 +281,15 @@ export function SubsystemAgentInstallPage() {
               {activeArch === "macos" ? (
                 <SubsystemMacOSInstallCode
                   command={data?.macosInstallCode}
+                  token={token}
+                  loading={isLoading}
+                  reinstall={reinstall}
+                  label={commandLabel}
+                />
+              ) : null}
+              {activeArch === "windows" ? (
+                <SubsystemWindowsInstallCode
+                  command={data?.windowsInstallCode}
                   token={token}
                   loading={isLoading}
                   reinstall={reinstall}

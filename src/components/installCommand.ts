@@ -44,3 +44,36 @@ export function copyableInstallCommand(
   if (!body || !token) return body;
   return `${enrollmentTokenEnvLine(token)}\n${body}`;
 }
+
+// ── Windows（PowerShell）命令 ────────────────────────────────────────────────
+//
+// Windows 的安装命令由网关渲染成 PowerShell（下载 install.ps1、校验脚本摘要、再执行），
+// token 与重装标记也必须用 PowerShell 的环境变量语法；不能复用 POSIX 的 `export` 行。
+
+/** Windows 一次性 token 的环境变量行：install.ps1 读 `WIST_ENROLLMENT_TOKEN`。 */
+export function windowsEnrollmentTokenEnvLine(token: string): string {
+  return `$env:WIST_ENROLLMENT_TOKEN = '${token}'`;
+}
+
+/** Windows 重装标记：install.ps1 见到它就替换本机客户端证书。 */
+export const WINDOWS_REINSTALL_ENV_LINE = "$env:WIST_AGENTD_REINSTALL = '1'";
+
+/** Windows 展示用命令：重装模式下把 PowerShell 重装标记一并显出来。 */
+export function displayWindowsInstallCommand(
+  command?: string,
+  reinstall?: boolean,
+): string | undefined {
+  if (!command || !reinstall) return command;
+  return `${WINDOWS_REINSTALL_ENV_LINE}\n${command}`;
+}
+
+/** Windows 可复制命令：给了 token 就拼上 PowerShell token 行（重装标记同样进两份）。 */
+export function copyableWindowsInstallCommand(
+  command?: string,
+  token?: string,
+  reinstall?: boolean,
+): string | undefined {
+  const body = displayWindowsInstallCommand(command, reinstall);
+  if (!body || !token) return body;
+  return `${windowsEnrollmentTokenEnvLine(token)}\n${body}`;
+}

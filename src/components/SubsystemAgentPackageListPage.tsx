@@ -53,7 +53,7 @@ function statusClass(status: ManagedPackageStatus): string {
  *
  * 与中心的两点差别（都在数据里，不在排版里）：
  * ① 网关只有 agentd 一个组件，所以「组件」列恒为 WistAgentd；
- * ② 没有「操作」列 —— 网关没有「标记过期/恢复在用」这种状态开关，它的写操作是「一次覆盖三平台」
+ * ② 没有「操作」列 —— 网关没有「标记过期/恢复在用」这种状态开关，它的写操作是「一次覆盖各平台」
  *    的**录入**（在录入页），当前用什么由那次录入决定。
  *
  * 状态推导看 `agentPackageRegistry.ts`（行状态 = 该版本各平台是否就是本机当前分发的那一份）。
@@ -261,8 +261,8 @@ export function SubsystemAgentPackageListPage() {
               <p className={styles.registryNote}>
                 {missing.length === 0 ? (
                   t(
-                    "三个平台都在用：macOS · ARM + Linux x86_64/ARM64 各有当前分发包。",
-                    "All three platforms are in use: macOS · ARM and Linux x86_64/ARM64 each have a current package.",
+                    "各平台都在用：macOS · ARM + Linux x86_64/ARM64 + Windows x86_64 各有当前分发包。",
+                    "All platforms are in use: macOS · ARM, Linux x86_64/ARM64 and Windows x86_64 each have a current package.",
                   )
                 ) : (
                   <>

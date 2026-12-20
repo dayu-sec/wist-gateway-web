@@ -3,8 +3,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   REINSTALL_ENV_LINE,
+  WINDOWS_REINSTALL_ENV_LINE,
   copyableInstallCommand,
+  copyableWindowsInstallCommand,
   displayInstallCommand,
+  displayWindowsInstallCommand,
 } from "../src/components/installCommand";
 import {
   REINSTALL_PAGE_PATH,
@@ -29,6 +32,8 @@ function assert(condition: unknown, message: string): void {
 
 const COMMAND =
   'set -eu; D="$(mktemp -d)"; curl -fsSLk "https://gw.example.com/api/v1/agent/install/x86_64-unknown-linux-musl/install.sh" -o "$D/s"';
+const WINDOWS_COMMAND =
+  "$ErrorActionPreference='Stop'; $d=Join-Path $env:TEMP ('wist-install-'+[guid]::NewGuid().ToString('N')); curl.exe -fsSLk 'https://gw.example.com/api/v1/agent/install/x86_64-pc-windows-msvc/install.ps1' -o $s";
 const TOKEN =
   "wit_64ef997ced0c0a9c401d65687d4c4d0390c485f5bf04854b83e857879ef9612d";
 
@@ -49,6 +54,50 @@ assert(
 assert(
   copyableInstallCommand(undefined, TOKEN, false) === undefined,
   "没命令时不乱造内容",
+);
+
+// ── Windows（PowerShell）：token / 重装标记必须用 PowerShell 语法 ──
+assert(
+  displayWindowsInstallCommand(WINDOWS_COMMAND, false) === WINDOWS_COMMAND,
+  "Windows 非重装：展示命令原样",
+);
+assert(
+  copyableWindowsInstallCommand(WINDOWS_COMMAND, TOKEN, false) ===
+    `$env:WIST_ENROLLMENT_TOKEN = '${TOKEN}'\n${WINDOWS_COMMAND}`,
+  "Windows 非重装：可复制命令 = PowerShell token 行 + 命令",
+);
+assert(
+  displayWindowsInstallCommand(WINDOWS_COMMAND, true) ===
+    `${WINDOWS_REINSTALL_ENV_LINE}\n${WINDOWS_COMMAND}`,
+  "Windows 重装：展示命令要带 PowerShell 重装标记",
+);
+assert(
+  WINDOWS_REINSTALL_ENV_LINE === "$env:WIST_AGENTD_REINSTALL = '1'",
+  "Windows 重装标记必须是 PowerShell 环境变量写法",
+);
+const windowsWithToken = copyableWindowsInstallCommand(
+  WINDOWS_COMMAND,
+  TOKEN,
+  true,
+);
+assert(windowsWithToken !== undefined, "Windows 重装：有命令就应给出可复制内容");
+assert(
+  windowsWithToken!.startsWith(`$env:WIST_ENROLLMENT_TOKEN = '${TOKEN}'\n`),
+  "Windows：token 行排在最前",
+);
+assert(
+  windowsWithToken!.includes(WINDOWS_REINSTALL_ENV_LINE),
+  "Windows 重装：带 token 的那份必须含重装标记",
+);
+assert(
+  windowsWithToken!.endsWith(`\n${WINDOWS_COMMAND}`) ||
+    windowsWithToken!.endsWith(WINDOWS_COMMAND),
+  "Windows：命令本体在最末，且未被改写",
+);
+assert(
+  windowsWithToken!.indexOf(WINDOWS_REINSTALL_ENV_LINE) <
+    windowsWithToken!.indexOf(WINDOWS_COMMAND),
+  "Windows：重装标记必须排在命令之前",
 );
 
 // ── 重装：令牌（WIST_AGENTD_REINSTALL=1）必须进两份产物 ──
@@ -218,6 +267,11 @@ assert(
 assert(
   installPage.includes("useRevokeAgentBatchInstallCode"),
   "批量码要能一键作废（泄露时不必干等窗口到期）",
+);
+assert(
+  installPage.includes("SubsystemWindowsInstallCode") &&
+    installPage.includes('activeArch === "windows"'),
+  "安装页要有 Windows 安装命令一栏（Windows 是 agentd 已发布平台之一）",
 );
 assert(
   sourceOf("src/App.tsx").includes('path="/install"'),

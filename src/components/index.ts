@@ -52,6 +52,7 @@ export { SubsystemLastSeenAt } from "./SubsystemLastSeenAt";
 export { SubsystemX86LinuxInstallCode } from "./SubsystemX86LinuxInstallCode";
 export { SubsystemArmLinuxInstallCode } from "./SubsystemArmLinuxInstallCode";
 export { SubsystemMacOSInstallCode } from "./SubsystemMacOSInstallCode";
+export { SubsystemWindowsInstallCode } from "./SubsystemWindowsInstallCode";
 export { SubsystemLinkUpstreamPage } from "./SubsystemLinkUpstreamPage";
 export { SubsystemAgentHostMetricsPage } from "./SubsystemAgentHostMetricsPage";
 export { SubsystemAgentMetricsLabelsPage } from "./SubsystemAgentMetricsLabelsPage";

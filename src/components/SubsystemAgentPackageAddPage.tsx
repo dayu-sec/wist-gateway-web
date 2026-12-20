@@ -31,10 +31,11 @@ import {
 import styles from "./SubsystemAgentPackages.module.css";
 
 /**
- * 「安装包录入」页（路由 `/install-package/add`）：把 agentd 的三个平台制品录进网关包目录。
+ * 「安装包录入」页（路由 `/install-package/add`）：把 agentd 的平台制品录进网关包目录。
  *
  * 形态对齐中心 `/packages/add`：独立一页、左上角返回列表，卡内是「提交 <组件> 新版本」的表单，
- * 表单下面跟着「最近录入」（中心那边叫同一名字）。三平台必须一次填齐：任一拉不到或摘要不符，
+ * 表单下面跟着「最近录入」（中心那边叫同一名字）。Linux/macOS 三平台必须一次填齐（Windows 槽位可留空）：
+ * 任一拉不到或摘要不符，
  * 整次录入都不生效（既不落库也不覆盖已有缓存），所以这里不做逐平台提交。
  *
  * 录完的制品会同时成为**当前分发包**（后端 `set_agent_install_package` 一个请求写设置 + 包目录），
@@ -127,7 +128,10 @@ export function SubsystemAgentPackageAddPage() {
     );
   }
 
-  /** 把一次解析结果按 target-triple 填进三个槽位；缺哪个就点名，不静默留空。 */
+  /** Windows 槽位允许留空（老版本/只服务 Linux/macOS 的部署不必强填）。 */
+  const OPTIONAL_SLOT_IDS = new Set<string>(["x86_64-pc-windows-msvc"]);
+
+  /** 把一次解析结果按 target-triple 填进四个槽位；缺哪个就点名，不静默留空。 */
   function applyResolved(result: ResolvedGitHubRelease) {
     const missing: string[] = [];
     setRows((current) =>
@@ -180,8 +184,14 @@ export function SubsystemAgentPackageAddPage() {
   function handlePackageSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmitPackage) return;
-    // 三平台都必填且摘要格式正确，否则当场拦下（省一次注定 400 的往返）。
+    // Linux/macOS 三平台必填，Windows 槽位可整体留空；填了的槽位摘要格式必须正确。
     const nextErrors = rows.map((row) => {
+      if (
+        OPTIONAL_SLOT_IDS.has(row.platform) &&
+        !row.url.trim() &&
+        !row.sha256.trim()
+      )
+        return null;
       if (!row.url.trim())
         return t("请填写该平台的来源地址。", "Enter the source URL for this platform.");
       return sha256Error(row.sha256.trim());
@@ -193,11 +203,13 @@ export function SubsystemAgentPackageAddPage() {
     setRowErrors(PLATFORM_SLOTS.map(() => null));
     setInstallPackage.mutate(
       {
-        artifacts: rows.map((row) => ({
-          platform: row.platform,
-          packageUrl: row.url.trim(),
-          packageSha256: row.sha256.trim(),
-        })),
+        artifacts: rows
+          .filter((row) => row.url.trim() || row.sha256.trim())
+          .map((row) => ({
+            platform: row.platform,
+            packageUrl: row.url.trim(),
+            packageSha256: row.sha256.trim(),
+          })),
       },
       {
         onSuccess: () => {
@@ -219,8 +231,8 @@ export function SubsystemAgentPackageAddPage() {
           <h1 className={styles.pageTitle}>{t("安装包录入", "Install package entry")}</h1>
           <p className={styles.pageSummary}>
             {t(
-              "把 agentd 的三个平台制品录进网关包目录；已托管包一览见「制品管理」。",
-              "Record the three agentd platform artifacts into the gateway's package catalog. The hosted list lives under Artifact management.",
+              "把 agentd 的平台制品录进网关包目录（Linux/macOS 三平台必填，Windows 槽位可选）；已托管包一览见「制品管理」。",
+              "Record the agentd platform artifacts into the gateway's package catalog (Linux/macOS required, Windows optional). The hosted list lives under Artifact management.",
             )}
           </p>
         </header>
@@ -238,25 +250,25 @@ export function SubsystemAgentPackageAddPage() {
             </h2>
             <p>
               {t(
-                "Agent 服务安装包，供接入本网关的 Agent 按平台拉取。多平台：一次录入三平台。",
-                "The agent service package that agents connected to this gateway download per platform. Multi-platform: enter all three at once.",
+                "Agent 服务安装包，供接入本网关的 Agent 按平台拉取。多平台：一次录入同版本各平台制品。",
+                "The agent service package that agents connected to this gateway download per platform. Multi-platform: enter all platforms of one version at once.",
               )}
             </p>
           </header>
 
           <form className={styles.form} onSubmit={handlePackageSubmit}>
-            {/* 多平台提示放在表单最上面（对齐中心录入页）：三平台是一组，不是三个独立表单。 */}
+            {/* 多平台提示放在表单最上面（对齐中心录入页）：各平台是一组，不是多个独立表单。 */}
             <p className={styles.variantsHint}>
               {t(
                 "该组件为多平台：一次必须录入 ",
-                "This component is multi-platform: enter all three artifacts at once — ",
+                "This component is multi-platform: enter these artifacts at once — ",
               )}
               <strong>
                 {PLATFORM_SLOTS.map((slot) => slot.label).join(" / ")}
               </strong>
               {t(
-                " 三个制品（同一版本）。全部校验通过才会录入成功。",
-                " (same version). Nothing is recorded unless every one passes validation.",
+                "（同一版本；Windows 槽位可留空）。全部校验通过才会录入成功。",
+                " (same version; Windows is optional). Nothing is recorded unless every filled slot passes validation.",
               )}
             </p>
 
@@ -345,8 +357,8 @@ export function SubsystemAgentPackageAddPage() {
                       "Enter the release page URL and click Resolve and fill: the gateway fetches that release's assets and fills them into the matching platform slots by target-triple.",
                     )
                   : t(
-                      "填 COS 路径后点「解析并填充」：网关按发布命名约定展开该前缀下的三平台制品，并读回对象元数据里的 sha256。支持 cos://桶/前缀、桶/前缀，或带 region 的 COS 下载地址；未指定 region 时会逐个探测，可能要十几秒。",
-                      "Enter a COS path and click Resolve and fill: the gateway expands the three platform artifacts under that prefix and reads their sha256 from object metadata. Accepts cos://bucket/prefix, bucket/prefix, or a region-qualified COS download URL; without a region it probes them in order, which can take a while.",
+                      "填 COS 路径后点「解析并填充」：网关按发布命名约定展开该前缀下的三平台制品（Linux/macOS，不含 Windows），并读回对象元数据里的 sha256。支持 cos://桶/前缀、桶/前缀，或带 region 的 COS 下载地址；未指定 region 时会逐个探测，可能要十几秒。",
+                      "Enter a COS path and click Resolve and fill: the gateway expands the three Linux/macOS platform artifacts under that prefix (no Windows) and reads their sha256 from object metadata. Accepts cos://bucket/prefix, bucket/prefix, or a region-qualified COS download URL; without a region it probes them in order, which can take a while.",
                     )}
               </small>
             </div>
@@ -360,6 +372,8 @@ export function SubsystemAgentPackageAddPage() {
             {resolveNote ? <p className={styles.fieldHint}>{resolveNote}</p> : null}
             {PLATFORM_SLOTS.map((slot, index) => {
               const derivedVersion = versionFromArtifactUrl(rows[index].url);
+              const optional = OPTIONAL_SLOT_IDS.has(slot.id);
+              const suffix = slot.id === "x86_64-pc-windows-msvc" ? ".zip" : ".tar.gz";
               return (
                 <div key={slot.id} className={styles.variantRow}>
                   <div className={styles.variantSlot}>
@@ -376,13 +390,13 @@ export function SubsystemAgentPackageAddPage() {
                         if (rowErrors[index]) setRowError(index, null);
                       }}
                       placeholder={t(
-                        "https://mirror.example.com/wist-agentd-<版本>-{platform}.tar.gz",
-                        "https://mirror.example.com/wist-agentd-<version>-{platform}.tar.gz",
-                        { platform: slot.id },
+                        "https://mirror.example.com/wist-agentd-<版本>-{platform}{suffix}",
+                        "https://mirror.example.com/wist-agentd-<version>-{platform}{suffix}",
+                        { platform: slot.id, suffix },
                       )}
                       autoComplete="off"
                       title={rows[index].url || undefined}
-                      required
+                      required={!optional}
                     />
                     <small>
                       {derivedVersion
@@ -418,7 +432,7 @@ export function SubsystemAgentPackageAddPage() {
                       autoComplete="off"
                       spellCheck={false}
                       title={rows[index].sha256 || undefined}
-                      required
+                      required={!optional}
                       aria-invalid={rowErrors[index] ? true : undefined}
                     />
                   </label>
@@ -453,8 +467,8 @@ export function SubsystemAgentPackageAddPage() {
             <div className={styles.submitBar}>
               <span className={styles.submitHint}>
                 {t(
-                  "三平台齐备后一次提交；缺任何一个都会被拒。只影响之后新签发的安装命令，已分发的不变。",
-                  "All three platforms are submitted at once; missing any one is rejected. Affects only install commands issued afterwards; already distributed packages are unchanged.",
+                  "Linux/macOS 三平台齐备后一次提交（Windows 可留空）；填了的槽位缺地址或摘要都会被拒。只影响之后新签发的安装命令，已分发的不变。",
+                  "Submit the three Linux/macOS platforms at once (Windows optional); any filled slot missing a URL or digest is rejected. Affects only install commands issued afterwards; already distributed packages are unchanged.",
                 )}
               </span>
               <button
@@ -464,7 +478,7 @@ export function SubsystemAgentPackageAddPage() {
               >
                 {setInstallPackage.isPending
                   ? t("正在录入…", "Recording…")
-                  : t("录入三平台", "Record all three platforms")}
+                  : t("录入安装包", "Record packages")}
               </button>
             </div>
           </form>

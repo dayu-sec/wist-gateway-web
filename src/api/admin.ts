@@ -331,10 +331,17 @@ export interface AgentHostMetricsSummary {
 }
 
 export interface AgentInstallCode {
-  x86LinuxInstallCode: string;
-  armLinuxInstallCode: string;
-  macosInstallCode: string;
-  bootstrapEnrollmentToken: string;
+    x86LinuxInstallCode: string;
+    armLinuxInstallCode: string;
+    macosInstallCode: string;
+    /**
+     * Windows 安装命令（PowerShell，网关的纯追加字段 `windows_install_code`）。
+     *
+     * 旧网关没有这个字段时为 `undefined`：页面仍显示 Windows 栏，但只能提示
+     * 「暂无安装代码」，不能自己拼一条网关不认的命令。
+     */
+    windowsInstallCode?: string;
+    bootstrapEnrollmentToken: string;
   /**
    * 引导包（也就是这张 token）的到期时间（RFC3339）。
    *
@@ -745,6 +752,8 @@ function normalizeInstallCode(payload: any): AgentInstallCode {
   const bundle = installCode.bootstrap_bundle ?? installCode.bootstrapBundle;
   const expiresAtRaw = bundle?.expires_at ?? bundle?.expiresAt;
   const maxUsesRaw = installCode.max_uses ?? installCode.maxUses;
+  const windowsInstallCodeRaw =
+    installCode.windows_install_code ?? installCode.windowsInstallCode;
   return {
     x86LinuxInstallCode: requiredString(
       installCode.x86_linux_install_code ?? installCode.x86LinuxInstallCode,
@@ -758,6 +767,11 @@ function normalizeInstallCode(payload: any): AgentInstallCode {
       installCode.macos_install_code ?? installCode.macosInstallCode,
       "installCode.macosInstallCode",
     ),
+    windowsInstallCode:
+      typeof windowsInstallCodeRaw === "string" &&
+      windowsInstallCodeRaw.length > 0
+        ? windowsInstallCodeRaw
+        : undefined,
     bootstrapEnrollmentToken: requiredString(
       installCode.bootstrap_enrollment_token ??
         installCode.bootstrapEnrollmentToken,
