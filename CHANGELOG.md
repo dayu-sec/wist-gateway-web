@@ -5,6 +5,28 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.74.0-alpha] - 2026-12-20
+
+**安装页新增 Windows 安装命令；安装包录入支持 Windows 槽位（配套 `wist-gateway 0.93.0-alpha`）。**
+
+### 新增
+
+- 安装页平台 tab 新增 **Windows**：命令为 PowerShell（token / 重装标记用
+  `$env:WIST_ENROLLMENT_TOKEN` / `$env:WIST_AGENTD_REINSTALL`，与 POSIX 的 `export` 行分开），
+  重装与批量模式同形；页面提示在管理员 PowerShell 运行（脚本会在非管理员时请求 UAC）。
+- 安装包录入页平台槽位新增 `Windows · x86_64`（`x86_64-pc-windows-msvc`）：Windows 槽位可留空，
+  填了则地址/摘要必填；提交时只发送填了的槽位。GitHub Release 一键解析可自动填充 4 个平台
+  （Windows 为 zip 资产）；COS 解析仍只展开 Linux/macOS 三平台（Windows 需手填）。
+- 安装码解析网关追加的 `windows_install_code`：旧网关缺字段或空串时保持 `undefined`，不伪造命令；
+  批量安装码同样解析。安装包列表的缺件平台判定与标签纳入 Windows。
+
+### 测试
+
+- 新增 `tests/install-code-contract.test.ts`（`npm run test:install-code`，已接入 CI）：新/旧网关、
+  空串、批量码与 `max_uses` 共存。
+- `test:install-command` 补 PowerShell token/重装标记拼装与源码守卫；`test:agent-package-registry`
+  契约改四平台并补 Windows 标签。
+
 ## [0.73.0-alpha] - 2026-12-20
 
 **工作授权新增「任务知识更新」、知识库页精简、采集筛选选中态修复。**

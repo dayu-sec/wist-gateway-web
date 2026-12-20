@@ -114,11 +114,11 @@ React Query 缓存里，不会重新拉。
 | 路径 | 说明 |
 |------|------|
 | `/` | Agent 总览 |
-| `/install` | 安装 Agent |
+| `/install` | 安装 Agent（Linux / macOS / Windows） |
 | `/link-upstream` | 链接上级（接入上级控制中心） |
 | `/gateway-info` | 网关配置（网关对外地址，只读 / 数据面上送地址与开关，可改） |
 | `/install-package` | 制品管理（已托管包：组件 / 版本 / 平台 / 状态 / 兼容性 / 录入时间） |
-| `/install-package/add` | 安装包录入（三平台一次录入 + GitHub Release 一键填充 + 最近录入） |
+| `/install-package/add` | 安装包录入（各平台一次录入，Windows 槽位可留空 + GitHub Release 一键填充 + 最近录入） |
 | `/knowledge` | 知识库（策展内容：录入包 / 切换生效版本 / 锁旧版的工作 / 包兼容性；含「采集指南」tab） |
 | `/init` | 已改名 `/link-upstream`，保留重定向 |
 | `/gateway-init`、`/uplink`、`/agent-init` | 已改名 `/gateway-info`，保留重定向 |
