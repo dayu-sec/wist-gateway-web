@@ -1,12 +1,12 @@
 // 「采集面」的展示分组。
 //
 // 为什么分组在**前端**维护：知识库 `catalog.toml` 的 `[[families]]` 里没有分类字段
-// （27 个面是扁平闭集），分类属于「怎么给人看」，不是协议事实 —— 加进协议会多一份
+// （19 个面是扁平闭集），分类属于「怎么给人看」，不是协议事实 —— 加进协议会多一份
 // 要跨仓同步的闭集。代价是这里要跟词表对齐，所以用测试钉住（`tests/family-groups.test.ts`）。
 //
-// 分组口径：**按被采对象**（主机 / 安全 / 变更 / 网络 / 数据 / 计算 / 应用），
+// 分组口径：**按被采对象**（主机 / 安全 / 网络 / 数据与应用 / 计算），
 // 不按平台（macOS 专有的面并入它语义所在的组）也不按「日志 vs 指标」——
-// 后者会把 26 个面切成「18 个 + 5 个」的两大坨，等于没分。
+// 后者只会把面切成「日志 vs 指标」两坨，等于没分。
 //
 // 每组 2–6 项：过大的组说明口径太粗（以前「系统与主机」塞了 6 项、还混进软件变更），
 // 只有 1 项的组说明该并到邻近语义里。
@@ -15,18 +15,16 @@
 // 它是采集面的作用域（设计稿 `collection-faces-ia.md`），页面上就是两个 tab ——
 // 系统面跟着**主机**走（由工作模板授权），服务面跟着**服务实例**走
 // （数据库 / 消息队列 / 网络服务，实例级授权在主机页的「关键服务」里做）。
-// tab 内仍用语义分组：只分两层会把 22 个系统面揉成一大坨，语义分组才是「找得到」的关键。
+// tab 内仍用语义分组：只分两层会把系统面揉成一大坨，语义分组才是「找得到」的关键。
 
 import type { ContentCatalogView } from "../types/views";
 
 export type FamilyGroupId =
   | "host"
   | "security"
-  | "change"
   | "network"
   | "data"
   | "compute"
-  | "app"
   | "other";
 
 export interface FamilyGroup {
@@ -49,65 +47,38 @@ export const FAMILY_GROUPS: readonly FamilyGroup[] = [
       "ServiceLifecycle",
       "RebootPower",
       "CrashPanic",
-      "MiscSystem",
+      "SoftwareChange",
     ],
   },
   {
     id: "security",
     labelZh: "认证与安全",
     labelEn: "Auth & security",
-    families: [
-      "LoginSession",
-      "PrivilegeExecution",
-      "PrivacyTcc",
-      "GatekeeperQuarantine",
-    ],
-  },
-  {
-    id: "change",
-    labelZh: "变更与工具链",
-    labelEn: "Changes & toolchains",
-    families: ["SoftwareChange", "DevToolchain"],
+    families: ["LoginSession", "PrivilegeExecution"],
   },
   {
     id: "network",
     labelZh: "网络",
     labelEn: "Network",
-    families: [
-      "NetworkFirewall",
-      "NetworkService",
-      "NetworkFlow",
-      "InternalFlow",
-      "TrafficInspection",
-    ],
+    families: ["NetworkFlow", "InternalFlow", "TrafficInspection"],
   },
   {
     id: "data",
-    labelZh: "数据库与存储",
-    labelEn: "Databases & storage",
+    labelZh: "数据与应用",
+    labelEn: "Data & apps",
     families: [
       "DatabaseMetrics",
       "DatabaseService",
       "MessageQueueMetrics",
       "StorageHealth",
+      "ApplicationLog",
     ],
   },
   {
     id: "compute",
     labelZh: "容器与计算",
     labelEn: "Containers & compute",
-    families: [
-      "ContainerMetrics",
-      "ContainerWorkload",
-      "ProcessMetrics",
-      "ComputeWorkload",
-    ],
-  },
-  {
-    id: "app",
-    labelZh: "应用与作业",
-    labelEn: "Applications & jobs",
-    families: ["ApplicationLog", "BackupJob"],
+    families: ["ContainerMetrics", "ContainerWorkload", "ProcessMetrics"],
   },
 ];
 

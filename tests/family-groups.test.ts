@@ -13,38 +13,30 @@ import {
  * 「采集面」分组的契约。
  *
  * 分组是**前端**维护的展示口径（知识库 `[[families]]` 没有分类字段），所以这里要钉两件事：
- *   1. 27 个面一个不多一个不少地被分到组里 —— 漏一个，那一面在页面上会掉进「其他」；
+ *   1. 19 个面一个不多一个不少地被分到组里 —— 漏一个，那一面在页面上会掉进「其他」；
  *   2. 词表里新加的面（网关不发版就能生效）不能被吞掉 —— 必须落进「其他」看得见。
  *
  * Usage: npm run test:family-groups
  */
 
-/** 与 `wist-knowledge/catalog.toml` 的 `[[families]]` 一一对应（26 个）。 */
+/** 与 `wist-knowledge/catalog.toml` 的 `[[families]]` 一一对应（19 个）。 */
 const CATALOG_FAMILIES = [
   "LoginSession",
   "PrivilegeExecution",
   "SoftwareChange",
   "ServiceLifecycle",
   "CrashPanic",
-  "NetworkFirewall",
   "RebootPower",
-  "MiscSystem",
   "ApplicationLog",
   "HostMetrics",
   "DatabaseMetrics",
   "MessageQueueMetrics",
   "ProcessMetrics",
   "ContainerMetrics",
-  "PrivacyTcc",
-  "GatekeeperQuarantine",
-  "DevToolchain",
   "KernelSystem",
   "DatabaseService",
   "StorageHealth",
   "ContainerWorkload",
-  "ComputeWorkload",
-  "BackupJob",
-  "NetworkService",
   "TrafficInspection",
   "NetworkFlow",
   "InternalFlow",
@@ -73,7 +65,7 @@ for (const group of FAMILY_GROUPS) {
 assert.deepEqual(
   [...owner.keys()].sort(),
   [...CATALOG_FAMILIES].sort(),
-  "分组必须覆盖词表里的 27 个面（多了是词表已删/改名，少了会掉进「其他」）",
+  "分组必须覆盖词表里的 19 个面（多了是词表已删/改名，少了会掉进「其他」）",
 );
 
 // ── 未知面：进「其他」并排在最后，不能丢 ────────────────────────────────────
@@ -136,7 +128,6 @@ const SERVICE_FAMILIES = [
   "DatabaseMetrics",
   "DatabaseService",
   "MessageQueueMetrics",
-  "NetworkService",
 ];
 
 const mockCatalog = {
@@ -169,7 +160,7 @@ assert.deepEqual(
     .map(([family]) => family)
     .sort(),
   [...SERVICE_FAMILIES].sort(),
-  "服务面只能是这四个（多一个/少一个都说明前端与网关的 family 判定漂了）",
+  "服务面只能是这三个（多一个/少一个都说明前端与网关的 family 判定漂了）",
 );
 assert.equal(
   [...scopedOwner.values()].filter((scope) => scope === "system").length,
@@ -178,7 +169,7 @@ assert.equal(
 );
 
 console.log(
-  "family groups: OK（27 面全覆盖 / 未知落「其他」/ 顺序与守恒 / 系统-服务两个 tab）",
+  "family groups: OK（19 面全覆盖 / 未知落「其他」/ 顺序与守恒 / 系统-服务两个 tab）",
 );
 
 // ── 两个页面必须共用同一个大类 tab 控件 ──────────────────────────────────────

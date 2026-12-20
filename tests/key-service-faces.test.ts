@@ -91,13 +91,13 @@ const groups = groupKeyServicesByFamily([
   idle,
   unreachable,
   service({
-    key: "host-a::nginx::18082",
-    serviceType: "nginx",
+    key: "host-a::redis::6379",
+    serviceType: "redis",
     collectable: false,
-    logFaces: ["NetworkService"],
+    logFaces: ["DatabaseService"],
     metricFaces: [],
     containerId: "c9",
-    endpoints: [{ protocol: "tcp", bindIp: "0.0.0.0", port: 18082 }],
+    endpoints: [{ protocol: "tcp", bindIp: "127.0.0.1", port: 6379 }],
   }),
   service({
     key: "host-a::mongodb::27017",
@@ -162,11 +162,11 @@ assert.ok(none, "mongodb 这类没有采集面的实例要单独成组，而不�
 assert.equal(none.total, 1);
 assert.equal(none.collectable, 0);
 assert.equal(none.collecting, 0);
-// 有日志面、没有指标面的服务（nginx → NetworkService）按日志面成组。
-const network = groups.find((group) => group.family === "NetworkService");
-assert.ok(network, "nginx 这类日志服务要按 profile 的 log_faces 成组");
-assert.equal(network.total, 1);
-assert.equal(network.collectable, 0);
+// 有日志面、没有指标面的服务（redis → DatabaseService）按日志面成组。
+const logOnly = groups.find((group) => group.family === "DatabaseService");
+assert.ok(logOnly, "redis 这类日志服务要按 profile 的 log_faces 成组");
+assert.equal(logOnly.total, 1);
+assert.equal(logOnly.collectable, 0);
 
 // 旧网关（没上报 observedCollection）：回落到 `collection`。
 const legacy = groupKeyServicesByFamily([

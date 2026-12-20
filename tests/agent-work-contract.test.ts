@@ -105,14 +105,11 @@ const SPEC = JSON.stringify({
       sources: [{ kind: "MetricInterval", target: "15s" }],
     },
     {
-      unit_id: "mac-crash-panic",
+      unit_id: "mac-software-change",
       capability: "collect_logs",
-      rule_ref: "mac-drafts/crash-panic",
-      requires_privilege: "fda",
-      sources: [
-        { kind: "FileGlob", target: "/Library/Logs/DiagnosticReports/*.ips" },
-        { kind: "Exporter", target: "sqlite-snapshot(TCC.db)" },
-      ],
+      rule_ref: "mac-drafts/software-change",
+      requires_privilege: "root",
+      sources: [{ kind: "FileGlob", target: "/var/log/install.log" }],
     },
   ],
 });
@@ -207,11 +204,11 @@ assert(
   "unit_id was not normalized",
 );
 assert(
-  standing.spec.units[1].requiresPrivilege === "fda",
+  standing.spec.units[1].requiresPrivilege === "root",
   "requires_privilege was not normalized",
 );
 assert(
-  standing.spec.units[1].sources[1].kind === "Exporter",
+  standing.spec.units[1].sources[0].kind === "FileGlob",
   "sources were not normalized",
 );
 
@@ -652,7 +649,7 @@ const catalog = normalizeContentCatalog({
       machine_class: "MacDev",
       platform: "macos",
       status: "draft",
-      family_scope: ["HostMetrics", "DevToolchain", "PrivacyTcc"],
+      family_scope: ["HostMetrics", "StorageHealth", "TrafficInspection"],
       capability_scope: ["collect_logs", "collect_metrics"],
     },
   ],
@@ -669,17 +666,17 @@ const catalog = normalizeContentCatalog({
           parse_ready: true,
         },
         {
-          family: "DevToolchain",
+          family: "StorageHealth",
           active_units: 0,
           parse_ready_units: 0,
           total_units: 1,
           ready: false,
           parse_ready: false,
         },
-        // PrivacyTcc：**采集就绪但解析未就绪** —— 正是“两个轴分开”要覆盖的那种面：
+        // TrafficInspection：**采集就绪但解析未就绪** —— 正是“两个轴分开”要覆盖的那种面：
         // 能派下去把原文拿回来，但记录只会以未归类的原文落地。
         {
-          family: "PrivacyTcc",
+          family: "TrafficInspection",
           active_units: 1,
           parse_ready_units: 0,
           total_units: 1,
@@ -717,14 +714,14 @@ assert(grantable[0].activeUnits === 1, "可派面的可采单元数要带出来"
 assert(grantable[0].parseReady, "解析就绪要随行带出来");
 // 关键：解析不就绪**不**阻止派活 —— 它只是随行携带的一个提示。
 assert(
-  grantable[1].family === "PrivacyTcc" && !grantable[1].parseReady,
+  grantable[1].family === "TrafficInspection" && !grantable[1].parseReady,
   "采集就绪但解析未就绪的面照样可派，且要标明原文未归类",
 );
 
 // 可派的面里，已经有常驻工作的那些不当「待授权」摆 —— 同一面会摆成两张卡。
 const ungranted = ungrantedFamilies(grantable, [standing]);
 assert(
-  ungranted.length === 1 && ungranted[0].family === "PrivacyTcc",
+  ungranted.length === 1 && ungranted[0].family === "TrafficInspection",
   `已授权的面要从待授权清单里去掉，得到 ${ungranted.map((entry) => entry.family).join(",")}`,
 );
 assert(
@@ -1571,9 +1568,9 @@ recorded = [];
 let bulkCall = 0;
 responder = () => {
   bulkCall += 1;
-  // 第二面（NetworkFirewall）失败：模板不含此面，网关回 409。
+  // 第二面（RebootPower）失败：模板不含此面，网关回 409。
   if (bulkCall === 2) {
-    return new Response("template does not contain NetworkFirewall", {
+    return new Response("template does not contain RebootPower", {
       status: 409,
     });
   }
@@ -1588,8 +1585,8 @@ responder = () => {
 };
 const bulk = await grantStandingWorkAll("agent-001", [
   "HostMetrics",
-  "NetworkFirewall",
   "RebootPower",
+  "SoftwareChange",
 ]);
 assert(
   recorded.length === 3,
@@ -1606,7 +1603,7 @@ assert(
 assert(
   recorded
     .map((entry) => JSON.parse(entry.body).family)
-    .join(",") === "HostMetrics,NetworkFirewall,RebootPower",
+    .join(",") === "HostMetrics,RebootPower,SoftwareChange",
   "按传入顺序串行提交",
 );
 assert(
@@ -1620,8 +1617,8 @@ assert(
   "成功项要带回 work id 与期望版本（页面据此说话）",
 );
 assert(
-  bulk.failed.length === 1 && bulk.failed[0].family === "NetworkFirewall",
-  `失败的是 NetworkFirewall：${JSON.stringify(bulk.failed)}`,
+  bulk.failed.length === 1 && bulk.failed[0].family === "RebootPower",
+  `失败的是 RebootPower：${JSON.stringify(bulk.failed)}`,
 );
 assert(
   bulk.failed[0].message.includes("409") &&

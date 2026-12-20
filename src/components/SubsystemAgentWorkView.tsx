@@ -196,8 +196,8 @@ export function SubsystemAgentWorkView({
   );
   // 带时间的漂移计数：「等待首次确认」（刚授权 90 秒内）不算漂移，免得刚授权就报「漂移 N」。
   // 页面每 5 秒轮询重渲染一次，所以宽限期一到，徽标/计数会自己转过来。
-  // 这一页只放**系统面**：服务面（DatabaseMetrics / DatabaseService / MessageQueueMetrics /
-  // NetworkService）按服务实例授权，随服务走，见「关键服务 → 服务采集」。
+  // 这一页只放**系统面**：服务面（DatabaseMetrics / DatabaseService /
+  // MessageQueueMetrics）按服务实例授权，随服务走，见「关键服务 → 服务采集」。
   const systemStanding = agentWorkView.standing.filter(
     (work) => familyScope(work.family, catalog) === "system",
   );

@@ -96,9 +96,9 @@ assert(
 
 // family（采集面）同理：面名是闭集值，必须**逐字**透传 —— 改写大小写就会筛不到任何东西。
 recorded = [];
-await viewAgentLogs({ family: "NetworkFirewall" });
+await viewAgentLogs({ family: "TrafficInspection" });
 assert(
-  recorded[0].url === "/api/v1/admin/logs?family=NetworkFirewall",
+  recorded[0].url === "/api/v1/admin/logs?family=TrafficInspection",
   `family must be passed through verbatim, got ${recorded[0].url}`,
 );
 recorded = [];
@@ -129,8 +129,8 @@ const payload = {
   logs: [
     {
       agent_id: "agent-mbp-p0-collector",
-      family: "NetworkFirewall",
-      unit: "mac-network-wifi",
+      family: "TrafficInspection",
+      unit: "linux-suricata-eve",
       observed_at: "2026-09-23T12:24:27.734612Z",
       seq: 292,
       category: "agent.log",
@@ -170,7 +170,7 @@ assert(
 
 // --- 3b. 采集面（family / unit）：值透传，空串是「非派活来源」 ---------------------
 assert(
-  record.family === "NetworkFirewall" && record.unit === "mac-network-wifi",
+  record.family === "TrafficInspection" && record.unit === "linux-suricata-eve",
   "family/unit must be passed through verbatim (closed-set names are case-sensitive)",
 );
 const withEmptyFamily = normalizeAgentLogs({
