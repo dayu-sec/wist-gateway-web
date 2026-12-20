@@ -193,6 +193,11 @@ jobs:
       - name: Test (agent link work tasks)
         run: npm run test:agent-link-work
 
+      # 工作授权页「任务知识更新」tab：全机队对齐结果按机器分组、可自动落地计数
+      # （等价 / 收缩 / 已下线退场）与扩张 / 失败的分流。
+      - name: Test (knowledge task update)
+        run: npm run test:knowledge-task-update
+
       # 「关键服务」页：snake_case → camelCase 归一化、候选/策略的请求路径与方法、
       # 批准写的是策略（scope 转 snake_case）、删除按 policy_id，以及路由/导航/面包屑/README 四处一致。
       - name: Test (key-service page contract)

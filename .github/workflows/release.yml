@@ -115,6 +115,10 @@ jobs:
       - name: Test (agent link work tasks)
         run: npm run test:agent-link-work
 
+      # 工作授权页「任务知识更新」：按 Agent 实例汇总偏离、全机队直写对齐请求形状。
+      - name: Test (knowledge task update)
+        run: npm run test:knowledge-task-update
+
   # 2. 构建多架构镜像并推送 ghcr.io。
   docker:
     needs: [verify]

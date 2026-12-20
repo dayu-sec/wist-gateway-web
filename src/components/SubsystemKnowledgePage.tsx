@@ -2,16 +2,13 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   isRateLimitedError,
-  type KnowledgeLocksReconcileView,
   type ResolvedGitHubRelease,
 } from "../api";
 import {
   useActivateKnowledgePackage,
   useContentCatalog,
   useKnowledge,
-  useKnowledgeLocks,
   useKnowledgePackages,
-  useReconcileKnowledgeLocks,
   useRecordKnowledgePackage,
   useResolveCosPath,
   useResolveGitHubRelease,
@@ -36,8 +33,6 @@ import {
   knowledgeVersionSummary,
   pickKnowledgeArtifact,
   rollbackTarget,
-  staleLocks,
-  staleWorkTotal,
 } from "./knowledgeContent";
 import {
   resolveSourceErrorMessage,
@@ -62,17 +57,16 @@ interface PendingAction {
 
 /**
  * 「知识库」页（路由 `/knowledge`）：网关装载的**策展内容**（采集目录 / 包 / 模板 + 用途规则 +
- * 发现策略）的管理面 —— 录入、激活、回滚，以及「谁还锁在旧版目录」。
+ * 发现策略）的管理面 —— 录入、激活、回滚（旧目录工作的对齐已移到「工作授权 → 任务知识更新」）。
  *
  * 为什么要有这一页：这些内容过去靠改配置文件 + 重启网关，现场连「装的是哪一版」都答不上来；
  * 现在它像 Agent 安装包一样是**可下载的制品**（`wist-knowledge` 的 Release 附件），
  * 网关侧要有一个录入与切换的入口（设计
  * `wist-gateway/docs/design/knowledge-content-management.md` §12）。
  *
- * 三条语义在页面上必须看得见：
+ * 两条语义在页面上必须看得见：
  * 1. **录入 ≠ 生效**：录入只落盘登记，激活才切指针；所以历史表里「已录入但没生效」是正常状态。
  * 2. **空载不是错误**：未配置时给「为什么会这样 + 怎么办」，而不是一个只能靠日志猜的哑谜（§8.7）。
- * 3. **换版不追改在跑的工作**（§8.3）：旧版目录上有工作就显示出来 —— 那是合规边界，不能悄悄扩大。
  *
  * 两个动作（激活 / 回滚）都要**两次确认**（同「删除离线 Agent」的既有口径）：它们改变的是
  * 全平台事实推断与派活的输入，点错的代价是「所有 Agent 的内容一起变了」。
@@ -80,17 +74,9 @@ interface PendingAction {
 export function SubsystemKnowledgePage() {
   const knowledge = useKnowledge();
   const packages = useKnowledgePackages();
-  const locks = useKnowledgeLocks();
   const catalog = useContentCatalog();
   const record = useRecordKnowledgePackage();
   const activate = useActivateKnowledgePackage();
-  const reconcile = useReconcileKnowledgeLocks();
-  const [reconcileResult, setReconcileResult] =
-    useState<KnowledgeLocksReconcileView | null>(null);
-  const reconcileDryRunning =
-    reconcile.isPending && reconcile.variables?.dryRun === true;
-  const reconcileApplying =
-    reconcile.isPending && reconcile.variables?.dryRun === false;
   const githubResolve = useResolveGitHubRelease();
   const cosResolve = useResolveCosPath();
 
@@ -250,17 +236,8 @@ export function SubsystemKnowledgePage() {
       {
         onSuccess: () => {
           setPending(null);
-          // 换版后旧的对齐报告不再对应当前目录版本，清掉。
-          setReconcileResult(null);
         },
       },
-    );
-  }
-
-  function runReconcile(dryRun: boolean) {
-    reconcile.mutate(
-      { dryRun, allowExpand: false },
-      { onSuccess: (view) => setReconcileResult(view) },
     );
   }
 
@@ -540,243 +517,9 @@ export function SubsystemKnowledgePage() {
                         </div>
                       ) : null}
 
-                      {current.activations.length > 0 ? (
-                        <div className={styles.switchLog}>
-                          <span className={styles.metaLabel}>
-                            {t("最近切换", "Recent switches")}
-                          </span>
-                          <ul className={styles.switchLogList}>
-                            {current.activations.slice(0, 3).map((entry) => (
-                              <li
-                                key={`${entry.generation}-${entry.toPackage}`}
-                                className={styles.switchLogRow}
-                              >
-                                <span className={styles.switchLogText}>
-                                  {entry.fromPackage
-                                    ? `${entry.fromPackage} → ${entry.toPackage}`
-                                    : t("（首次）→ {pkg}", "(first) → {pkg}", {
-                                        pkg: entry.toPackage,
-                                      })}
-                                </span>
-                                <span className={styles.switchLogMeta}>
-                                  {`#${entry.generation} ${entry.reason} · ${timestampText(entry.createdAt)} · ${entry.requestedBy}`}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ) : null}
                     </div>
                   ) : null}
                 </section>
-
-                {/* ② 锁在旧版目录的工作（§8.3）：换版不追改在跑的工作，所以要看得见 */}
-                {locks.data &&
-                (staleWorkTotal(locks.data) > 0 || reconcileResult) ? (
-                  <section
-                    className={styles.card}
-                    aria-labelledby="knowledge-locks"
-                  >
-                    <header className={styles.cardHead}>
-                      <h2 id="knowledge-locks">
-                        {t(
-                          "锁在旧版目录的工作",
-                          "Work locked to an older catalog",
-                        )}
-                      </h2>
-                    </header>
-                    <div className={styles.lockBody}>
-                      <div className={styles.lockTotal}>
-                        {locks.data.activeCatalogVersion !== null
-                          ? staleWorkTotal(locks.data) > 0
-                            ? t(
-                                "共 {n} 件常驻工作锁在旧版目录上（当前生效目录版本：{version}）",
-                                "{n} standing work items are locked to an older catalog (active catalog version: {version})",
-                                {
-                                  n: staleWorkTotal(locks.data),
-                                  version: locks.data.activeCatalogVersion,
-                                },
-                              )
-                            : t(
-                                "全部工作已是最新（当前目录版本：{version}）",
-                                "All work is up to date (active catalog version: {version})",
-                                { version: locks.data.activeCatalogVersion },
-                              )
-                          : t(
-                              "共 {n} 件常驻工作锁在旧版目录上",
-                              "{n} standing work items are locked to an older catalog",
-                              { n: staleWorkTotal(locks.data) },
-                            )}
-                      </div>
-                      <ul className={styles.lockList}>
-                        {staleLocks(locks.data).length > 0 ? (
-                          staleLocks(locks.data).map((entry) => (
-                            <li
-                              key={entry.catalogVersion}
-                              className={styles.lockRow}
-                            >
-                              <span className={styles.lockVersion}>
-                                {t("目录 {version}", "Catalog {version}", {
-                                  version: entry.catalogVersion,
-                                })}
-                              </span>
-                              <span className={styles.lockWorks}>
-                                {t("{n} 件", "{n} items", { n: entry.works })}
-                              </span>
-                            </li>
-                          ))
-                        ) : (
-                          <li className={styles.lockRow}>
-                            <span className={styles.lockWorks}>
-                              {t(
-                                "全部工作都已经在生效目录版本上。",
-                                "All work is already on the active catalog version.",
-                              )}
-                            </span>
-                          </li>
-                        )}
-                      </ul>
-                      <div className={styles.lockActions}>
-                        <button
-                          type="button"
-                          className={styles.secondaryButton}
-                          onClick={() => runReconcile(true)}
-                          disabled={reconcile.isPending}
-                        >
-                          {reconcileDryRunning
-                            ? t("正在对比…", "Comparing…")
-                            : t(
-                                "更新任务（预演）",
-                                "Update tasks (dry run)",
-                              )}
-                        </button>
-                      </div>
-                      {reconcileResult ? (
-                        <div className={styles.lockResult} role="status">
-                          <div className={styles.lockTotal}>
-                            {reconcileResult.dryRun
-                              ? t(
-                                  "预演：共 {total} 件旧目录任务 —— 等价 {same} / 收缩 {narrowed} / 已下线自动退场 {retired} / 需确认 {expanded} / 失败 {failed}",
-                                  "Dry run: {total} tasks on older catalogs — same {same} / narrowed {narrowed} / retired {retired} / needs confirmation {expanded} / failed {failed}",
-                                  {
-                                    total: reconcileResult.total,
-                                    same: reconcileResult.same,
-                                    narrowed: reconcileResult.narrowed,
-                                    retired: reconcileResult.retired,
-                                    expanded: reconcileResult.expanded,
-                                    failed: reconcileResult.failed,
-                                  },
-                                )
-                              : t(
-                                  "已更新：共 {total} 件，已应用 {applied} 件（含已下线退场 {retired}）；仍需确认 {expanded} / 失败 {failed}",
-                                  "Updated: {total} tasks, {applied} applied (incl. {retired} retired); {expanded} need confirmation / {failed} failed",
-                                  {
-                                    total: reconcileResult.total,
-                                    applied: reconcileResult.applied,
-                                    retired: reconcileResult.retired,
-                                    expanded: reconcileResult.expanded,
-                                    failed: reconcileResult.failed,
-                                  },
-                                )}
-                          </div>
-                          {reconcileResult.dryRun ? (
-                            <div className={styles.lockActions}>
-                              {reconcileResult.same +
-                                reconcileResult.narrowed >
-                              0 ? (
-                                <button
-                                  type="button"
-                                  className={styles.primaryButton}
-                                  onClick={() => runReconcile(false)}
-                                  disabled={reconcile.isPending}
-                                >
-                                  {reconcileApplying
-                                    ? t("正在应用…", "Applying…")
-                                    : t(
-                                        "执行更新（{n}）",
-                                        "Apply updates ({n})",
-                                        {
-                                          n:
-                                            reconcileResult.same +
-                                            reconcileResult.narrowed,
-                                        },
-                                      )}
-                                </button>
-                              ) : (
-                                <span className={styles.lockWorks}>
-                                  {t(
-                                    "没有可自动更新的任务（等价/收缩为 0）",
-                                    "No tasks can be updated automatically (same/narrowed = 0)",
-                                  )}
-                                </span>
-                              )}
-                            </div>
-                          ) : null}
-                          {reconcileResult.items.some(
-                            (item) =>
-                              item.action === "expanded" ||
-                              item.action === "failed" ||
-                              item.action === "retired",
-                          ) ? (
-                            <ul className={styles.lockList}>
-                              {reconcileResult.items
-                                .filter(
-                                  (item) =>
-                                    item.action === "expanded" ||
-                                    item.action === "failed" ||
-                                    item.action === "retired",
-                                )
-                                .map((item) => (
-                                  <li
-                                    key={item.workId}
-                                    className={styles.lockRow}
-                                  >
-                                    <span className={styles.lockVersion}>
-                                      {`${item.agentId} · ${item.family}`}
-                                    </span>
-                                    <span className={styles.lockWorks}>
-                                      {item.action === "expanded"
-                                        ? t(
-                                            "范围扩张，需确认（新增 {added} / 移除 {removed} / 变更 {changed}）",
-                                            "Scope expansion needs confirmation (added {added} / removed {removed} / changed {changed})",
-                                            {
-                                              added:
-                                                item.addedUnits.join(", ") ||
-                                                "—",
-                                              removed:
-                                                item.removedUnits.join(", ") ||
-                                                "—",
-                                              changed:
-                                                item.changedUnits.join(", ") ||
-                                                "—",
-                                            },
-                                          )
-                                        : item.action === "retired"
-                                          ? t(
-                                              "采集面已下线，旧工作自动退场：{reason}",
-                                              "Family retired, stale work retired: {reason}",
-                                              { reason: item.reason ?? "—" },
-                                            )
-                                          : t(
-                                              "派生失败：{reason}",
-                                              "Derivation failed: {reason}",
-                                              { reason: item.reason ?? "—" },
-                                            )}
-                                    </span>
-                                  </li>
-                                ))}
-                            </ul>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {reconcile.isError ? (
-                        <div className={styles.errorBanner} role="alert">
-                          {knowledgeActionErrorMessage(reconcile.error, "更新任务")}
-                        </div>
-                      ) : null}
-                    </div>
-                  </section>
-                ) : null}
 
                 {/* ③ 录入历史 */}
                 <section
@@ -789,8 +532,8 @@ export function SubsystemKnowledgePage() {
                     </h2>
                     <p>
                       {t(
-                        "「设为生效」切的是全平台；已经派出去的工作不跟着改（见上一张卡）。",
-                        "“Set active” switches the whole platform; already-dispatched work does not follow (see the card above).",
+                        "「设为生效」切的是全平台；已经派出去的工作不跟着改（到「工作授权 → 任务知识更新」对齐）。",
+                        "“Set active” switches the whole platform; already-dispatched work does not follow (align them under Work grants → Task knowledge updates).",
                       )}
                     </p>
                   </header>

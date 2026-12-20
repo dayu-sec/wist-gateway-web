@@ -142,6 +142,40 @@ check(
   ),
   "授权页没有挂上调查授权 tab（两个授权轴要能在一页里找到）",
 );
+// ④ 工作授权页的「任务知识更新」tab：全机队一次对齐，不能退化成逐台操作。
+const authorizationPage = read("src/components/SubsystemAuthorizationPage.tsx");
+const taskUpdatePanel = read("src/components/KnowledgeTaskUpdatePanel.tsx");
+check(
+  authorizationPage.includes("task-update") &&
+    authorizationPage.includes("KnowledgeTaskUpdatePanel") &&
+    authorizationPage.includes("任务知识更新"),
+  "工作授权页缺少「任务知识更新」tab（或未挂 KnowledgeTaskUpdatePanel）",
+);
+check(
+  taskUpdatePanel.includes("useReconcileKnowledgeLocks") &&
+    /reconcile\.mutate\(\s*\{\s*dryRun:\s*false,\s*allowExpand:\s*false\s*\}/.test(
+      taskUpdatePanel,
+    ) &&
+    !taskUpdatePanel.includes("预演更新"),
+  "任务知识更新 tab 必须直接调用全机队对齐（不再保留预演步骤）",
+);
+check(
+  readme.includes("任务知识更新"),
+  "README 路由表缺少 /collection-grants 的「任务知识更新」tab 说明",
+);
+check(
+  taskUpdatePanel.includes("useAgentWorks") &&
+    taskUpdatePanel.includes("各 Agent 汇总") &&
+    taskUpdatePanel.includes("agentDeviationSummary") &&
+    taskUpdatePanel.includes("buildAgentLinkWork"),
+  "任务知识更新 tab 必须按 Agent 实例汇总工作与偏离（接 useAgentWorks）",
+);
+check(
+  !read("src/components/SubsystemKnowledgePage.tsx").includes(
+    "knowledge-locks",
+  ),
+  "知识库页不应再保留「锁在旧版目录的工作」卡片（已移到工作授权 tab）",
+);
 
 // ── ⑤c 自定义采集目录（`ApplicationLog` 面）：路由 / tab / 面包屑 / README 一致 ──
 //
