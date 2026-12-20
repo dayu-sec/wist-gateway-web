@@ -250,6 +250,10 @@ assert(
 // --- 平台标签：认识的走人读名，不认识的原样露出 triple ---
 assert(platformLabel("aarch64-apple-darwin") === "macOS · ARM", "认识 macos");
 assert(
+  platformLabel("x86_64-pc-windows-msvc") === "Windows · x86_64",
+  "认识 Windows（平台槽位与列表页共用同一张标签表）",
+);
+assert(
   platformLabel("riscv64-unknown-linux-musl") === "riscv64-unknown-linux-musl",
   "不认识的平台原样露出，不编名字",
 );

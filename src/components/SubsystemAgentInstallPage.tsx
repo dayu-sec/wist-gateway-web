@@ -288,13 +288,21 @@ export function SubsystemAgentInstallPage() {
                 />
               ) : null}
               {activeArch === "windows" ? (
-                <SubsystemWindowsInstallCode
-                  command={data?.windowsInstallCode}
-                  token={token}
-                  loading={isLoading}
-                  reinstall={reinstall}
-                  label={commandLabel}
-                />
+                <>
+                  <SubsystemWindowsInstallCode
+                    command={data?.windowsInstallCode}
+                    token={token}
+                    loading={isLoading}
+                    reinstall={reinstall}
+                    label={commandLabel}
+                  />
+                  <p className={styles.platformNote}>
+                    {t(
+                      "Windows 命令在管理员 PowerShell 里运行；脚本会在非管理员时请求 UAC 提权。",
+                      "Run the Windows command in an elevated PowerShell; the script requests UAC elevation when it is not already elevated.",
+                    )}
+                  </p>
+                </>
               ) : null}
             </div>
           </section>

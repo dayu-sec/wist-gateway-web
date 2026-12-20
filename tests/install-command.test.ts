@@ -273,6 +273,28 @@ assert(
     installPage.includes('activeArch === "windows"'),
   "安装页要有 Windows 安装命令一栏（Windows 是 agentd 已发布平台之一）",
 );
+// Windows 栏必须用 PowerShell 的 token/重装标记拼装；沿用 POSIX 的 export 行会让命令在
+// Windows PowerShell 里直接语法错误/读不到 token。
+const windowsComponent = sourceOf(
+  "src/components/SubsystemWindowsInstallCode.tsx",
+);
+assert(
+  windowsComponent.includes("copyableWindowsInstallCommand") &&
+    windowsComponent.includes("displayWindowsInstallCommand"),
+  "Windows 安装命令组件要用 PowerShell 版拼装",
+);
+const adminApi = sourceOf("src/api/admin.ts");
+assert(
+  adminApi.includes("windows_install_code") &&
+    adminApi.includes("windowsInstallCode"),
+  "安装码解析要读网关追加的 windows_install_code（旧网关缺失时留 undefined）",
+);
+assert(
+  sourceOf("src/components/agentPackagePlatforms.ts").includes(
+    "x86_64-pc-windows-msvc",
+  ),
+  "安装包录入的平台槽位要包含 Windows",
+);
 assert(
   sourceOf("src/App.tsx").includes('path="/install"'),
   "深链指向的 /install 路由必须真的存在",
