@@ -26,8 +26,6 @@ import {
   collectionDetailText,
   collectionIsBroken,
   collectionLabelOf,
-  collectionStatusLabel,
-  collectionStatusTone,
   collectionToneOf,
   driftingCount,
   driftingCountAt,
@@ -126,7 +124,6 @@ function standingPayload(overrides: Record<string, unknown> = {}) {
     family: "HostMetrics",
     spec: SPEC,
     catalog_version: 3,
-    proposal_id: null,
     plan_version: 2,
     effective_from: "2026-09-23T00:00:00Z",
     status: "active",
@@ -202,7 +199,6 @@ assert(view.standing.length === 1, "standing work was not normalized");
 const standing = view.standing[0];
 assert(standing.workId === WORK_ID, "work_id was not normalized");
 assert(standing.catalogVersion === 3, "catalog_version was not normalized");
-assert(standing.proposalId === null, "null proposal_id must stay null");
 assert(standing.ack === null, "null ack must stay null（从没确认过）");
 assert(standing.spec.error === null, `spec should parse: ${standing.spec.error}`);
 assert(standing.spec.units.length === 2, "spec units were not parsed");
@@ -305,9 +301,7 @@ const localPayload = {
         reasons: [
           { kind: "missing_tool", subject: "smartctl", detail: "工具缺失（装上后自动恢复）" },
         ],
-        status: "degraded",
         observed_at: "2026-09-26T08:00:02Z",
-        detail: "1/2 个采集任务失败：/var/log/system.log 不存在",
       },
     },
   ],
@@ -350,17 +344,8 @@ assert(
   "local task startup_position was not normalized",
 );
 assert(
-  withLocal.local?.standing[0].collection?.status === "degraded",
-  "local collection status was not normalized",
-);
-assert(
   withLocal.local?.standing[0].collection?.observedAt === "2026-09-26T08:00:02Z",
   "local collection observed_at was not normalized",
-);
-assert(
-  withLocal.local?.standing[0].collection?.detail ===
-    "1/2 个采集任务失败：/var/log/system.log 不存在",
-  "local collection detail must survive",
 );
 assert(
   withLocal.local?.standing[0].collection?.prerequisites === "blocked",
@@ -405,74 +390,59 @@ assert(
   "collection: null must stay null",
 );
 
-// 采集结果的展示口径：开放状态值不能把页面弄挂，认不出就原样显示 + 中性色。
-assert(
-  collectionStatusTone("degraded") === "warn",
-  "partial failure must be a warning, not a hard error",
-);
-assert(
-  collectionStatusTone("failed") === "crit",
-  "failed collection must be red",
-);
-assert(
-  collectionStatusTone("paused") === "unknown",
-  "paused is not a failure",
-);
-assert(
-  collectionStatusLabel("future_state") === "future_state",
-  "unknown status must be shown verbatim rather than swallowed",
-);
-assert(
-  collectionStatusTone("future_state") === "unknown",
-  "unknown status must use the neutral tone",
-);
-
-// D10：新字段优先，旧三态兼容（缺 result 时 failed/degraded 仍算故障）。
+// 采集结果的展示口径：开放结果值不能把页面弄挂，认不出就原样显示 + 中性色。
 const collectionView = (
   overrides: Partial<AgentLocalCollectionView>,
 ): AgentLocalCollectionView => ({
   prerequisites: "ready",
   result: "success",
   reasons: null,
-  status: "ok",
   observedAt: "2026-09-26T08:00:00Z",
-  detail: "",
   ...overrides,
 });
-const legacyFailed = collectionView({ result: null, status: "failed" });
-assert(collectionIsBroken(legacyFailed), "legacy failed must still be broken");
-assert(collectionToneOf(legacyFailed) === "crit", "legacy failed tone");
 assert(
-  collectionLabelOf(legacyFailed) === collectionStatusLabel("failed"),
-  "legacy label fallback broken",
+  collectionLabelOf(collectionView({ result: "unknown_state" })) === "unknown_state",
+  "unknown result must be shown verbatim rather than swallowed",
 );
-const newPartial = collectionView({ result: "partial", status: "failed" });
-assert(collectionIsBroken(newPartial), "partial must be broken");
-assert(collectionToneOf(newPartial) === "warn", "partial tone");
-const newSuccess = collectionView({ result: "success", status: "failed" });
-assert(!collectionIsBroken(newSuccess), "new result wins over legacy status");
-assert(collectionToneOf(newSuccess) === "ok", "new success tone");
+assert(
+  collectionToneOf(collectionView({ result: "unknown_state" })) === "unknown",
+  "unknown result must use the neutral tone",
+);
+const partial = collectionView({ result: "partial" });
+assert(collectionIsBroken(partial), "partial must be broken");
+assert(collectionToneOf(partial) === "warn", "partial tone");
+const failed = collectionView({ result: "failure" });
+assert(collectionIsBroken(failed), "failure must be broken");
+assert(collectionToneOf(failed) === "crit", "failure tone");
+const success = collectionView({ result: "success" });
+assert(!collectionIsBroken(success), "success is not broken");
+assert(collectionToneOf(success) === "ok", "success tone");
+const cancelled = collectionView({ prerequisites: "blocked", result: "cancelled" });
+assert(!collectionIsBroken(cancelled), "cancelled is not a failure");
+assert(
+  collectionLabelOf(cancelled) !== collectionLabelOf(collectionView({ result: "cancelled" })),
+  "blocked prerequisites must read differently from paused",
+);
 
-// detail 是加性字段：缺了就按空串（ok 时本来就该没有话说）。
-const noDetail = normalizeAgentWorkView(
+// reasons 是加性字段：缺了就按 null（与“报了空原因”区分开）。
+const noReasons = normalizeAgentWorkView(
   workViewPayload({
     local: {
       ...localPayload,
       standing: [
         {
           ...localPayload.standing[0],
-          collection: { status: "ok", observed_at: "2026-09-26T08:00:02Z" },
+          collection: { result: "success", observed_at: "2026-09-26T08:00:02Z" },
         },
       ],
     },
   }),
 );
 assert(
-  noDetail.local?.standing[0].collection?.detail === "",
-  "missing collection.detail must default to empty",
+  noReasons.local?.standing[0].collection?.reasons === null,
+  "missing collection.reasons must default to null",
 );
-
-// 形状不对（缺 status）要能说出来：不能静默当成一个正常结论。
+// 形状不对（缺 result 且缺 prerequisites）要能说出来：不能静默当成一个正常结论。
 const brokenCollection = normalizeAgentWorkView(
   workViewPayload({
     local: {
@@ -1939,9 +1909,7 @@ const collectionOf = (overrides: Record<string, unknown>) =>
     prerequisites: "ready",
     result: "success",
     reasons: [],
-    status: "ok",
     observedAt: "2026-12-08T00:00:00Z",
-    detail: "",
     ...overrides,
   }) as Parameters<typeof collectionDetailText>[0];
 const absentSecure = {
@@ -1955,15 +1923,13 @@ assert(
 );
 assert(
   collectionDetailText(
-    collectionOf({ result: "partial", status: "degraded", reasons: [absentSecure] }),
+    collectionOf({ result: "partial", reasons: [absentSecure] }),
   ).includes("/var/log/secure"),
   "面级真的没采全时，缺的路径仍要写出来（它就是失败的解释）",
 );
 assert(
-  collectionDetailText(
-    collectionOf({ reasons: null, detail: "legacy detail" }),
-  ) === "legacy detail",
-  "旧 agentd（没有 reasons）仍然回落到 detail",
+  collectionDetailText(collectionOf({ reasons: null })) === "",
+  "旧 agentd（没有 reasons）时原因文本为空",
 );
 
 // 「本机无此路径」单独一条就够，且面级没坏时不能混进原因行。
@@ -1974,13 +1940,13 @@ assert(
 );
 assert(
   collectionAbsentPaths(
-    collectionOf({ result: "pending", status: "unknown", reasons: [absentSecure] }),
+    collectionOf({ result: "pending", reasons: [absentSecure] }),
   ).join("|") === "/var/log/secure",
   "全部来源都不存在（pending）时，也要说清是哪一条",
 );
 assert(
   collectionAbsentPaths(
-    collectionOf({ result: "partial", status: "degraded", reasons: [absentSecure] }),
+    collectionOf({ result: "partial", reasons: [absentSecure] }),
   ).length === 0,
   "面级真没采全时不走这条 —— 原因行会把它当作失败解释一起列出",
 );

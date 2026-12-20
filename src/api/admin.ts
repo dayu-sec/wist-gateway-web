@@ -3994,11 +3994,6 @@ function normalizeStandingWork(payload: any): StandingWork {
       payload.catalog_version ?? payload.catalogVersion,
       "standingWork.catalogVersion",
     ),
-    proposalId: nullableStringField(
-      payload,
-      ["proposal_id", "proposalId"],
-      "standingWork.proposalId",
-    ),
     planVersion: requiredNumber(
       payload.plan_version ?? payload.planVersion,
       "standingWork.planVersion",
@@ -4170,26 +4165,22 @@ function normalizeAgentLocalCollection(
   // 字段可选：旧 agentd 不报「采集结果」是正常的（与「报了 unknown」不是一回事）。
   if (payload === null || payload === undefined) return null;
   const record = requiredRecord(payload, "agentLocalCollection");
+  const prerequisites = optionalStringOrNull(record.prerequisites);
   const result = optionalStringOrNull(record.result);
-  // 兼容字段：新 agentd 可能不再写 `status`。
-  const status = optionalStringOrNull(record.status);
   // 两者都没有 = 形状不对：不能静默当成一个正常结论。
-  if (!result && !status) {
+  if (!result && !prerequisites) {
     throw new Error(
-      "agentLocalCollection must carry result (new) or status (legacy)",
+      "agentLocalCollection must carry result or prerequisites",
     );
   }
   return {
-    prerequisites: optionalStringOrNull(record.prerequisites),
+    prerequisites,
     result,
     reasons: normalizeAgentCollectionReasons(record.reasons),
-    status,
     observedAt: requiredString(
       record.observed_at ?? record.observedAt,
       "agentLocalCollection.observedAt",
     ),
-    // 说明可以为空（ok 时没有话说）；缺字段按空串，不把整张卡判成坏数据。
-    detail: optionalStringValue(record.detail),
   };
 }
 

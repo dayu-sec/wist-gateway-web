@@ -238,9 +238,9 @@ export function SubsystemAgentWorkView({
   // 采集异常（failed / degraded）：与「漂移」（确认回执）分开 —— 那是没拉到授权，
   // 这是拉到了但真没采成（文件不存在 / 导出器没装 / 指标目标全挂）。
   const collectionProblems = systemStanding.filter((work) => {
-    const status = local?.standing.find((entry) => entry.workId === work.workId)
-      ?.collection?.status;
-    return status === "failed" || status === "degraded";
+    const collection = local?.standing.find((entry) => entry.workId === work.workId)
+      ?.collection;
+    return collection ? collectionIsBroken(collection) : false;
   }).length;
 
   return (

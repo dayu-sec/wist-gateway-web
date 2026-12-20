@@ -5,6 +5,16 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.70.0-alpha] - 2026-12-20
+
+**采集状态与工作视图对齐新模型，去除旧字段兼容。**
+
+### 变更
+
+- 采集状态展示只读 `collection_prerequisites` / `collection_result` / `collection_reasons` / `collection_targets`，
+  删除旧 `collection.status` / `collection.detail` 回退；采集异常统计改用新模型判据。
+- 工作视图去掉已删除的 `proposalId` 字段。
+
 ## [0.69.0-alpha] - 2026-12-19
 
 **采集正交化 D0–D12 前端落地：面级正交轴与敏感度展示、授权来源筛选与选中依据、自动基线开关、作用域改读词表。**

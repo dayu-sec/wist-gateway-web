@@ -303,8 +303,6 @@ export interface StandingWork {
   spec: WorkSpec;
   /** 本工作按哪一版采集目录展开（目录换版不追改已授权工作）。 */
   catalogVersion: number;
-  /** 生效依据：指向已批准的提案；人工直填时为 null。 */
-  proposalId: string | null;
   /** 期望版本：网关每次改动 +1。 */
   planVersion: number;
   effectiveFrom: string;
@@ -382,12 +380,8 @@ export interface AgentLocalCollectionView {
   result: string | null;
   /** 原因（结构化）；`null` = 旧 agentd 没报。 */
   reasons: AgentCollectionReasonView[] | null;
-  /** **兼容字段**：旧单一状态（`ok` | `degraded` | `failed` | `unknown` | `paused`）。 */
-  status: string | null;
   /** 本机时钟：得出这个结论的那一轮采集。 */
   observedAt: string;
-  /** **兼容字段**：旧版人看说明。新模型用 `reasons`。 */
-  detail: string;
 }
 
 /** agentd 上报的一份**本机**常驻工作（与授权对照：期望版本 vs 回报版本）。 */

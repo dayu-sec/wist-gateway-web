@@ -83,7 +83,6 @@ const standing = (status: StandingWork["status"]): StandingWork => ({
   family: "HostMetrics",
   spec: { units: [] },
   catalogVersion: 3,
-  proposalId: null,
   planVersion: 2,
   effectiveFrom: "2026-10-26T00:00:00Z",
   status,
