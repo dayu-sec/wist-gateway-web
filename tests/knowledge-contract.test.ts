@@ -28,6 +28,7 @@ import {
   pickKnowledgeArtifact,
   rollbackTarget,
   staleLocks,
+  staleWorkTotal,
 } from "../src/components/knowledgeContent";
 
 // 契约测试：网关**知识库内容**的管理面（`/api/v1/admin/knowledge*`）。
@@ -377,6 +378,10 @@ check(lockedWorkTotal(locks) === 6, "锁旧版总数应为各组之和");
 check(
   staleLocks(locks).length === 1 && staleLocks(locks)[0].catalogVersion === 11,
   "staleLocks 应只留下**不**等于生效目录版本的那几组",
+);
+check(
+  staleWorkTotal(locks) === 2,
+  "staleWorkTotal 只统计旧目录版本的工作数（不把生效版本算进去）",
 );
 
 let rejectedMissingLocks = false;
@@ -784,6 +789,55 @@ const defaultBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
 check(
   defaultBody.agent_id === undefined && defaultBody.family === undefined,
   `未指定的过滤条件不该出现在请求体：${recorded[0].body}`,
+);
+
+// `retired`（已下线采集面的旧工作自动退场）归一化；旧网关缺该字段按 0，不报错。
+const withRetired = normalizeKnowledgeLocksReconcile({
+  active_catalog_version: 42,
+  dry_run: true,
+  allow_expand: false,
+  total: 1,
+  applied: 0,
+  same: 0,
+  narrowed: 0,
+  expanded: 0,
+  failed: 0,
+  retired: 1,
+  items: [
+    {
+      work_id: "work-retired",
+      agent_id: "agent-a",
+      family: "NetworkFirewall",
+      from_catalog_version: 16,
+      to_catalog_version: 42,
+      action: "retired",
+      applied: false,
+      added_units: [],
+      removed_units: [],
+      changed_units: [],
+      reason: "采集面已删除",
+    },
+  ],
+});
+check(
+  withRetired.retired === 1 && withRetired.items[0].action === "retired",
+  "retired 字段 / retired 动作没有归一化",
+);
+const legacyNoRetired = normalizeKnowledgeLocksReconcile({
+  active_catalog_version: 42,
+  dry_run: true,
+  allow_expand: false,
+  total: 0,
+  applied: 0,
+  same: 0,
+  narrowed: 0,
+  expanded: 0,
+  failed: 0,
+  items: [],
+});
+check(
+  legacyNoRetired.retired === 0,
+  "旧网关缺少 retired 字段时应当视为 0（向后兼容）",
 );
 
 // 形状漂移必须显式失败（缺 items 不能读成空列表）。

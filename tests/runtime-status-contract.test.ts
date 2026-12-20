@@ -30,6 +30,7 @@ function basePayload(
   return {
     agent_id: "agent-1",
     instance_id: "inst-1",
+    hostname: "MacBook-Pro-2.local",
     version: "0.2.0",
     status: "online",
     health: "healthy",
@@ -83,6 +84,13 @@ if (call.body !== "") {
 }
 if (call.url.includes("token") || call.url.includes("admin-token-under-test")) {
   throw new Error("the admin credential must not leak into the query string");
+}
+
+// --- 主机名统一小写 ---------------------------------------------------------
+if (status.hostname !== "macbook-pro-2.local") {
+  throw new Error(
+    `runtime status hostname must be lower-cased, got ${JSON.stringify(status.hostname)}`,
+  );
 }
 
 // --- snake_case → camelCase（含 output_write_failing）------------------------

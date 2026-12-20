@@ -192,7 +192,7 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
             className={styles.headerLink}
             to={`/agents/${encodeURIComponent(agentId)}/link`}
           >
-            {t("链接", "Link")} <span aria-hidden="true">→</span>
+            {t("工作状态", "Work status")} <span aria-hidden="true">→</span>
           </Link>
         }
       />

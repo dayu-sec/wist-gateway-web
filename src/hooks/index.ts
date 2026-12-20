@@ -1735,7 +1735,12 @@ export function useReconcileKnowledgeLocks() {
     mutationFn: (command: ReconcileKnowledgeLocksCommand) =>
       reconcileKnowledgeLocks(command),
     onSuccess: (result) => {
-      if (!result.dryRun) invalidateKnowledge(queryClient);
+      if (!result.dryRun) {
+        invalidateKnowledge(queryClient);
+        // 对齐改的是常驻工作（catalog_version / plan_version），单机与机队的工作视图
+        // 都得跟着刷新，否则页面还显示旧的锁。
+        void queryClient.invalidateQueries({ queryKey: ["agent-work"] });
+      }
     },
   });
 }

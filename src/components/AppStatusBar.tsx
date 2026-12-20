@@ -35,7 +35,7 @@ function describeRoute(pathname: string, search: string): RouteMeta {
   if (matchPath("/agents/:agentId/link", pathname)) {
     return {
       section: "monitoring",
-      crumbs: [t("主机指标", "Host metrics"), t("链接", "Link")],
+      crumbs: [t("主机指标", "Host metrics"), t("工作状态", "Work status")],
     };
   }
   if (matchPath("/agents/:agentId/labels", pathname)) {

@@ -172,7 +172,41 @@ check(
   "自定义采集目录页未接上 useCustomLogSources（页面会恒空）",
 );
 
-// ── ⑥ 侧边栏每一项都要有面包屑：漏一条就落到 default 的「未知页面」 ─────────────
+// ── ⑤d 单机「链接」页：agentd 的工作/任务与按 Agent 对齐按钮 ──────────────────
+//
+// 页面按机器展示，入口是 AgentFeatureNav 的 link tab，不在侧边栏；仍要钉住关键接线：
+// 面板要挂进链接页，且对齐按钮必须带 agent_id 过滤（不然会误对齐整支机队）。
+const linkPage = read("src/components/SubsystemAgentLinkPage.tsx");
+const workTasksPanel = read("src/components/SubsystemAgentWorkTasksPanel.tsx");
+check(
+  linkPage.includes("<SubsystemAgentWorkTasksPanel"),
+  "链接页没有挂上「工作与任务」面板（agentd 的工作/任务看不到）",
+);
+check(
+  workTasksPanel.includes("useReconcileKnowledgeLocks") &&
+    workTasksPanel.includes("dryRun: false") &&
+    /reconcile\.mutate\(\{\s*dryRun:\s*false,\s*agentId\s*\}\)/.test(
+      workTasksPanel,
+    ),
+  "工作与任务面板的更新任务按钮必须按 agentId 过滤（不能更新整支机队）",
+);
+check(
+  workTasksPanel.includes("更新任务") &&
+    workTasksPanel.includes("撤销历史任务"),
+  "工作与任务面板缺少「更新任务」或「撤销历史任务」按钮",
+);
+// 「链接」tab 改名「工作状态」且排第一（用户可见序）。
+const linkTabIndex = featureNav.indexOf('key: "link"');
+const metricsTabIndex = featureNav.indexOf('key: "metrics"');
+check(
+  linkTabIndex !== -1 &&
+    metricsTabIndex !== -1 &&
+    linkTabIndex < metricsTabIndex &&
+    featureNav.includes('"工作状态"'),
+  "AgentFeatureNav 应将「工作状态」放在第一位（在主机指标之前）",
+);
+
+// ── ⑥ 侧边栏每一项都要有面包屑：漏一条就落到 default 的「未知页面」─────────────
 // 之前是逐条手写 check（/gateway-info、/knowledge 各一条），新加页面时照样会漏 ——
 // /gwlinkd 就是这样在状态条上写着「监控 / 未知页面」的。这里改成从导航
 // 源码里取全部 `to:` 反查：以后新增页面，只要忘了在 AppStatusBar 里补 case 就会失败。

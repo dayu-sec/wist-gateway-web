@@ -123,6 +123,16 @@ if (
   throw new Error("filesystem capacity rows were not normalized");
 }
 
+// --- 主机名统一小写 -------------------------------------------------------
+responder = () =>
+  Response.json(detailPayload({ hostname: "MacBook-Pro-2.local" }));
+const loweredDetail = await fetchAgentHostMetrics("agent-1");
+if (loweredDetail.hostname !== "macbook-pro-2.local") {
+  throw new Error(
+    `host metrics hostname must be lower-cased, got ${JSON.stringify(loweredDetail.hostname)}`,
+  );
+}
+
 // --- 多挂载点 / 缺可选字段：不能把缺失值变成 0 或空串 ----------------------
 responder = () =>
   Response.json(

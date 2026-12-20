@@ -89,6 +89,16 @@ if (
   throw new Error("flat snake_case agent entry was not normalized");
 }
 
+// --- 主机名统一小写（DNS 主机名大小写不敏感，界面统一小写展示）--------------------
+responder = () =>
+  Response.json(payload([{ ...REGISTERED, hostname: "MacBook-Pro-2.local" }]));
+const lowered = await fetchRegisteredAgents();
+if (lowered[0]?.hostname !== "macbook-pro-2.local") {
+  throw new Error(
+    `hostname must be lower-cased for display, got ${JSON.stringify(lowered[0]?.hostname)}`,
+  );
+}
+
 // --- 待命 / 新装机器也算（没有 metrics 字段照样进列表）；离线状态要原样透出 -------
 responder = () =>
   Response.json(

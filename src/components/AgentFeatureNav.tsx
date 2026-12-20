@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import styles from "./AgentFeatureNav.module.css";
 
 /**
- * 同一台主机下的几个页面（指标 / 链接 / 关键服务 / 授权 / 采集目录 / 标签 / 调查 / 处置）。
+ * 同一台主机下的几个页面（工作状态 / 指标 / 关键服务 / 授权 / 采集目录 / 标签 / 调查 / 处置）。
  *
  * 为什么抽成一个组件：这几页以前各自在标题行里挂三四个「系统采集 →」「采集目录 →」纯文字
  * 链接，条目越加越多、位置各不相同 —— 现场反馈「不成体系、认不出当前在哪一页」
@@ -27,9 +27,9 @@ export type AgentFeatureKey =
  *  必须是函数：`t()` 在模块顶层求值一次的话，切语言不会变。 */
 function features(): { key: AgentFeatureKey; label: string }[] {
   return [
+    // 工作状态（agentd 工作与任务 + 数据面上送 + 身份与证书）：先看它在干什么、通不通。
+    { key: "link", label: t("工作状态", "Work status") },
     { key: "metrics", label: t("主机指标", "Host metrics") },
-    // 链接（数据面上送状态 + 身份与证书）：与主机指标并列的基础链路状态。
-    { key: "link", label: t("链接", "Link") },
     // 关键服务紧跟主机指标：它回答「这台机器在跑什么」，是主机画像的第一层，
     // 也是「该采什么」的上游事实。
     { key: "key-services", label: t("关键服务", "Key services") },

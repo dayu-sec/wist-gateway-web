@@ -824,7 +824,8 @@ function normalizeAgentListEntry(
       payload.instance_id ?? payload.instanceId ?? "",
       `${at}.instanceId`,
     ),
-    hostname: requiredString(payload.hostname ?? "", `${at}.hostname`),
+    // 主机名大小写不敏感，界面统一小写展示。
+    hostname: requiredString(payload.hostname ?? "", `${at}.hostname`).toLowerCase(),
     nodeId: requiredString(
       payload.node_id ?? payload.nodeId ?? "",
       `${at}.nodeId`,
@@ -952,7 +953,7 @@ function normalizeRuntimeStatus(payload: any): AgentRuntimeStatusView {
       payload.node_id ?? payload.nodeId ?? "",
       "agent.nodeId",
     ),
-    hostname: requiredString(payload.hostname ?? "", "agent.hostname"),
+    hostname: requiredString(payload.hostname ?? "", "agent.hostname").toLowerCase(),
     ipAddresses: requiredStringArray(
       payload.ip_addresses ?? payload.ipAddresses ?? [],
       "agent.ipAddresses",
@@ -1062,7 +1063,7 @@ function normalizeRecentOnlineAgent(payload: any): RecentOnlineRegisteredAgent {
       "recentOnlineAgent.instanceId",
     ),
     // 老网关没有这两个字段：回落空串 / 空数组，页面用 agentId 兜底，不把旧响应当坏形状。
-    hostname: typeof payload.hostname === "string" ? payload.hostname : "",
+    hostname: typeof payload.hostname === "string" ? payload.hostname.toLowerCase() : "",
     ipAddresses: requiredStringArray(
       payload.ip_addresses ?? payload.ipAddresses ?? [],
       "recentOnlineAgent.ipAddresses",
@@ -1146,7 +1147,7 @@ function normalizeHostMetrics(payload: any): AgentHostMetrics {
       payload.node_id ?? payload.nodeId ?? "",
       "host.nodeId",
     ),
-    hostname: requiredString(payload.hostname ?? "", "host.hostname"),
+    hostname: requiredString(payload.hostname ?? "", "host.hostname").toLowerCase(),
     ipAddresses: requiredStringArray(
       payload.ip_addresses ?? payload.ipAddresses ?? [],
       "host.ipAddresses",
@@ -1243,7 +1244,7 @@ function normalizeHostMetricsSummary(payload: any): AgentHostMetricsSummary {
       payload.node_id ?? payload.nodeId ?? "",
       "host.nodeId",
     ),
-    hostname: requiredString(payload.hostname ?? "", "host.hostname"),
+    hostname: requiredString(payload.hostname ?? "", "host.hostname").toLowerCase(),
     ipAddresses: requiredStringArray(
       payload.ip_addresses ?? payload.ipAddresses ?? [],
       "host.ipAddresses",
@@ -5389,7 +5390,7 @@ export interface KnowledgeLockReconcileItem {
   family: string;
   fromCatalogVersion: number;
   toCatalogVersion: number;
-  /** `same` | `narrowed` | `expanded` | `failed` */
+  /** `same` | `narrowed` | `expanded` | `retired` | `failed` */
   action: string;
   applied: boolean;
   addedUnits: string[];
@@ -5409,6 +5410,8 @@ export interface KnowledgeLocksReconcileView {
   narrowed: number;
   expanded: number;
   failed: number;
+  /** 采集面已从当前生效目录删除、旧常驻工作退场的数量（预演只报告）。 */
+  retired: number;
   items: KnowledgeLockReconcileItem[];
 }
 
@@ -5758,6 +5761,8 @@ export function normalizeKnowledgeLocksReconcile(
       presentField(record, ["failed"], `${at}.failed`),
       `${at}.failed`,
     ),
+    // 旧网关（< 0.90.2）没有 retired 字段：缺省按 0，不把旧响应当坏形状。
+    retired: optionalFiniteNumber(record.retired) ?? 0,
     items: requiredArray(
       presentField(record, ["items"], `${at}.items`),
       `${at}.items`,

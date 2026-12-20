@@ -207,6 +207,11 @@ export function staleLocks(
   );
 }
 
+/** 锁在**旧版**目录上的工作总数（不把当前生效版本那一组算进去）。 */
+export function staleWorkTotal(locks: KnowledgeLocksView): number {
+  return staleLocks(locks).reduce((sum, entry) => sum + entry.works, 0);
+}
+
 /**
  * 「网关没应答」的提示：**空的 5xx 正文**。
  *
@@ -388,6 +393,12 @@ function actionLabel(action: string): string {
       return t("录入", "Record");
     case "切换":
       return t("切换", "Activate");
+    case "对齐":
+      return t("对齐", "Reconcile");
+    case "更新任务":
+      return t("更新任务", "Update tasks");
+    case "撤回":
+      return t("撤回", "Revoke");
     default:
       return action;
   }

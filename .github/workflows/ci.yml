@@ -188,6 +188,11 @@ jobs:
       - name: Test (family groups)
         run: npm run test:family-groups
 
+      # 单机「链接」页的工作与任务面板：旧目录锁判定、本机任务/一次性任务合并，
+      # 以及按 Agent 对齐（agent_id 过滤）不能被漏掉。
+      - name: Test (agent link work tasks)
+        run: npm run test:agent-link-work
+
       # 「关键服务」页：snake_case → camelCase 归一化、候选/策略的请求路径与方法、
       # 批准写的是策略（scope 转 snake_case）、删除按 policy_id，以及路由/导航/面包屑/README 四处一致。
       - name: Test (key-service page contract)

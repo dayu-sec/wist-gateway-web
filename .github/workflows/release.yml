@@ -111,6 +111,10 @@ jobs:
       - name: Test (agentd version gate)
         run: npm run test:agentd-version
 
+      # 单机「链接」页的工作与任务面板：旧目录锁判定、本机任务/一次性任务合并。
+      - name: Test (agent link work tasks)
+        run: npm run test:agent-link-work
+
   # 2. 构建多架构镜像并推送 ghcr.io。
   docker:
     needs: [verify]

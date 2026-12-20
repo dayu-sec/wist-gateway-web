@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { AgentPageHeader } from "./AgentPageHeader";
 import { SubsystemAgentIdentityPanel } from "./SubsystemAgentIdentityPanel";
 import { SubsystemAgentUplinkStatusPanel } from "./SubsystemAgentUplinkStatusPanel";
+import { SubsystemAgentWorkTasksPanel } from "./SubsystemAgentWorkTasksPanel";
 import { LocalReportStrip } from "./SubsystemAgentWorkView";
 import styles from "./SubsystemAgentLinkPage.module.css";
 
@@ -38,7 +39,7 @@ function loadErrorMessage(error: unknown): string {
 }
 
 /**
- * 单机「链接」页：数据面上送状态 + 身份与证书。
+ * 单机「工作状态」页（路由仍为 `/link`）：agentd 工作与任务 + 数据面上送状态 + 身份与证书。
  *
  * 这两块回答的是「这台机器与控制面/数据面的链路通不通、身份还在不在」—— 与采集授权无关，
  * 所以从授权页拆出来，与「主机指标」并列。
@@ -80,6 +81,17 @@ export function SubsystemAgentLinkPage() {
           revoked={runtime.data?.revoked ?? false}
           loading={runtime.isLoading}
           loadError={loadError}
+        />
+        <SubsystemAgentWorkTasksPanel
+          key={agentId}
+          agentId={agentId}
+          work={work.data ?? null}
+          loading={work.isLoading}
+          loadError={
+            workError && !isRateLimitedError(workError)
+              ? loadErrorMessage(workError)
+              : null
+          }
         />
         {work.isLoading ? (
           <p className={styles.loadingNote} role="status">

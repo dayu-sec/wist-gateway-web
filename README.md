@@ -138,7 +138,7 @@ React Query 缓存里，不会重新拉。
 | `/upgrade/:planId` | 升级计划详情 |
 | `/agents/:agentId/metrics` | 主机指标详情 |
 | `/agents/:agentId/key-services` | 关键服务（这台机器识别出的服务实例；勾选后批量允许/禁止/恢复默认） |
-| `/agents/:agentId/link` | 链接（数据面上送状态 + 身份与证书 + agentd 自报） |
+| `/agents/:agentId/link` | 工作状态（agentd 工作与任务 + 数据面上送状态 + 身份与证书 + agentd 自报） |
 | `/agents/:agentId/work` | 授权（在采什么 / 授权 / 暂停 / 撤回；含调查、处置子 tab） |
 | `/agents/:agentId/log-sources` | 自定义采集目录（目录 + 可选后缀，配置即授权） |
 | `/agents/:agentId/investigations` | 一次性调查（下发只读取证 + 看 wparse 落盘的报告） |

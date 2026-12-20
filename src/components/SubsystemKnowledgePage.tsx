@@ -34,10 +34,10 @@ import {
   knowledgeSourceText,
   knowledgeVersionLabel,
   knowledgeVersionSummary,
-  lockedWorkTotal,
   pickKnowledgeArtifact,
   rollbackTarget,
   staleLocks,
+  staleWorkTotal,
 } from "./knowledgeContent";
 import {
   resolveSourceErrorMessage,
@@ -572,7 +572,7 @@ export function SubsystemKnowledgePage() {
 
                 {/* ② 锁在旧版目录的工作（§8.3）：换版不追改在跑的工作，所以要看得见 */}
                 {locks.data &&
-                (lockedWorkTotal(locks.data) > 0 || reconcileResult) ? (
+                (staleWorkTotal(locks.data) > 0 || reconcileResult) ? (
                   <section
                     className={styles.card}
                     aria-labelledby="knowledge-locks"
@@ -588,24 +588,24 @@ export function SubsystemKnowledgePage() {
                     <div className={styles.lockBody}>
                       <div className={styles.lockTotal}>
                         {locks.data.activeCatalogVersion !== null
-                          ? lockedWorkTotal(locks.data) > 0
+                          ? staleWorkTotal(locks.data) > 0
                             ? t(
                                 "共 {n} 件常驻工作锁在旧版目录上（当前生效目录版本：{version}）",
                                 "{n} standing work items are locked to an older catalog (active catalog version: {version})",
                                 {
-                                  n: lockedWorkTotal(locks.data),
+                                  n: staleWorkTotal(locks.data),
                                   version: locks.data.activeCatalogVersion,
                                 },
                               )
                             : t(
-                                "全部工作都已对齐到当前目录版本（{version}）",
-                                "All work is aligned to the active catalog version ({version})",
+                                "全部工作已是最新（当前目录版本：{version}）",
+                                "All work is up to date (active catalog version: {version})",
                                 { version: locks.data.activeCatalogVersion },
                               )
                           : t(
                               "共 {n} 件常驻工作锁在旧版目录上",
                               "{n} standing work items are locked to an older catalog",
-                              { n: lockedWorkTotal(locks.data) },
+                              { n: staleWorkTotal(locks.data) },
                             )}
                       </div>
                       <ul className={styles.lockList}>
@@ -646,8 +646,8 @@ export function SubsystemKnowledgePage() {
                           {reconcileDryRunning
                             ? t("正在对比…", "Comparing…")
                             : t(
-                                "对齐到当前目录（预演）",
-                                "Reconcile to active catalog (dry run)",
+                                "更新任务（预演）",
+                                "Update tasks (dry run)",
                               )}
                         </button>
                       </div>
@@ -656,22 +656,24 @@ export function SubsystemKnowledgePage() {
                           <div className={styles.lockTotal}>
                             {reconcileResult.dryRun
                               ? t(
-                                  "预演：共 {total} 件旧锁工作 —— 等价 {same} / 收缩 {narrowed} / 需确认 {expanded} / 失败 {failed}",
-                                  "Dry run: {total} works locked to older catalogs — same {same} / narrowed {narrowed} / needs confirmation {expanded} / failed {failed}",
+                                  "预演：共 {total} 件旧目录任务 —— 等价 {same} / 收缩 {narrowed} / 已下线自动退场 {retired} / 需确认 {expanded} / 失败 {failed}",
+                                  "Dry run: {total} tasks on older catalogs — same {same} / narrowed {narrowed} / retired {retired} / needs confirmation {expanded} / failed {failed}",
                                   {
                                     total: reconcileResult.total,
                                     same: reconcileResult.same,
                                     narrowed: reconcileResult.narrowed,
+                                    retired: reconcileResult.retired,
                                     expanded: reconcileResult.expanded,
                                     failed: reconcileResult.failed,
                                   },
                                 )
                               : t(
-                                  "已对齐：共 {total} 件，已应用 {applied} 件；仍需确认 {expanded} / 失败 {failed}",
-                                  "Reconciled: {total} works, {applied} applied; {expanded} need confirmation / {failed} failed",
+                                  "已更新：共 {total} 件，已应用 {applied} 件（含已下线退场 {retired}）；仍需确认 {expanded} / 失败 {failed}",
+                                  "Updated: {total} tasks, {applied} applied (incl. {retired} retired); {expanded} need confirmation / {failed} failed",
                                   {
                                     total: reconcileResult.total,
                                     applied: reconcileResult.applied,
+                                    retired: reconcileResult.retired,
                                     expanded: reconcileResult.expanded,
                                     failed: reconcileResult.failed,
                                   },
@@ -691,8 +693,8 @@ export function SubsystemKnowledgePage() {
                                   {reconcileApplying
                                     ? t("正在应用…", "Applying…")
                                     : t(
-                                        "应用等价/收缩项（{n}）",
-                                        "Apply same/narrowed ({n})",
+                                        "执行更新（{n}）",
+                                        "Apply updates ({n})",
                                         {
                                           n:
                                             reconcileResult.same +
@@ -703,8 +705,8 @@ export function SubsystemKnowledgePage() {
                               ) : (
                                 <span className={styles.lockWorks}>
                                   {t(
-                                    "没有可自动应用项（等价/收缩为 0）",
-                                    "Nothing can be applied automatically (same/narrowed = 0)",
+                                    "没有可自动更新的任务（等价/收缩为 0）",
+                                    "No tasks can be updated automatically (same/narrowed = 0)",
                                   )}
                                 </span>
                               )}
@@ -713,14 +715,16 @@ export function SubsystemKnowledgePage() {
                           {reconcileResult.items.some(
                             (item) =>
                               item.action === "expanded" ||
-                              item.action === "failed",
+                              item.action === "failed" ||
+                              item.action === "retired",
                           ) ? (
                             <ul className={styles.lockList}>
                               {reconcileResult.items
                                 .filter(
                                   (item) =>
                                     item.action === "expanded" ||
-                                    item.action === "failed",
+                                    item.action === "failed" ||
+                                    item.action === "retired",
                                 )
                                 .map((item) => (
                                   <li
@@ -747,11 +751,17 @@ export function SubsystemKnowledgePage() {
                                                 "—",
                                             },
                                           )
-                                        : t(
-                                            "派生失败：{reason}",
-                                            "Derivation failed: {reason}",
-                                            { reason: item.reason ?? "—" },
-                                          )}
+                                        : item.action === "retired"
+                                          ? t(
+                                              "采集面已下线，旧工作自动退场：{reason}",
+                                              "Family retired, stale work retired: {reason}",
+                                              { reason: item.reason ?? "—" },
+                                            )
+                                          : t(
+                                              "派生失败：{reason}",
+                                              "Derivation failed: {reason}",
+                                              { reason: item.reason ?? "—" },
+                                            )}
                                     </span>
                                   </li>
                                 ))}
@@ -761,7 +771,7 @@ export function SubsystemKnowledgePage() {
                       ) : null}
                       {reconcile.isError ? (
                         <div className={styles.errorBanner} role="alert">
-                          {knowledgeActionErrorMessage(reconcile.error, "对齐")}
+                          {knowledgeActionErrorMessage(reconcile.error, "更新任务")}
                         </div>
                       ) : null}
                     </div>
