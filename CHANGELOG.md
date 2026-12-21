@@ -7,7 +7,7 @@
 
 ## [0.75.0-alpha] - 2026-12-21
 
-**Windows 主机指标页：无负载均值时 CPU 卡片与趋势图回落到 CPU 使用率。**
+**Windows 主机指标页回落 CPU 使用率；升级目标按当前版本筛选；任务知识更新范围扩张改显式确认。**
 
 ### 新增
 
@@ -17,11 +17,17 @@
   改为「CPU 使用率」（百分比 + `severityForUsage`）；有负载均值时保持原口径。
 - 主机列表页：CPU 列与行级严重度同样回落 `cpuUsagePercent`；CPU 排序把负载均值与百分比统一折算到
   「8 核等效负载」再比较（与 `severityForLoad` 缺省核数一致）。
+- 升级任务创建页支持按主机当前版本筛选升级目标（展示各版本主机数，跳过已是最新的主机）。
+- 「任务知识更新」范围扩张（expanded）不再自动应用，改为显式「确认范围扩张并更新」入口；
+  Agent 行链接到工作状态页。
+- 已托管包列表只展示最新 10 个版本（在用版本无论新旧保留），摘要提示「只显示最新 N 个」。
 
 ### 测试
 
 - `host-metrics-contract`：详情/列表 `cpu_usage_percent` 归一化、旧网关缺字段保持 `undefined`、
   无 load 时的历史序列归一化。
+- `rollout-contract` 补升级目标版本筛选；`routes-contract` 与 `agent-package-registry-contract`
+  补范围扩张确认与 `visibleManagedPackageRows` 边界。
 
 ## [0.74.0-alpha] - 2026-12-20
 
