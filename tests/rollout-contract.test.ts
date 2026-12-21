@@ -39,7 +39,10 @@ import {
   startOfWeek,
   timeRangeBounds,
 } from "@dayu-sec/wist-web-core/release";
-import { selectUpgradeTargets } from "../src/components/agentUpgradeTargets";
+import {
+  resolveHostVersionFilter,
+  selectUpgradeTargets,
+} from "../src/components/agentUpgradeTargets";
 import { rolloutActionLabel } from "../src/components/rolloutActionNotice";
 
 // 契约测试：管理面「灰度发布计划」（模型 `Control.Rollout` 的列表/创建/批准/推进/查看）。
@@ -775,6 +778,100 @@ assert(
 assert(
   selectUpgradeTargets([]).agentIds.length === 0,
   "空机队给空目标（不是报错）",
+);
+assert(
+  selectUpgradeTargets([]).versionBuckets.length === 0,
+  "空机队不给版本桶（页面不渲染筛选 chips）",
+);
+
+// 目标集合可按主机**当前运行版本**收敛：只升旧版本主机，不把新版本重复升一遍。
+const mixedFleet = [
+  { agentId: "agent-new-1", status: "online", version: "0.73.0" },
+  { agentId: "agent-old-1", status: "online", version: "0.61.3" },
+  { agentId: "agent-new-2", status: "", version: "0.73.0" },
+  { agentId: "agent-old-offline", status: "offline", version: "0.61.3" },
+  { agentId: "agent-unknown", status: "online" },
+];
+const mixedAll = selectUpgradeTargets(mixedFleet);
+assert(
+  mixedAll.agentIds.join(",") ===
+    "agent-new-1,agent-new-2,agent-old-1,agent-unknown",
+  `默认仍选全部在线主机，实际 ${mixedAll.agentIds.join(",")}`,
+);
+assert(
+  mixedAll.versionBuckets
+    .map((bucket) => `${bucket.key}:${bucket.count}`)
+    .join(",") === "0.73.0:2,0.61.3:1,unknown:1",
+  `版本桶只统计在线目标、从新到旧、未知最后，实际 ${JSON.stringify(mixedAll.versionBuckets)}`,
+);
+const oldOnly = selectUpgradeTargets(mixedFleet, "0.61.3");
+assert(
+  oldOnly.agentIds.join(",") === "agent-old-1",
+  `按版本筛选只留该版本的在线主机（离线同版本仍排除），实际 ${oldOnly.agentIds.join(",")}`,
+);
+assert(
+  oldOnly.versionBuckets.length === 3,
+  "筛选后仍返回完整版本桶，供页面渲染切换 chip",
+);
+assert(
+  selectUpgradeTargets(mixedFleet, "unknown").agentIds.join(",") ===
+    "agent-unknown",
+  "未知版本桶也能选（空 version 归一成未知，不混进「全部」的版本键）",
+);
+assert(
+  oldOnly.fleetSize === 5 && oldOnly.offlineCount === 1,
+  "筛选不改变机队台数与离线计数",
+);
+
+// 只存在离线的版本不生成桶（不可作为筛选目标）；版本号两侧空白要归一。
+const edgeFleet = [
+  { agentId: "agent-offline-only", status: "offline", version: "0.50.0" },
+  { agentId: "agent-trimmed", status: "online", version: " 0.73.0 " },
+  { agentId: "agent-old-b", status: "online", version: "0.9.0" },
+  { agentId: "agent-old-a", status: "online", version: "0.47.0" },
+];
+const edgeAll = selectUpgradeTargets(edgeFleet);
+assert(
+  edgeAll.versionBuckets.map((bucket) => bucket.key).join(",") ===
+    "0.73.0,0.47.0,0.9.0",
+  `版本桶按数字段降序、排除离线-only 版本且去空白，实际 ${JSON.stringify(edgeAll.versionBuckets)}`,
+);
+assert(
+  selectUpgradeTargets(edgeFleet, "0.73.0").agentIds.join(",") ===
+    "agent-trimmed",
+  "筛选按归一后的版本键匹配（主机上报带空白也能选中）",
+);
+assert(
+  selectUpgradeTargets(edgeFleet, "0.50.0").agentIds.length === 0,
+  "只有离线主机的版本没有桶，直接按它筛也不能偷偷选中离线机",
+);
+
+// 机队刷新后选中版本桶消失 → 自动回落「全部」；存在的选择保持不动。
+assert(
+  resolveHostVersionFilter(edgeAll.versionBuckets, "0.9.0") === "0.9.0",
+  "仍存在的选中版本保持不变",
+);
+assert(
+  resolveHostVersionFilter(edgeAll.versionBuckets, "0.50.0") === "",
+  "选中版本桶消失后回落到全部（不会留下一个空目标集合）",
+);
+assert(
+  resolveHostVersionFilter(edgeAll.versionBuckets, "") === "",
+  "空串表示全部在线主机",
+);
+
+// 筛选后的目标集合直接驱动阶段切分：单台旧版本主机退化为一阶段，不产生空阶段。
+const oldOne = selectUpgradeTargets(mixedFleet, "0.61.3");
+assert(
+  availablePhaseCounts(oldOne.agentIds.length).join(",") === "1",
+  "单台筛选结果只提供 1 阶段",
+);
+const oldOnePlan = planPhases(oldOne.agentIds, 1);
+assert(
+  oldOnePlan.error === null &&
+    oldOnePlan.phases[0].targetIds.join(",") === "agent-old-1" &&
+    oldOnePlan.phases[0].isFinal,
+  "阶段预览只包含所选版本主机，且单台就是全量而非金丝雀",
 );
 
 // --- 7d. 计划列表只展示最近 N 条（列表接口已按 created_at 倒序） ---------------

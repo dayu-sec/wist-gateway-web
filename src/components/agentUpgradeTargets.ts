@@ -6,19 +6,53 @@
  * 本模块只保留这一页独有的「从机队挑升级目标」。
  */
 
-/** 挑选升级目标只需要这两列。 */
+import {
+  bucketVersions,
+  versionKey,
+  type VersionBucket,
+} from "../lib/agentVersions";
+
+/** 挑选升级目标需要 id、在线状态与当前运行版本。 */
 export interface UpgradeFleetAgent {
   agentId: string;
   status: string;
+  /** 主机当前运行的 agentd 版本；缺省 / 空串归入「未知」桶。 */
+  version?: string;
 }
 
 export interface UpgradeTargetSelection {
-  /** 可升级的 agent_id（排除明确离线的机器，按 id 排序）。 */
+  /** 可升级的 agent_id（排除明确离线的机器；给了版本时再按当前版本收敛，按 id 排序）。 */
   agentIds: string[];
   /** 机队总台数（含离线）。 */
   fleetSize: number;
   /** 被排除的离线台数。 */
   offlineCount: number;
+  /**
+   * 可升级主机（已排除离线）按**当前运行版本**分桶（从新到旧，未知最后）。
+   * 计数跟着在线口径走，所以 chip 上的数字永远等于点进去后的目标台数。
+   */
+  versionBuckets: VersionBucket[];
+}
+
+/** 可升级主机（排除明确离线）。 */
+function eligibleAgents(agents: UpgradeFleetAgent[]): UpgradeFleetAgent[] {
+  return agents.filter((agent) => agent.status !== "offline");
+}
+
+/**
+ * 把选中的主机版本夹到当前机队仍存在的桶：
+ * 空串 = 全部；选中的版本已消失（该版本主机都升级 / 离线了）→ 同样回落到全部。
+ *
+ * 放在这里而不是组件里，是为了把「机队刷新后筛选状态怎么办」这个边界钉成契约。
+ */
+export function resolveHostVersionFilter(
+  versionBuckets: VersionBucket[],
+  selected: string,
+): string {
+  if (selected === "") return "";
+  return versionBuckets.some((bucket) => bucket.key === selected)
+    ? selected
+    : "";
 }
 
 /**
@@ -33,14 +67,18 @@ export interface UpgradeTargetSelection {
  */
 export function selectUpgradeTargets(
   agents: UpgradeFleetAgent[],
+  version = "",
 ): UpgradeTargetSelection {
-  const agentIds = agents
-    .filter((agent) => agent.status !== "offline")
-    .map((agent) => agent.agentId)
-    .sort();
+  const eligible = eligibleAgents(agents);
+  const versionBuckets = bucketVersions(eligible.map((agent) => agent.version));
+  const filtered = version
+    ? eligible.filter((agent) => versionKey(agent.version) === version)
+    : eligible;
+  const agentIds = filtered.map((agent) => agent.agentId).sort();
   return {
     agentIds,
     fleetSize: agents.length,
-    offlineCount: agents.length - agentIds.length,
+    offlineCount: agents.length - eligible.length,
+    versionBuckets,
   };
 }

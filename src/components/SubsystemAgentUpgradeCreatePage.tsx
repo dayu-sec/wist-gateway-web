@@ -19,8 +19,12 @@ import {
   recentVersionOptions,
   versionOptionLabel,
 } from "./agentUpgradePackages";
-import { selectUpgradeTargets } from "./agentUpgradeTargets";
+import {
+  resolveHostVersionFilter,
+  selectUpgradeTargets,
+} from "./agentUpgradeTargets";
 import { platformLabel } from "./agentPackagePlatforms";
+import { UNKNOWN_VERSION } from "../lib/agentVersions";
 import { RateLimitNotice } from "./RateLimitNotice";
 import {
   createErrorMessage,
@@ -43,6 +47,11 @@ function defaultDeadline(): string {
   return toLocalInputValue(new Date(Date.now() + 24 * 60 * 60 * 1000));
 }
 
+/** 主机版本桶的展示文字：未知版本不裸露内部哨兵值。 */
+function hostVersionLabel(key: string): string {
+  return key === UNKNOWN_VERSION ? t("未知", "Unknown") : key;
+}
+
 /** 表单里的 `datetime-local` 值折成紧凑读法（`9/26 22:30`），用于提交前摘要。 */
 function formatDeadlineHint(value: string): string {
   const at = new Date(value);
@@ -55,9 +64,9 @@ function formatDeadlineHint(value: string): string {
  * 新建升级计划页（模型 `Control.Rollout` 的 `CreateRolloutPlan`）。
  *
  * 独立页面：列表页右上角「新建计划」进入这里，创建成功后跳到新计划的详情页。
- * 灰度阶段只让运维选**阶段数**（2/3/4/5），每个阶段的 agent_id 由 `planPhases` 按固定阶梯
- * **自动分配**，不用手填。升级只选**一个版本** —— 每个 Agent 对应平台的制品由网关在派活时
- * 按目标 agent 的平台自动挑好。
+ * 灰度阶段先让运维按**主机当前版本**收敛目标集合（默认全部在线主机），再选**阶段数**
+ * （2/3/4/5）；每个阶段的 agent_id 由 `planPhases` 按固定阶梯**自动分配**，不用手填。
+ * 升级只选**一个版本** —— 每个 Agent 对应平台的制品由网关在派活时按目标 agent 的平台自动挑好。
  */
 export function SubsystemAgentUpgradeCreatePage() {
   const agents = useRegisteredAgents();
@@ -65,19 +74,40 @@ export function SubsystemAgentUpgradeCreatePage() {
   const create = useCreateRolloutPlan();
   const navigate = useNavigate();
 
-  const { agentIds, offlineCount } = useMemo(
-    () => selectUpgradeTargets(agents.data ?? []),
-    [agents.data],
-  );
-
   // ── 表单状态 ────────────────────────────────────────────────────────────
   const [selectedVersion, setSelectedVersion] = useState("");
+  // 空串 = 全部在线主机；否则按主机**当前运行版本**收敛目标集合。
+  const [selectedHostVersion, setSelectedHostVersion] = useState("");
   const [allowDowngrade, setAllowDowngrade] = useState(false);
   const [deadline, setDeadline] = useState(defaultDeadline);
   const [timeoutSeconds, setTimeoutSeconds] = useState("600");
   const [batchSize, setBatchSize] = useState("0");
   const [phaseCount, setPhaseCount] = useState(3);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // 升级目标：先排离线，再按当前版本收敛（默认全部在线主机）。
+  const allTargets = useMemo(
+    () => selectUpgradeTargets(agents.data ?? []),
+    [agents.data],
+  );
+  const versionBuckets = allTargets.versionBuckets;
+  // 机队刷新后选中版本可能消失（该版本主机都升上去了 / 离线了）—— 自动回落到「全部」。
+  const activeHostVersion = resolveHostVersionFilter(
+    versionBuckets,
+    selectedHostVersion,
+  );
+  useEffect(() => {
+    if (activeHostVersion !== selectedHostVersion) {
+      setSelectedHostVersion(activeHostVersion);
+    }
+  }, [activeHostVersion, selectedHostVersion]);
+  const { agentIds, offlineCount } = useMemo(
+    () =>
+      activeHostVersion
+        ? selectUpgradeTargets(agents.data ?? [], activeHostVersion)
+        : allTargets,
+    [agents.data, activeHostVersion, allTargets],
+  );
 
   const installPackages = packages.data ?? [];
   // 目标版本只摆最近录入的 3 个（历史已按 created_at 倒序），用 tab 选择块呈现。
@@ -403,11 +433,71 @@ export function SubsystemAgentUpgradeCreatePage() {
               </h3>
               <span className={styles.sectionNote}>
                 {t(
-                  "选阶段数即可 —— 按 1 台 → 10% → 30% → 70% → 全量的阶梯自动分配 Agent，无需手填",
-                  "Just pick the number of phases — agents are assigned automatically along the 1 → 10% → 30% → 70% → full ladder; nothing to fill in by hand",
+                  "先按主机当前版本选目标（默认全部在线主机），再选阶段数 —— 按 1 台 → 10% → 30% → 70% → 全量的阶梯自动分配 Agent",
+                  "Narrow the targets by current host version (all online hosts by default), then pick the number of phases — agents are assigned automatically along the 1 → 10% → 30% → 70% → full ladder",
                 )}
               </span>
             </div>
+
+            {agents.data && versionBuckets.length > 0 ? (
+              <div className={styles.hostVersionRow}>
+                <span className={styles.hostVersionLabel}>
+                  {t("主机版本", "Host version")}
+                </span>
+                {versionBuckets.length > 1 ? (
+                  <div
+                    className={styles.hostVersionTabs}
+                    role="group"
+                    aria-label={t(
+                      "按主机当前版本筛选升级目标",
+                      "Filter upgrade targets by current host version",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      className={
+                        activeHostVersion === ""
+                          ? styles.hostVersionTabActive
+                          : styles.hostVersionTab
+                      }
+                      aria-pressed={activeHostVersion === ""}
+                      onClick={() => setSelectedHostVersion("")}
+                    >
+                      {t("全部版本", "All versions")}
+                      <span className={styles.hostVersionCount}>
+                        {allTargets.agentIds.length}
+                      </span>
+                    </button>
+                    {versionBuckets.map((bucket) => (
+                      <button
+                        key={bucket.key}
+                        type="button"
+                        className={
+                          activeHostVersion === bucket.key
+                            ? styles.hostVersionTabActive
+                            : styles.hostVersionTab
+                        }
+                        aria-pressed={activeHostVersion === bucket.key}
+                        onClick={() => setSelectedHostVersion(bucket.key)}
+                      >
+                        {hostVersionLabel(bucket.key)}
+                        <span className={styles.hostVersionCount}>
+                          {bucket.count}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <span className={styles.hostVersionOnly}>
+                    {t(
+                      "全部在线主机运行 {version}",
+                      "All online hosts run {version}",
+                      { version: hostVersionLabel(versionBuckets[0].key) },
+                    )}
+                  </span>
+                )}
+              </div>
+            ) : null}
 
             {phaseCounts.length > 0 ? (
               <div

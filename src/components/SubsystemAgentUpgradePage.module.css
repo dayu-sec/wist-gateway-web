@@ -791,6 +791,80 @@
 
 /* ---------- 灰度阶段：选阶段数 + 自动分配预览 ---------- */
 
+/* 目标主机版本筛选（与机队页的版本 chip 同款）：值可能很多且随上报变化，
+   做成不套容器的描边 chip。 */
+.hostVersionRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hostVersionLabel {
+  color: var(--text-4);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.hostVersionTabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hostVersionTab,
+.hostVersionTabActive {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.hostVersionTab:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.hostVersionTabActive {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.hostVersionTab:focus-visible,
+.hostVersionTabActive:focus-visible {
+  box-shadow: var(--ring);
+  outline: none;
+}
+
+.hostVersionCount {
+  color: inherit;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.hostVersionOnly {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
 .countTabs {
   display: inline-flex;
   align-self: flex-start;
