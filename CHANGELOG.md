@@ -5,6 +5,24 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.75.0-alpha] - 2026-12-21
+
+**Windows 主机指标页：无负载均值时 CPU 卡片与趋势图回落到 CPU 使用率。**
+
+### 新增
+
+- `AgentHostMetrics` / `AgentHostMetricsSummary` 归一化新增 `cpuUsagePercent`（0–100，来自网关
+  `cpu_usage_percent`）；详情历史补 `cpuUsagePercent` 序列。
+- 主机指标页：`loadAverage1m` 缺省（Windows 无 load average）且有 `cpuUsagePercent` 时，CPU 卡片与趋势图
+  改为「CPU 使用率」（百分比 + `severityForUsage`）；有负载均值时保持原口径。
+- 主机列表页：CPU 列与行级严重度同样回落 `cpuUsagePercent`；CPU 排序把负载均值与百分比统一折算到
+  「8 核等效负载」再比较（与 `severityForLoad` 缺省核数一致）。
+
+### 测试
+
+- `host-metrics-contract`：详情/列表 `cpu_usage_percent` 归一化、旧网关缺字段保持 `undefined`、
+  无 load 时的历史序列归一化。
+
 ## [0.74.0-alpha] - 2026-12-20
 
 **安装页新增 Windows 安装命令；安装包录入支持 Windows 槽位（配套 `wist-gateway 0.93.0-alpha`）。**

@@ -49,6 +49,7 @@ function detailPayload(overrides: Record<string, unknown> = {}) {
     agent_id: "agent-1",
     ...IDENTITY,
     load_average_1m: 1.5,
+    cpu_usage_percent: 42,
     memory_total_kb: 1024,
     memory_available_kb: 512,
     filesystems: [
@@ -69,6 +70,7 @@ function summaryPayload(overrides: Record<string, unknown> = {}) {
     agent_id: "agent-1",
     ...IDENTITY,
     load_average_1m: 1.5,
+    cpu_usage_percent: 42,
     memory_total_kb: 1024,
     memory_available_kb: 512,
     disk_usage_percent: 42,
@@ -114,6 +116,12 @@ if (JSON.stringify(detail.ipAddresses) !== ips) {
 if (detail.loadAverage1m !== 1.5 || detail.memoryTotalKb !== 1024) {
   throw new Error("metric readings must survive normalization");
 }
+// Windows 没有 load average：CPU 使用率（system_cpu_usage_ratio × 100）是页面的回落值。
+if (detail.cpuUsagePercent !== 42) {
+  throw new Error(
+    `cpu_usage_percent was not normalized, got ${JSON.stringify(detail.cpuUsagePercent)}`,
+  );
+}
 if (
   detail.filesystems?.length !== 1 ||
   detail.filesystems[0].mount !== "/var" ||
@@ -130,6 +138,27 @@ const loweredDetail = await fetchAgentHostMetrics("agent-1");
 if (loweredDetail.hostname !== "macbook-pro-2.local") {
   throw new Error(
     `host metrics hostname must be lower-cased, got ${JSON.stringify(loweredDetail.hostname)}`,
+  );
+}
+
+// --- Windows：无 load average，历史序列改读 cpu_usage_percent --------------------
+responder = () =>
+  Response.json(
+    detailPayload({
+      load_average_1m: undefined,
+      history: { cpu_usage_percent: [[100, 40], [130, 42]] },
+    }),
+  );
+const cpuOnly = await fetchAgentHostMetrics("agent-1");
+if (cpuOnly.loadAverage1m !== undefined) {
+  throw new Error("absent load_average_1m must stay undefined for Windows hosts");
+}
+if (
+  cpuOnly.history?.cpuUsagePercent.length !== 2 ||
+  cpuOnly.history.cpuUsagePercent[1][1] !== 42
+) {
+  throw new Error(
+    `history cpu_usage_percent was not normalized, got ${JSON.stringify(cpuOnly.history?.cpuUsagePercent)}`,
   );
 }
 
@@ -195,6 +224,11 @@ if (
 if (JSON.stringify(rows[1].ipAddresses) !== ips) {
   throw new Error("list row ip_addresses was not normalized");
 }
+if (rows[0].cpuUsagePercent !== 42) {
+  throw new Error(
+    `list row cpu_usage_percent was not normalized, got ${JSON.stringify(rows[0].cpuUsagePercent)}`,
+  );
+}
 
 // --- 旧网关缺身份键 → 空串 / 空数组，不抛错（页面回退显示） -------------------
 responder = () => Response.json({ agent_id: "agent-1", load_average_1m: 1.5 });
@@ -208,6 +242,9 @@ if (!Array.isArray(legacy.ipAddresses) || legacy.ipAddresses.length !== 0) {
 if (legacy.filesystems !== undefined) {
   throw new Error("absent filesystems must stay undefined for old gateways");
 }
+if (legacy.cpuUsagePercent !== undefined) {
+  throw new Error("absent cpu_usage_percent must stay undefined for old gateways");
+}
 
 responder = () => Response.json([{ agent_id: "agent-1", load_average_1m: 1.5 }]);
 const legacyRows = await fetchAllAgentsHostMetrics();
@@ -219,6 +256,9 @@ if (
   legacyRows[0].maxFilesystemUsageMount !== undefined
 ) {
   throw new Error("absent max filesystem usage/mount must stay undefined");
+}
+if (legacyRows[0].cpuUsagePercent !== undefined) {
+  throw new Error("absent cpu_usage_percent on a list row must stay undefined");
 }
 
 // --- 404 未知 Agent：正文要落到 ApiError.detail -----------------------------

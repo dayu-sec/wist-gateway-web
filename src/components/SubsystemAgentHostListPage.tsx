@@ -29,6 +29,8 @@ interface HostRow {
   ipAddresses: string[];
   addresses: AddressSummary;
   loadAverage1m?: number;
+  /** 整机 CPU 使用率（0–100）；Windows 无负载均值时列表用它。 */
+  cpuUsagePercent?: number;
   memoryTotalKb?: number;
   memoryAvailableKb?: number;
   diskUsagePercent?: number;
@@ -122,7 +124,9 @@ export function SubsystemAgentHostListPage({}: SubsystemAgentHostListPageProps) 
         severity: worst(
           severityForUsage(memoryUsagePercent),
           severityForUsage(diskWorstUsagePercent),
-          severityForLoad(host.loadAverage1m),
+          host.loadAverage1m !== undefined
+            ? severityForLoad(host.loadAverage1m)
+            : severityForUsage(host.cpuUsagePercent),
         ),
       };
     });
@@ -173,7 +177,12 @@ export function SubsystemAgentHostListPage({}: SubsystemAgentHostListPageProps) 
       const pick = (row: HostRow): number | string => {
         switch (sortKey) {
           case "cpu":
-            return row.loadAverage1m ?? -1;
+            // 负载均值与 CPU 百分比是两种口径：统一折算到「默认 8 核下的等效负载」再排，
+            // 与 severityForLoad 的缺核数基准一致，否则 Windows（0–100）与 Unix（0–n）混排失真。
+            if (row.loadAverage1m !== undefined) return row.loadAverage1m / 8;
+            if (row.cpuUsagePercent !== undefined)
+              return (row.cpuUsagePercent / 100) * 8;
+            return -1;
           case "memory":
             return row.memoryUsagePercent ?? -1;
           case "disk":
@@ -421,11 +430,19 @@ export function SubsystemAgentHostListPage({}: SubsystemAgentHostListPageProps) 
                       </span>
                     </td>
                     <td className={styles.tdMetric}>
-                      <MetricBar
-                        percent={undefined}
-                        value={formatNumber(row.loadAverage1m)}
-                        severity={severityForLoad(row.loadAverage1m)}
-                      />
+                      {row.loadAverage1m !== undefined ? (
+                        <MetricBar
+                          percent={undefined}
+                          value={formatNumber(row.loadAverage1m)}
+                          severity={severityForLoad(row.loadAverage1m)}
+                        />
+                      ) : (
+                        <MetricBar
+                          percent={row.cpuUsagePercent}
+                          value={formatPercent(row.cpuUsagePercent)}
+                          severity={severityForUsage(row.cpuUsagePercent)}
+                        />
+                      )}
                     </td>
                     <td className={styles.tdMetric}>
                       <MetricBar

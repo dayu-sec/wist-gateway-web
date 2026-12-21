@@ -286,6 +286,8 @@ export interface AgentHostMetrics {
   loadAverage1m?: number;
   loadAverage5m?: number;
   loadAverage15m?: number;
+  /** 整机 CPU 使用率（0–100）；Windows 无负载均值时页面用它。 */
+  cpuUsagePercent?: number;
   uptimeSeconds?: number;
   memoryTotalKb?: number;
   memoryAvailableKb?: number;
@@ -309,6 +311,7 @@ export interface AgentHostMetricsHistory {
   loadAverage1m: [number, number][];
   loadAverage5m: [number, number][];
   loadAverage15m: [number, number][];
+  cpuUsagePercent: [number, number][];
   memoryTotalKb: [number, number][];
   memoryAvailableKb: [number, number][];
   diskUsagePercent: [number, number][];
@@ -321,6 +324,8 @@ export interface AgentHostMetricsSummary {
   hostname: string;
   ipAddresses: string[];
   loadAverage1m?: number;
+  /** 整机 CPU 使用率（0–100）；Windows 无负载均值时列表用它。 */
+  cpuUsagePercent?: number;
   memoryTotalKb?: number;
   memoryAvailableKb?: number;
   diskUsagePercent?: number;
@@ -1169,6 +1174,7 @@ function normalizeHostMetrics(payload: any): AgentHostMetrics {
     loadAverage1m: payload.load_average_1m ?? payload.loadAverage1m,
     loadAverage5m: payload.load_average_5m ?? payload.loadAverage5m,
     loadAverage15m: payload.load_average_15m ?? payload.loadAverage15m,
+    cpuUsagePercent: payload.cpu_usage_percent ?? payload.cpuUsagePercent,
     uptimeSeconds: payload.uptime_seconds ?? payload.uptimeSeconds,
     memoryTotalKb: payload.memory_total_kb ?? payload.memoryTotalKb,
     memoryAvailableKb: payload.memory_available_kb ?? payload.memoryAvailableKb,
@@ -1218,6 +1224,9 @@ function normalizeHostMetricsHistory(payload: any): AgentHostMetricsHistory {
     loadAverage15m: normalizeSeries(
       payload.load_average_15m ?? payload.loadAverage15m,
     ),
+    cpuUsagePercent: normalizeSeries(
+      payload.cpu_usage_percent ?? payload.cpuUsagePercent,
+    ),
     memoryTotalKb: normalizeSeries(
       payload.memory_total_kb ?? payload.memoryTotalKb,
     ),
@@ -1264,6 +1273,7 @@ function normalizeHostMetricsSummary(payload: any): AgentHostMetricsSummary {
       "host.ipAddresses",
     ),
     loadAverage1m: payload.load_average_1m ?? payload.loadAverage1m,
+    cpuUsagePercent: payload.cpu_usage_percent ?? payload.cpuUsagePercent,
     memoryTotalKb: payload.memory_total_kb ?? payload.memoryTotalKb,
     memoryAvailableKb: payload.memory_available_kb ?? payload.memoryAvailableKb,
     diskUsagePercent: payload.disk_usage_percent ?? payload.diskUsagePercent,

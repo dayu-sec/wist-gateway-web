@@ -75,9 +75,20 @@ export function SubsystemAgentHostMetricsPage({}: SubsystemAgentHostMetricsPageP
       : undefined;
 
   const currentLoad = data?.loadAverage1m;
+  const cpuUsagePercent = data?.cpuUsagePercent;
+  // 负载均值是 unix 语义，Windows 没有：回落到整机 CPU 使用率（0–100，来自 system_cpu_usage_ratio）。
+  const cpuByPercent = currentLoad === undefined && cpuUsagePercent !== undefined;
   const memorySeverity = severityForUsage(memoryUsagePercent);
-  const loadSeverity = severityForLoad(currentLoad);
-  const span = describeSpan(data?.history?.loadAverage1m);
+  const cpuSeverity = cpuByPercent
+    ? severityForUsage(cpuUsagePercent)
+    : severityForLoad(currentLoad);
+  const span = describeSpan(
+    data?.history?.loadAverage1m?.length
+      ? data.history.loadAverage1m
+      : data?.history?.cpuUsagePercent?.length
+        ? data.history.cpuUsagePercent
+        : data?.history?.memoryAvailableKb,
+  );
   // 最紧张的挂载点排前面；旧网关没有 filesystems 时为空。
   const filesystems = useMemo(
     () =>
@@ -146,31 +157,54 @@ export function SubsystemAgentHostMetricsPage({}: SubsystemAgentHostMetricsPageP
       ) : (
         <section className={styles.tiles}>
           <article className={styles.tile}>
-            <h2 className={styles.tileTitle}>{t("CPU 负载", "CPU load")}</h2>
-            <p className={`${styles.tileValue} ${severityClass(loadSeverity)}`}>
-              {formatNumber(currentLoad)}
+            <h2 className={styles.tileTitle}>
+              {cpuByPercent
+                ? t("CPU 使用率", "CPU usage")
+                : t("CPU 负载", "CPU load")}
+            </h2>
+            <p className={`${styles.tileValue} ${severityClass(cpuSeverity)}`}>
+              {cpuByPercent
+                ? formatPercent(cpuUsagePercent)
+                : formatNumber(currentLoad)}
             </p>
             <div className={styles.tileCaptionGroup}>
               <span className={styles.tileCaption}>
-                {t(
-                  "当前分级：{level}（1 分钟）",
-                  "Current level: {level} (1 min)",
-                  {
-                    level: SEVERITY_LABEL[loadSeverity],
-                  },
-                )}
+                {cpuByPercent
+                  ? t(
+                      "当前分级：{level}（CPU 使用率）",
+                      "Current level: {level} (CPU usage)",
+                      {
+                        level: SEVERITY_LABEL[cpuSeverity],
+                      },
+                    )
+                  : t(
+                      "当前分级：{level}（1 分钟）",
+                      "Current level: {level} (1 min)",
+                      {
+                        level: SEVERITY_LABEL[cpuSeverity],
+                      },
+                    )}
               </span>
             </div>
             <div className={styles.barSpacer} aria-hidden="true" />
             <dl className={styles.subList}>
-              <div className={styles.subRow}>
-                <dt>{t("5 分钟", "5 min")}</dt>
-                <dd>{formatNumber(data?.loadAverage5m)}</dd>
-              </div>
-              <div className={styles.subRow}>
-                <dt>{t("15 分钟", "15 min")}</dt>
-                <dd>{formatNumber(data?.loadAverage15m)}</dd>
-              </div>
+              {cpuByPercent ? (
+                <div className={styles.subRow}>
+                  <dt>{t("口径", "Source")}</dt>
+                  <dd>{t("整机使用率", "Host utilization")}</dd>
+                </div>
+              ) : (
+                <>
+                  <div className={styles.subRow}>
+                    <dt>{t("5 分钟", "5 min")}</dt>
+                    <dd>{formatNumber(data?.loadAverage5m)}</dd>
+                  </div>
+                  <div className={styles.subRow}>
+                    <dt>{t("15 分钟", "15 min")}</dt>
+                    <dd>{formatNumber(data?.loadAverage15m)}</dd>
+                  </div>
+                </>
+              )}
             </dl>
           </article>
 
@@ -359,28 +393,43 @@ export function SubsystemAgentHostMetricsPage({}: SubsystemAgentHostMetricsPageP
 
           <article className={styles.trendCard}>
             <h3 className={styles.trendCardTitle}>
-              {t("CPU 负载", "CPU load")}
+              {cpuByPercent
+                ? t("CPU 使用率", "CPU usage")
+                : t("CPU 负载", "CPU load")}
             </h3>
-            <TrendChart
-              series={[
-                {
-                  name: t("1 分钟", "1 min"),
-                  color: "var(--series-1)",
-                  points: data.history.loadAverage1m,
-                },
-                {
-                  name: t("5 分钟", "5 min"),
-                  color: "var(--series-2)",
-                  points: data.history.loadAverage5m,
-                },
-                {
-                  name: t("15 分钟", "15 min"),
-                  color: "var(--series-3)",
-                  points: data.history.loadAverage15m,
-                },
-              ]}
-              valueFormatter={(value) => value.toFixed(2)}
-            />
+            {cpuByPercent ? (
+              <TrendChart
+                series={[
+                  {
+                    name: t("使用率", "Usage"),
+                    color: "var(--series-1)",
+                    points: data.history.cpuUsagePercent,
+                  },
+                ]}
+                valueFormatter={(value) => `${value.toFixed(1)}%`}
+              />
+            ) : (
+              <TrendChart
+                series={[
+                  {
+                    name: t("1 分钟", "1 min"),
+                    color: "var(--series-1)",
+                    points: data.history.loadAverage1m,
+                  },
+                  {
+                    name: t("5 分钟", "5 min"),
+                    color: "var(--series-2)",
+                    points: data.history.loadAverage5m,
+                  },
+                  {
+                    name: t("15 分钟", "15 min"),
+                    color: "var(--series-3)",
+                    points: data.history.loadAverage15m,
+                  },
+                ]}
+                valueFormatter={(value) => value.toFixed(2)}
+              />
+            )}
           </article>
 
           <div className={styles.trendGrid}>
