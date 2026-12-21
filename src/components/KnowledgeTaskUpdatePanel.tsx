@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import type { KnowledgeLocksReconcileView } from "../api";
 import {
   useAgentWorks,
@@ -53,6 +54,7 @@ export function KnowledgeTaskUpdatePanel() {
   const [result, setResult] = useState<KnowledgeLocksReconcileView | null>(
     null,
   );
+  const [resultAllowExpand, setResultAllowExpand] = useState(false);
 
   const agents = useMemo(
     () =>
@@ -109,10 +111,15 @@ export function KnowledgeTaskUpdatePanel() {
     [result],
   );
 
-  function runUpdate() {
+  function runUpdate(allowExpand: boolean) {
     reconcile.mutate(
-      { dryRun: false, allowExpand: false },
-      { onSuccess: (view) => setResult(view) },
+      { dryRun: false, allowExpand },
+      {
+        onSuccess: (view) => {
+          setResult(view);
+          setResultAllowExpand(allowExpand);
+        },
+      },
     );
   }
 
@@ -191,7 +198,7 @@ export function KnowledgeTaskUpdatePanel() {
             <button
               type="button"
               className={styles.primaryButton}
-              onClick={runUpdate}
+              onClick={() => runUpdate(false)}
               disabled={reconcile.isPending || staleTotal === 0}
             >
               {applying
@@ -202,7 +209,9 @@ export function KnowledgeTaskUpdatePanel() {
                     })
                   : t("更新全部任务", "Update all tasks")}
             </button>
-            {result && !result.dryRun ? (
+            {result &&
+            !result.dryRun &&
+            (resultAllowExpand || result.expanded === 0) ? (
               <span className={styles.okText}>
                 {t(
                   "已完成本次任务知识更新。",
@@ -215,25 +224,62 @@ export function KnowledgeTaskUpdatePanel() {
           {result ? (
             <div className={styles.result} role="status">
               <div className={styles.resultSummary}>
-                {t(
-                  "已更新：共 {total} 件，已应用 {applied} 件（含已下线退场 {retired}）；仍需确认 {expanded} / 失败 {failed}",
-                  "Updated: {total} tasks, {applied} applied (incl. {retired} retired); {expanded} need confirmation / {failed} failed",
-                  {
-                    total: result.total,
-                    applied: result.applied,
-                    retired: result.retired,
-                    expanded: result.expanded,
-                    failed: result.failed,
-                  },
-                )}
+                {resultAllowExpand
+                  ? t(
+                      "已更新：共 {total} 件，已应用 {applied} 件（含范围扩张 {expanded} / 已下线退场 {retired}）；失败 {failed}",
+                      "Updated: {total} tasks, {applied} applied (incl. {expanded} expanded / {retired} retired); {failed} failed",
+                      {
+                        total: result.total,
+                        applied: result.applied,
+                        expanded: result.expanded,
+                        retired: result.retired,
+                        failed: result.failed,
+                      },
+                    )
+                  : t(
+                      "已更新：共 {total} 件，已应用 {applied} 件（含已下线退场 {retired}）；仍需确认 {expanded} / 失败 {failed}",
+                      "Updated: {total} tasks, {applied} applied (incl. {retired} retired); {expanded} need confirmation / {failed} failed",
+                      {
+                        total: result.total,
+                        applied: result.applied,
+                        retired: result.retired,
+                        expanded: result.expanded,
+                        failed: result.failed,
+                      },
+                    )}
               </div>
 
-              {result.applied === 0 &&
-              (result.expanded > 0 || result.failed > 0) ? (
+              {!resultAllowExpand && result.expanded > 0 ? (
+                <div className={styles.expandConfirm} role="alert">
+                  <span className={styles.expandConfirmText}>
+                    {t(
+                      "仍有 {n} 件任务属于采集范围扩张（新增/变更单元），按策略默认保留旧锁，所以上面的旧目录偏离不会消失。确认后会将这些任务一并更新到当前目录。",
+                      "{n} tasks still expand the collection scope (added/changed units) and keep their old catalog lock by policy, so the older-catalog deviations above remain. Confirm to update them to the active catalog as well.",
+                      { n: result.expanded },
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.warnButton}
+                    onClick={() => runUpdate(true)}
+                    disabled={reconcile.isPending}
+                  >
+                    {applying
+                      ? t("正在更新…", "Updating…")
+                      : t(
+                          "确认范围扩张并更新（{n}）",
+                          "Confirm scope expansions and update ({n})",
+                          { n: result.expanded },
+                        )}
+                  </button>
+                </div>
+              ) : null}
+
+              {result.applied === 0 && result.failed > 0 ? (
                 <p className={styles.muted}>
                   {t(
-                    "没有可自动更新的项：范围扩张需人工确认，失败项需先补齐事实或修正配置。",
-                    "Nothing can be updated automatically: scope expansions need manual confirmation, and failed items need missing facts or a configuration fix first.",
+                    "失败项需先补齐事实或修正配置后再重试。",
+                    "Failed items need missing facts or a configuration fix before retrying.",
                   )}
                 </p>
               ) : null}
@@ -359,7 +405,16 @@ export function KnowledgeTaskUpdatePanel() {
                   }
                   return (
                     <li key={agent.agentId} className={styles.agentRow}>
-                      <span className={styles.agentName}>{label}</span>
+                      <Link
+                        className={styles.agentName}
+                        to={`/agents/${encodeURIComponent(agent.agentId)}/link`}
+                        title={t(
+                          "打开该 Agent 的工作状态页查看与处理偏离",
+                          "Open this agent's work status page to view and handle deviations",
+                        )}
+                      >
+                        {label}
+                      </Link>
                       {error ? (
                         <span className={styles.agentError}>
                           {knowledgeLoadErrorMessage(error)}
@@ -386,16 +441,28 @@ export function KnowledgeTaskUpdatePanel() {
                             })}
                           </span>
                           {summary && summary.deviationCount > 0 ? (
-                            <span
-                              className={`${styles.badge} ${styles.badgeWarn}`}
-                            >
-                              {t("偏离 {n}", "{n} deviated", {
-                                n: summary.deviationCount,
-                              })}
-                              {reasons.length > 0
-                                ? `（${reasons.join(" · ")}）`
-                                : ""}
-                            </span>
+                            <>
+                              <span
+                                className={`${styles.badge} ${styles.badgeWarn}`}
+                                title={t(
+                                  "旧目录项可用上方「更新全部任务」批量处理；其余偏离需到该 Agent 工作状态页查看。",
+                                  "Older-catalog items can be handled in bulk with “Update all tasks” above; other deviations must be viewed on the agent's work status page.",
+                                )}
+                              >
+                                {t("偏离 {n}", "{n} deviated", {
+                                  n: summary.deviationCount,
+                                })}
+                                {reasons.length > 0
+                                  ? `（${reasons.join(" · ")}）`
+                                  : ""}
+                              </span>
+                              <Link
+                                className={styles.handleLink}
+                                to={`/agents/${encodeURIComponent(agent.agentId)}/link`}
+                              >
+                                {t("去处理 →", "Handle →")}
+                              </Link>
+                            </>
                           ) : (
                             <span
                               className={`${styles.badge} ${styles.badgeOk}`}

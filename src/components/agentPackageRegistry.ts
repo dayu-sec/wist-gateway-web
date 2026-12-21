@@ -119,6 +119,27 @@ export function activePackageCount(rows: readonly ManagedPackageRow[]): number {
   return rows.filter((row) => row.status !== "archived").length;
 }
 
+/** 「已托管包」表最多展示的版本行数（默认只放出最新 10 个）。 */
+export const PACKAGE_LIST_LIMIT = 10;
+
+/**
+ * 「已托管包」表要渲染的行：最多 `limit` 个版本，按最近录入时间倒序。
+ *
+ * 在用的版本（live / partial）无论新旧都要保留：它是本机当前分发口径，
+ * 隐藏了会让「在用 N 个」的数与列表对不上，也看不到当前跑的是哪一版。
+ * 所以在用行先占位，再用最新录入的归档行补满上限。
+ */
+export function visibleManagedPackageRows(
+  rows: readonly ManagedPackageRow[],
+  limit: number = PACKAGE_LIST_LIMIT,
+): ManagedPackageRow[] {
+  if (rows.length <= limit) return rows.slice();
+  const pinned = rows.filter((row) => row.status !== "archived");
+  const pinnedVersions = new Set(pinned.map((row) => row.version));
+  const rest = rows.filter((row) => !pinnedVersions.has(row.version));
+  return [...pinned, ...rest].slice(0, limit);
+}
+
 /**
  * 当前分发**还缺**哪些平台 —— 这些平台上新签发的安装命令会明确报错（不会默默给旧的）。
  * 传给它的平台清单用 `AGENTD_PLATFORMS`（顺序即展示顺序）。

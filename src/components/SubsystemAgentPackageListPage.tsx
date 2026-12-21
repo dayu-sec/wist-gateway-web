@@ -8,9 +8,11 @@ import {
 import { t } from "../i18n";
 import { AGENTD_PLATFORMS, platformLabel } from "./agentPackagePlatforms";
 import {
+  PACKAGE_LIST_LIMIT,
   activePackageCount,
   managedPackageRows,
   missingPlatforms,
+  visibleManagedPackageRows,
   type ManagedPackageStatus,
 } from "./agentPackageRegistry";
 import { CompatibilityBadge, CompatibilityDetail } from "./Compatibility";
@@ -71,6 +73,7 @@ export function SubsystemAgentPackageListPage() {
   const current = installPackage.data?.packages ?? [];
   const history = packages.data ?? [];
   const rows = managedPackageRows(history, current);
+  const visibleRows = visibleManagedPackageRows(rows);
   const missing = missingPlatforms(current, AGENTD_PLATFORMS);
   const loading = installPackage.isLoading || packages.isLoading;
   const error = installPackage.isError
@@ -119,7 +122,14 @@ export function SubsystemAgentPackageListPage() {
                       n: rows.length,
                       m: activePackageCount(rows),
                     },
-                  )
+                  )+
+                  (rows.length > PACKAGE_LIST_LIMIT
+                    ? t(
+                        " 只显示最新 {limit} 个。",
+                        " Showing newest {limit}.",
+                        { limit: PACKAGE_LIST_LIMIT },
+                      )
+                    : "")
                 : approverPackages.isLoading
                   ? t("正在读取…", "Loading…")
                   : t("共 {n} 个平台。", "{n} platform(s).", {
@@ -192,7 +202,7 @@ export function SubsystemAgentPackageListPage() {
                   <span>{t("兼容性", "Compatibility")}</span>
                   <span>{t("录入时间", "Recorded at")}</span>
                 </div>
-                {rows.map((row) => (
+                {visibleRows.map((row) => (
                   <Fragment key={row.version}>
                     <div className={styles.registryRow}>
                       <strong className={styles.registryComponent}>

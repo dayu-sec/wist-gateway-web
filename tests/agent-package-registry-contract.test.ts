@@ -3,10 +3,12 @@ import type {
   InstallPackageView,
 } from "../src/api/admin";
 import {
+  PACKAGE_LIST_LIMIT,
   activePackageCount,
   inUseVersionOptions,
   managedPackageRows,
   missingPlatforms,
+  visibleManagedPackageRows,
 } from "../src/components/agentPackageRegistry";
 import { AGENTD_PLATFORMS, platformLabel } from "../src/components/agentPackagePlatforms";
 
@@ -160,6 +162,41 @@ assert(noArch[0].status === "archived", "没有在用记录 → archived");
 // --- 版本读不出：归到「—」而不是消失 ---
 const noVersion = managedPackageRows([pkg({ packageId: "no-version", version: "" })], []);
 assert(noVersion[0].version === "—", "读不出版本时显示 —");
+
+// --- 「已托管包」只显示最新 10 个；在用版本无论新旧都保留 ---
+const manyVersions = Array.from({ length: 15 }, (_, index) =>
+  pkg({
+    packageId: `p-${index}`,
+    version: `0.${index}.0-alpha`,
+    createdAt: `2026-10-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
+    packageSha256: `sha256:${String(index).padStart(64, "0")}`,
+  }),
+);
+const manyRows = managedPackageRows(manyVersions, []);
+assert(manyRows.length === 15, "15 个版本先要派生 15 行");
+const limited = visibleManagedPackageRows(manyRows);
+assert(
+  limited.length === PACKAGE_LIST_LIMIT,
+  `有 ${manyRows.length} 个版本时只放出 ${PACKAGE_LIST_LIMIT} 行`,
+);
+assert(
+  limited.map((row) => row.version).join(",") ===
+    Array.from({ length: 10 }, (_, index) => manyRows[index].version).join(","),
+  "没有在用行时，列表就是按录入时间倒序的前 10 行",
+);
+// 把一个旧版本设为在用：它必须被保留（不能被最新的 10 个挤掉）
+const oldLiveRows = managedPackageRows(manyVersions, [
+  setting({
+    packageSha256:
+      "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  }),
+]);
+const withPinned = visibleManagedPackageRows(oldLiveRows);
+assert(withPinned.length === PACKAGE_LIST_LIMIT, "在用行占位后仍不超过上限");
+assert(
+  withPinned.some((row) => row.version === "0.0.0-alpha"),
+  "旧但仍在用的版本必须保留在可见列表里",
+);
 
 // --- 缺件平台：设置里没有，或地址为空，都算缺 ---
 assert(

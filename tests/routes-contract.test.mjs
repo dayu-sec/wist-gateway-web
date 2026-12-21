@@ -153,11 +153,14 @@ check(
 );
 check(
   taskUpdatePanel.includes("useReconcileKnowledgeLocks") &&
-    /reconcile\.mutate\(\s*\{\s*dryRun:\s*false,\s*allowExpand:\s*false\s*\}/.test(
+    /reconcile\.mutate\(\s*\{\s*dryRun:\s*false,\s*allowExpand\s*\}/.test(
       taskUpdatePanel,
     ) &&
+    taskUpdatePanel.includes("runUpdate(false)") &&
+    taskUpdatePanel.includes("runUpdate(true)") &&
+    taskUpdatePanel.includes("确认范围扩张并更新") &&
     !taskUpdatePanel.includes("预演更新"),
-  "任务知识更新 tab 必须直接调用全机队对齐（不再保留预演步骤）",
+  "任务知识更新 tab 必须直接调用全机队对齐，并给范围扩张留显式确认入口",
 );
 check(
   readme.includes("任务知识更新"),
@@ -167,8 +170,9 @@ check(
   taskUpdatePanel.includes("useAgentWorks") &&
     taskUpdatePanel.includes("各 Agent 汇总") &&
     taskUpdatePanel.includes("agentDeviationSummary") &&
-    taskUpdatePanel.includes("buildAgentLinkWork"),
-  "任务知识更新 tab 必须按 Agent 实例汇总工作与偏离（接 useAgentWorks）",
+    taskUpdatePanel.includes("buildAgentLinkWork") &&
+    taskUpdatePanel.includes("/link"),
+  "任务知识更新 tab 必须按 Agent 实例汇总工作与偏离，并链接到该 Agent 工作状态页",
 );
 check(
   !read("src/components/SubsystemKnowledgePage.tsx").includes(
