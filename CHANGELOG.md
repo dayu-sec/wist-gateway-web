@@ -5,6 +5,34 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [Unreleased]
+
+**中心托管控制台（维护授权码 / 代理模式）、独立登录页与退出登录。**
+
+### 新增
+
+- 维护授权页 `/maintenance-grants`：直连管理员模式可签发 / 列表 / 撤销 `wmg_…` 维护授权码
+  （明文仅返回一次，展示到期时间）。
+- 经中心托管模式（`window.__WIST_GATEWAY_CONSOLE__` / `/gateways/<id>/console` 自动推导）：
+  请求改走中心代理前缀，`Authorization` 带中心会话令牌，维护码放 `x-wist-gateway-token`；
+  代理模式下隐藏维护授权入口并将 `/maintenance-grants` 重定向回首页；支持「返回中心」。
+- 独立登录页（直连输入管理令牌 / 代理模式输入维护授权码），无令牌时不渲染侧边栏与首页壳；
+  顶栏新增一级「退出」，清令牌并丢弃查询缓存。
+- 资源路径改为相对（`vite base: "./"` + 运行时 `<base>`），支持任意挂载前缀。
+
+### 变更
+
+- 401 处理区分中心会话失效（无 `x-wist-proxy-upstream: gateway` 标记）与网关拒绝：
+  前者映射 `center_admin_session_invalid`、不清维护码并提示回中心登录；后者才清维护码。
+- 移除顶栏内联令牌面板（`AdminTokenControl`）。
+- 工作状态卡片的确认状态徽标改用短文案（完整解释保留在 tooltip / 展开详情）。
+
+### 测试
+
+- `admin-token-contract`：代理模式请求头 / 前缀与 401 来源区分；新增 `console-mode-contract`；
+- `routes-contract`：登录分离、退出清缓存、代理模式隐藏维护入口；`admin-api-error` 补新文案；
+- `agent-work-contract`：确认状态短徽标。
+
 ## [0.75.0-alpha] - 2026-12-21
 
 **Windows 主机指标页回落 CPU 使用率；升级目标按当前版本筛选；任务知识更新范围扩张改显式确认。**

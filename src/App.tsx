@@ -5,6 +5,7 @@ import { SubsystemAdminHomePage } from "./components/SubsystemAdminHomePage";
 import { SubsystemAgentInstallPage } from "./components/SubsystemAgentInstallPage";
 import { SubsystemLinkUpstreamPage } from "./components/SubsystemLinkUpstreamPage";
 import { SubsystemGatewayInfoPage } from "./components/SubsystemGatewayInfoPage";
+import { SubsystemMaintenanceGrantsPage } from "./components/SubsystemMaintenanceGrantsPage";
 import { SubsystemGatewayStatusPage } from "./components/SubsystemGatewayStatusPage";
 import { SubsystemAgentPackageListPage } from "./components/SubsystemAgentPackageListPage";
 import { SubsystemAgentPackageAddPage } from "./components/SubsystemAgentPackageAddPage";
@@ -34,6 +35,13 @@ import { SubsystemAgentUpgradeDetailPage } from "./components/SubsystemAgentUpgr
 
 import { SubsystemAgentKeyServicesPage } from "./components/SubsystemAgentKeyServicesPage";
 import { SubsystemServiceListPage } from "./components/SubsystemServiceListPage";
+import { isConsoleProxyMode } from "./consoleMode";
+
+/** 维护授权页只对客户网关管理员开放；中心托管的维护员模式直接回首页。 */
+function MaintenanceGrantsRoute() {
+  if (isConsoleProxyMode()) return <Navigate to="/" replace />;
+  return <SubsystemMaintenanceGrantsPage />;
+}
 
 /** 旧采集指南路径重定向到知识库的「采集指南」tab，保留原有的 face / vendor 参数。 */
 function CollectionGuideRedirect() {
@@ -54,6 +62,10 @@ export function App() {
         <Route path="/" element={<SubsystemAdminHomePage />} />
         <Route path="/install" element={<SubsystemAgentInstallPage />} />
         <Route path="/gateway-info" element={<SubsystemGatewayInfoPage />} />
+        <Route
+          path="/maintenance-grants"
+          element={<MaintenanceGrantsRoute />}
+        />
         <Route path="/gwlinkd" element={<SubsystemGatewayStatusPage />} />
         <Route
           path="/install-package"

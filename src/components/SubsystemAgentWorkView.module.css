@@ -216,14 +216,18 @@
 
 .cardBadges {
   display: grid;
-  grid-template-columns: 58px 78px 66px;
+  /* 按内容宽度排（每行 3 枚，多出的第 4 枚换行）；固定列宽会把稍长的
+     本地化文案 / 状态短句顶出徽标并横穿到相邻卡片上。 */
+  grid-template-columns: repeat(3, max-content);
   align-items: center;
   gap: 6px;
 }
 
 .cardBadges .badge {
-  width: 100%;
+  max-width: 180px;
+  overflow: hidden;
   text-align: center;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

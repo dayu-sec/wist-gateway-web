@@ -31,7 +31,12 @@ const events: string[] = [];
   },
 };
 
-let recorded: { url: string; method: string; authorization: string }[] = [];
+let recorded: {
+  url: string;
+  method: string;
+  authorization: string;
+  gatewayToken: string;
+}[] = [];
 
 function advertiseUrlPayload(): Record<string, unknown> {
   return {
@@ -51,6 +56,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     url: input.toString(),
     method: (init?.method ?? "GET").toUpperCase(),
     authorization: headers.get("authorization") ?? "",
+    gatewayToken: headers.get("x-wist-gateway-token") ?? "",
   });
   return responder();
 };
@@ -68,7 +74,11 @@ function check(ok: boolean, message: string): void {
   if (!ok) throw new Error(`FAIL: ${message}`);
 }
 
-async function probe(): Promise<{ url: string; authorization: string }> {
+async function probe(): Promise<{
+  url: string;
+  authorization: string;
+  gatewayToken: string;
+}> {
   recorded = [];
   await fetchAgentAdvertiseUrl();
   check(recorded.length === 1, `探针应只发一个请求，实际 ${recorded.length}`);
@@ -103,6 +113,10 @@ check(
   `设了 token 后应发 Bearer，实际 ${JSON.stringify(withToken.authorization)}`,
 );
 check(!withToken.url.includes(TOKEN), "token 不得出现在 URL（只走 Authorization 头）");
+check(
+  withToken.gatewayToken === "",
+  "直连模式不得发送 x-wist-gateway-token 头",
+);
 
 // ③ 清除：移除存储 + 派发事件 + 之后不再带 Authorization
 events.length = 0;
@@ -166,6 +180,79 @@ const limitedDefault = await expectThrow();
 check(
   limitedDefault instanceof ApiError && limitedDefault.retryAfterSeconds === 60,
   "429 无 Retry-After 时应缺省 60s",
+);
+
+// ⑧ 中心托管代理模式：中心 401 不清维护码（映射成 center_admin_session_invalid）；
+//    带 `x-wist-proxy-upstream: gateway` 的网关 401 才清维护码。
+const fakeWindow = (
+  globalThis as unknown as {
+    window: { __WIST_GATEWAY_CONSOLE__?: Record<string, string> };
+  }
+).window;
+fakeWindow.__WIST_GATEWAY_CONSOLE__ = {
+  apiProxyPrefix: "/api/v1/admin/gateways/gw-1/proxy",
+  centerTokenStorageKey: "warpInsightCenterApiToken",
+};
+store.set("warpInsightCenterApiToken", "center-token-under-test");
+
+setAdminApiToken(TOKEN);
+responder = () => Response.json(advertiseUrlPayload());
+const proxied = await probe();
+check(
+  proxied.url.startsWith(
+    "/api/v1/admin/gateways/gw-1/proxy/api/v1/admin/agent/advertise-url",
+  ),
+  `代理模式请求必须走中心代理前缀，实际 ${proxied.url}`,
+);
+check(
+  proxied.authorization === "Bearer center-token-under-test",
+  `代理模式 Authorization 应是中心会话令牌，实际 ${JSON.stringify(proxied.authorization)}`,
+);
+check(
+  proxied.gatewayToken === TOKEN,
+  `代理模式应把维护码放在 x-wist-gateway-token，实际 ${JSON.stringify(proxied.gatewayToken)}`,
+);
+
+responder = () =>
+  new Response(
+    JSON.stringify({
+      error: { code: "invalid_admin_bearer_token", message: "invalid admin bearer token" },
+    }),
+    { status: 401, headers: { "content-type": "application/json" } },
+  );
+const centerExpired = await expectThrow();
+check(
+  centerExpired instanceof ApiError &&
+    centerExpired.code === "center_admin_session_invalid",
+  `中心 401 应映射为 center_admin_session_invalid，实际 ${centerExpired instanceof ApiError ? centerExpired.code : "?"}`,
+);
+check(
+  getAdminApiToken() === TOKEN,
+  "中心会话 401 不应清除维护授权码",
+);
+
+responder = () =>
+  new Response(
+    JSON.stringify({
+      error: { code: "invalid_admin_bearer_token", message: "invalid admin bearer token" },
+    }),
+    {
+      status: 401,
+      headers: {
+        "content-type": "application/json",
+        "x-wist-proxy-upstream": "gateway",
+      },
+    },
+  );
+const gatewayRejected = await expectThrow();
+check(
+  gatewayRejected instanceof ApiError &&
+    gatewayRejected.code === "invalid_admin_bearer_token",
+  "网关 401 应保留原错误码",
+);
+check(
+  getAdminApiToken() === null,
+  "网关明确拒绝维护码时应清除维护码",
 );
 
 console.log("admin token contract test passed");

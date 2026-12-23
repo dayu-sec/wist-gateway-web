@@ -1,0 +1,91 @@
+/**
+ * 经中心托管（center 控制台）时的运行态配置。
+ *
+ * 宿主页面在加载本应用前注入 `window.__WIST_GATEWAY_CONSOLE__`：
+ *   - `basePath`：挂载前缀（如 `/gateways/gw-001/console/`），作为路由 basename；
+ *   - `apiProxyPrefix`：中心代理前缀（如 `/api/v1/admin/gateways/gw-001/proxy`）；
+ *   - `centerTokenStorageKey`：同源时读取中心 admin token 的 sessionStorage key。
+ *
+ * 不给配置 = 原有直连模式（本应用独立部署在网关栈里）。
+ */
+export interface GatewayConsoleConfig {
+  basePath?: string;
+  apiProxyPrefix?: string;
+  centerTokenStorageKey?: string;
+  /** 返回中心（网关详情页）的路径；缺省按 `/gateways/<id>` 推导。 */
+  centerReturnPath?: string;
+}
+
+declare global {
+  interface Window {
+    __WIST_GATEWAY_CONSOLE__?: GatewayConsoleConfig;
+  }
+}
+
+function rawConfig(): GatewayConsoleConfig {
+  if (typeof window === "undefined") return {};
+  const injected = window.__WIST_GATEWAY_CONSOLE__;
+  if (injected) return injected;
+  const pathname = window.location?.pathname;
+  if (typeof pathname !== "string") return {};
+  // 未显式注入时按 center 的挂载约定自动推导：/gateways/<id>/console/...
+  const match = /^\/gateways\/([^/]+)\/console(?:\/|$)/.exec(pathname);
+  if (!match) return {};
+  const gatewayId = decodeURIComponent(match[1]);
+  return {
+    basePath: `/gateways/${match[1]}/console/`,
+    apiProxyPrefix: `/api/v1/admin/gateways/${encodeURIComponent(gatewayId)}/proxy`,
+  };
+}
+
+/** 挂载前缀（去掉尾部斜杠）；未配置 / 根路径返回 `undefined`。 */
+export function consoleBasePath(): string | undefined {
+  const base = rawConfig().basePath?.trim();
+  if (!base || base === "/") return undefined;
+  const normalized = base.startsWith("/") ? base : `/${base}`;
+  return normalized.replace(/\/+$/, "") || undefined;
+}
+
+/** 是否以「经中心代理」模式运行。 */
+export function isConsoleProxyMode(): boolean {
+  return Boolean(rawConfig().apiProxyPrefix?.trim());
+}
+
+/** 把 `/api/...` 映射到中心代理前缀；非代理模式 / 非 `/api/` 路径原样返回。 */
+export function resolveApiPath(path: string): string {
+  const prefix = rawConfig().apiProxyPrefix?.trim().replace(/\/+$/, "");
+  if (!prefix || !path.startsWith("/api/")) return path;
+  return `${prefix}${path}`;
+}
+
+/** 控制台当前对应的网关 id（按 `/gateways/<id>/console/...` 推导）。 */
+export function consoleGatewayId(): string | null {
+  if (typeof window === "undefined") return null;
+  const pathname = window.location?.pathname;
+  if (typeof pathname !== "string") return null;
+  const match = /^\/gateways\/([^/]+)\/console(?:\/|$)/.exec(pathname);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/** 返回中心网关详情页的路径（非中心托管模式返回 null）。 */
+export function centerReturnPath(): string | null {
+  const configured = rawConfig().centerReturnPath?.trim();
+  if (configured) return configured;
+  const gatewayId = consoleGatewayId();
+  return gatewayId
+    ? `/gateways/${encodeURIComponent(gatewayId)}`
+    : null;
+}
+
+/** 同源时取中心 admin token（本应用不持久化它）。 */
+export function centerAdminToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const key =
+    rawConfig().centerTokenStorageKey?.trim() || "warpInsightCenterApiToken";
+  try {
+    const token = window.sessionStorage.getItem(key);
+    return token && token.trim() ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}

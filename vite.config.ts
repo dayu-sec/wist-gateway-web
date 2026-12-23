@@ -25,6 +25,8 @@ if (!process.env.VITE_APP_VERSION) {
 }
 
 export default defineConfig({
+  // 相对资源路径：可挂载在任意前缀下（中心托管时由运行时 `<base>` 定基）。
+  base: "./",
   plugins: [react()],
   server: {
     proxy: {

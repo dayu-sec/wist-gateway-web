@@ -1,4 +1,5 @@
 import { ApiError } from "../api";
+import { isConsoleProxyMode } from "../consoleMode";
 import { t } from "../i18n";
 
 /**
@@ -18,9 +19,27 @@ import { t } from "../i18n";
 export function adminApiErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401) {
+      if (error.code === "center_admin_session_invalid") {
+        return t(
+          "中心管理会话缺失或失效：请回到中心重新登录后，从网关详情页的「网关控制台」在同一标签页进入。",
+          "Center admin session is missing or expired: sign in to center again, then open the gateway console from the gateway detail page in the same tab.",
+        );
+      }
+      if (isConsoleProxyMode()) {
+        return t(
+          "维护授权码缺失或无效：请退出后在登录页重新输入网关签发的维护授权码。",
+          "Maintenance code is missing or invalid: sign out and re-enter the gateway maintenance code on the login page.",
+        );
+      }
       return t(
-        "Admin Token 缺失或无效：请在 Admin Token 输入框里填入正确的令牌并点“应用”。",
-        'Admin Token missing or invalid: enter a valid token in the Admin Token field and click "Apply".',
+        "Admin Token 缺失或无效：请退出后在登录页重新输入管理令牌。",
+        "Admin token is missing or invalid: sign out and re-enter the admin token on the login page.",
+      );
+    }
+    if (error.status === 403 && error.code === "admin_role_required") {
+      return t(
+        "当前维护授权码没有该操作权限：此操作需要网关管理员令牌。",
+        "This maintenance code cannot perform that operation: the gateway admin token is required.",
       );
     }
     if (error.status === 404) {

@@ -65,8 +65,20 @@ check(
 // ⑤ 401 / 404 有各自更准的话，不能被通用分支吞掉
 const unauthorized = adminApiErrorMessage(new ApiError(401, "/x"));
 check(
-  unauthorized.includes("Admin Token") && unauthorized.includes("应用"),
-  `401 要指向 Admin Token：${unauthorized}`,
+  unauthorized.includes("Admin Token") && unauthorized.includes("登录页"),
+  `401 要指向 Admin Token / 登录页：${unauthorized}`,
+);
+// 代理模式下中心会话 401 要明确指向中心重新登录，不能误导去改维护码。
+const centerSession = adminApiErrorMessage(
+  new ApiError(401, "/x", { code: "center_admin_session_invalid" }),
+);
+check(
+  centerSession.includes("中心") && centerSession.includes("登录"),
+  `center_admin_session_invalid 要指向中心重新登录：${centerSession}`,
+);
+check(
+  !centerSession.includes("维护授权码"),
+  `中心会话失效不应提示改维护授权码：${centerSession}`,
 );
 const notFound = adminApiErrorMessage(new ApiError(404, "/x"));
 check(

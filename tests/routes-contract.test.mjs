@@ -20,6 +20,8 @@ const app = read("src/App.tsx");
 const nav = read("src/components/SubsystemAdminTopNavigation.tsx");
 const statusBar = read("src/components/AppStatusBar.tsx");
 const infoPage = read("src/components/SubsystemGatewayInfoPage.tsx");
+const layout = read("src/components/AppLayout.tsx");
+const loginPage = read("src/components/LoginPage.tsx");
 const readme = read("README.md");
 
 // ── ① `/control` 已删 ────────────────────────────────────────────────────────
@@ -297,6 +299,43 @@ for (const { section, routes } of NAV_GROUPS) {
     check(pattern.test(statusBar), `${route} 应归「${section}」组（与侧边栏一致）`);
   }
 }
+
+// ── ⑦ 登录页与首页分离 / 退出登录 / 代理模式下隐藏维护授权页 ──────────────────
+// 未经登录（无令牌）不得渲染侧边栏与首页壳；退出必须清令牌并丢弃查询缓存；
+// 中心托管（代理）模式下维护授权入口与直接访问都要被收起来。
+check(
+  /if\s*\(!hasToken\)\s*return\s*<LoginPage\s*\/>/.test(layout),
+  "AppLayout 在无令牌时必须直接渲染独立 LoginPage（不能渲染首页壳）",
+);
+check(
+  layout.indexOf("<LoginPage") !== -1 &&
+    layout.indexOf("<Outlet />", layout.indexOf("<LoginPage")) !== -1,
+  "AppLayout 的壳与 Outlet 必须位于登录检查之后",
+);
+check(
+  loginPage.includes("setAdminApiToken") &&
+    loginPage.includes("isConsoleProxyMode") &&
+    loginPage.includes("centerReturnPath"),
+  "LoginPage 必须支持直连/代理模式并提交令牌",
+);
+check(
+  /const handleLogout = \(\) => \{[\s\S]{0,200}?clearAdminApiToken\(\);[\s\S]{0,120}?queryClient\.removeQueries\(\);/.test(
+    statusBar,
+  ),
+  "退出登录必须先清令牌再丢弃查询缓存（否则下一个登录会看到旧缓存）",
+);
+check(
+  /hasToken\s*&&\s*!isConsoleProxyMode\(\)[\s\S]{0,300}?to="\/maintenance-grants"/.test(
+    statusBar,
+  ),
+  "中心托管（代理）模式下顶栏不应显示维护授权入口",
+);
+check(
+  /function MaintenanceGrantsRoute\(\)\s*\{[\s\S]{0,240}?isConsoleProxyMode\(\)[\s\S]{0,120}?<Navigate to="\/" replace \/>/.test(
+    app,
+  ),
+  "代理模式下直接访问 /maintenance-grants 应重定向回首页",
+);
 
 if (failures.length > 0) {
   for (const message of failures) console.error(`FAIL: ${message}`);

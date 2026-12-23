@@ -117,6 +117,7 @@ React Query 缓存里，不会重新拉。
 | `/install` | 安装 Agent（Linux / macOS / Windows） |
 | `/link-upstream` | 链接上级（接入上级控制中心） |
 | `/gateway-info` | 网关配置（网关对外地址，只读 / 数据面上送地址与开关，可改） |
+| `/maintenance-grants` | 维护授权（签发/撤销给中心运维的临时授权码 `wmg_…`） |
 | `/install-package` | 制品管理（已托管包：组件 / 版本 / 平台 / 状态 / 兼容性 / 录入时间） |
 | `/install-package/add` | 安装包录入（各平台一次录入，Windows 槽位可留空 + GitHub Release 一键填充 + 最近录入） |
 | `/knowledge` | 知识库（策展内容：录入包 / 切换生效版本 / 锁旧版的工作 / 包兼容性；含「采集指南」tab） |

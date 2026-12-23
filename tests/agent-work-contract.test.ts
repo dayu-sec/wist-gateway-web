@@ -16,6 +16,7 @@ import {
   setAdminApiToken,
 } from "../src/api/admin";
 import {
+  ACK_STATE_BADGE_LABEL,
   ACK_STATE_LABEL,
   ACK_STATE_TONE,
   DRIFT_LABEL,
@@ -578,6 +579,24 @@ assert(
 assert(
   ACK_STATE_LABEL["never-acked"] === DRIFT_LABEL["never-acked"],
   "真漂移的文案仍是原来那句",
+);
+// 卡片徽标用短文案：整句解释（awaiting-ack 那句特别长）会撑破固定列宽的徽标区。
+assert(
+  ACK_STATE_BADGE_LABEL["awaiting-ack"] === "等待首次确认",
+  "等待首次确认的徽标是短状态词",
+);
+assert(
+  !ACK_STATE_BADGE_LABEL["awaiting-ack"].includes("30 秒"),
+  "徽标不塞长解释（解释留给 title / 展开详情）",
+);
+assert(
+  ACK_STATE_BADGE_LABEL["in-sync"] === "已确认",
+  "已确认的徽标保持简短",
+);
+assert(
+  ACK_STATE_BADGE_LABEL["never-acked"] === "尚未确认" &&
+    ACK_STATE_BADGE_LABEL["stale-ack"] === "确认旧版本",
+  "其余确认状态也都有短徽标文案",
 );
 
 // 已有 ack 的两种状态不受时间影响

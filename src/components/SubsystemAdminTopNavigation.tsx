@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { centerReturnPath } from "../consoleMode";
 import { t } from "../i18n";
 import { SubsystemVersionFooter } from "./SubsystemVersionFooter";
 import styles from "./SubsystemAdminTopNavigation.module.css";
@@ -217,6 +218,7 @@ function IconInstall() {
     </svg>
   );
 }
+
 
 /** 网关信息：齿轮 —— 网关侧两项（网关对外地址 / 数据面上送目标）的归口。 */
 function IconGatewayInfo() {
@@ -581,6 +583,7 @@ function navGroups(): { label: string; items: NavItem[] }[] {
           label: t("网关配置", "Gateway info"),
           icon: <IconGatewayInfo />,
         },
+
         {
           to: "/link-upstream",
           label: t("链接上级", "Link upstream"),
@@ -601,10 +604,20 @@ function navGroups(): { label: string; items: NavItem[] }[] {
 export function SubsystemAdminTopNavigation({
   children,
 }: SubsystemAdminTopNavigationProps) {
+  const returnPath = centerReturnPath();
   return (
     <aside className={styles.container}>
       {children ?? (
         <>
+          {returnPath ? (
+            <a
+              className={styles.backToCenter}
+              href={returnPath}
+              title={t("返回中心网关详情页", "Back to the gateway detail page in center")}
+            >
+              ← {t("返回中心", "Back to center")}
+            </a>
+          ) : null}
           <div className={styles.brand}>
             <span className={styles.brandMark} aria-hidden="true">
               <svg viewBox="0 0 20 20" width="17" height="17">

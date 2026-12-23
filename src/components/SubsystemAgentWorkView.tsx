@@ -31,6 +31,7 @@ import {
   blockedFamilies,
   collectedLogFiles,
   observedFlowPlanes,
+  ACK_STATE_BADGE_LABEL,
   ACK_STATE_LABEL,
   ACK_STATE_TONE,
   effectiveMachineClassForHost,
@@ -808,8 +809,9 @@ function StandingWorkCard({
           </span>
           <span
             className={`${styles.badge} ${toneClass(ACK_STATE_TONE[ackState])}`}
+            title={ACK_STATE_LABEL[ackState]}
           >
-            {ACK_STATE_LABEL[ackState]}
+            {ACK_STATE_BADGE_LABEL[ackState]}
           </span>
           {collection ? (
             <span
@@ -915,6 +917,11 @@ function StandingWorkCard({
               </span>
             </div>
           )}
+
+          {/* 徽标只放短文案；解释在展开详情里给全（没有 hover 的触屏也能读到）。 */}
+          {ackState !== "in-sync" ? (
+            <p className={styles.workSummary}>{ACK_STATE_LABEL[ackState]}</p>
+          ) : null}
 
           {work.selectionBasis ? (
             <div className={styles.localRow}>

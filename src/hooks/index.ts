@@ -59,6 +59,9 @@ import {
   fetchDataPlaneTree,
   fetchDiscoverySnapshot,
   fetchInstallPackages,
+  issueMaintenanceGrant,
+  listMaintenanceGrants,
+  revokeMaintenanceGrant,
   fetchKeyServices,
   type KeyServiceGrantCommand,
   putKeyServiceGrants,
@@ -140,6 +143,18 @@ import {
 import type { WorkReceipt } from "../types";
 import type { CustomLogSourcePayload } from "../lib/customLogSources";
 import { preflightRefetchInterval } from "../components/collectionPreflightState";
+
+/** 管理令牌是否存在（随 `ADMIN_AUTH_CHANGED_EVENT` 实时更新）。 */
+export function useAdminToken(): boolean {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  return Boolean(getAdminApiToken());
+}
 
 export function useAgentOverview() {
   // Re-render when the admin token changes so the query can transition from
@@ -260,6 +275,45 @@ export function useInstallPackages() {
     retry: (failureCount, error) => {
       if (error instanceof ApiError && error.status === 401) return false;
       return failureCount < 3;
+    },
+  });
+}
+
+/** 维护授权码：客户签发给中心，作为临时 gateway-api 凭据。 */
+export function useMaintenanceGrants() {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = Boolean(getAdminApiToken());
+  return useQuery({
+    queryKey: ["maintenance-grants"],
+    queryFn: listMaintenanceGrants,
+    enabled,
+    refetchInterval: enabled ? 15_000 : false,
+  });
+}
+
+export function useIssueMaintenanceGrant() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (command: { ttlSeconds: number; subject?: string }) =>
+      issueMaintenanceGrant(command),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["maintenance-grants"] });
+    },
+  });
+}
+
+export function useRevokeMaintenanceGrant() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (grantId: string) => revokeMaintenanceGrant(grantId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["maintenance-grants"] });
     },
   });
 }

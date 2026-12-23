@@ -1,5 +1,7 @@
 import { Outlet } from "react-router-dom";
+import { useAdminToken } from "../hooks";
 import { AppStatusBar } from "./AppStatusBar";
+import { LoginPage } from "./LoginPage";
 import { SubsystemAdminTopNavigation } from "./SubsystemAdminTopNavigation";
 import styles from "./AppLayout.module.css";
 
@@ -9,6 +11,8 @@ import styles from "./AppLayout.module.css";
  * 各页面通过子路由渲染进 <Outlet />。
  */
 export function AppLayout() {
+  const hasToken = useAdminToken();
+  if (!hasToken) return <LoginPage />;
   return (
     <div className={styles.shell}>
       <SubsystemAdminTopNavigation />

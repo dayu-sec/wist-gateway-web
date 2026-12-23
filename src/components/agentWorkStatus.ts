@@ -280,7 +280,27 @@ export function standingAckState(
   return "never-acked";
 }
 
-/** 确认状态的可读写法；逐项 getter 的理由同 [`DRIFT_LABEL`]。 */
+/**
+ * 确认状态的**短徽标文案**：只放在卡片徽标 / 列表格子里。
+ * 完整解释（含「为什么还没确认」）用 [`ACK_STATE_LABEL`]，放到 tooltip 与展开详情里 ——
+ * 整句塞进徽标会把卡片撑破（固定列宽下还会横穿到相邻卡片上）。
+ */
+export const ACK_STATE_BADGE_LABEL: Record<StandingAckState, string> = {
+  get "awaiting-ack"() {
+    return t("等待首次确认", "Awaiting first ack");
+  },
+  get "never-acked"() {
+    return t("尚未确认", "Not acknowledged");
+  },
+  get "stale-ack"() {
+    return t("确认旧版本", "Stale ack");
+  },
+  get "in-sync"() {
+    return t("已确认", "Acknowledged");
+  },
+};
+
+/** 确认状态的可读写法（完整解释）；逐项 getter 的理由同 [`DRIFT_LABEL`]。 */
 export const ACK_STATE_LABEL: Record<StandingAckState, string> = {
   get "awaiting-ack"() {
     return t(

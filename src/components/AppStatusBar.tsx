@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { matchPath, useLocation } from "react-router-dom";
-import { ADMIN_AUTH_CHANGED_EVENT, getAdminApiToken } from "../api";
+import { NavLink, matchPath, useLocation } from "react-router-dom";
+import {
+  ADMIN_AUTH_CHANGED_EVENT,
+  clearAdminApiToken,
+  getAdminApiToken,
+} from "../api";
+import { isConsoleProxyMode } from "../consoleMode";
 import { dateLocale, setAppLocale, t, useLocale } from "../i18n";
 import { toggleAppTheme, useAppTheme } from "../theme";
-import { AdminTokenControl } from "./AdminTokenControl";
+
 import styles from "./AppStatusBar.module.css";
 
 /** 一级分组。文案表必须是**函数**：模块级常量只在导入时求值一次，切语言不会变。 */
@@ -139,6 +144,11 @@ function describeRoute(pathname: string, search: string): RouteMeta {
         section: "gateway",
         crumbs: [t("网关配置", "Gateway info")],
       };
+    case "/maintenance-grants":
+      return {
+        section: "gateway",
+        crumbs: [t("维护授权", "Maintenance grants")],
+      };
     case "/gwlinkd":
       // 与侧边栏「网关」组一致：这一页看的是网关自己（两层谁活着）。
       return {
@@ -215,6 +225,10 @@ export function AppStatusBar() {
   const fetching = useIsFetching();
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [hasToken, setHasToken] = useState(() => Boolean(getAdminApiToken()));
+  const handleLogout = () => {
+    clearAdminApiToken();
+    queryClient.removeQueries();
+  };
   // 界面语言：开关就放在这条常驻状态条的右上角（每页都在，不用去侧边栏找）。
   const locale = useLocale();
   // 主题：图标画的是「点下去会切到的那种」（当前深色显示太阳、浅色显示月亮），与语言开关同一套约定。
@@ -250,11 +264,16 @@ export function AppStatusBar() {
   }, [queryClient]);
 
   useEffect(() => {
-    const onAuthChanged = () => setHasToken(Boolean(getAdminApiToken()));
+    const onAuthChanged = () => {
+      const next = Boolean(getAdminApiToken());
+      setHasToken(next);
+      // 令牌被清掉（退出 / 401）后丢弃缓存，重新登录时不显示上一会话的错误与旧数据。
+      if (!next) queryClient.removeQueries();
+    };
     window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
-  }, []);
+  }, [queryClient]);
 
   const route = describeRoute(pathname, search);
   const labels = sectionLabels();
@@ -445,8 +464,67 @@ export function AppStatusBar() {
           </svg>
         </button>
 
-        {/* 管理令牌：会话语境的凭证，归状态条管（面板贴在它下面）。 */}
-        <AdminTokenControl />
+        {/* 维护授权（客户签发有时效的维护码）：放在右上，直连管理员模式才显示。 */}
+        {hasToken && !isConsoleProxyMode() ? (
+          <NavLink
+            to="/maintenance-grants"
+            className={({ isActive }) =>
+              isActive
+                ? `${styles.topLink} ${styles.topLinkActive}`
+                : styles.topLink
+            }
+            title={t(
+              "签发与管理网关维护授权码",
+              "Issue and manage gateway maintenance codes",
+            )}
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <circle
+                cx="5.2"
+                cy="8"
+                r="2.4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+              <path
+                d="M7.6 8h6.8M11.4 8v2.2M13.6 8v1.6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{t("维护授权", "Maintenance grants")}</span>
+          </NavLink>
+        ) : null}
+
+
+        {/* 退出放在顶栏一级：清掉令牌后由 AppLayout 回到登录页，不用展开令牌面板。 */}
+        {hasToken ? (
+          <button
+            type="button"
+            className={styles.logoutButton}
+            onClick={handleLogout}
+            title={t(
+              "退出登录：清除本标签页的管理令牌并回到登录页",
+              "Log out: clear this tab's admin token and return to the login page",
+            )}
+            aria-label={t("退出登录", "Log out")}
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <path
+                d="M6.5 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M10.5 11 13.5 8l-3-3M13.5 8H6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>{t("退出", "Sign out")}</span>
+          </button>
+        ) : null}
       </div>
     </div>
   );

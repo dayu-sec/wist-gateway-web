@@ -11,7 +11,26 @@
       content="WarpGateway 控制台：主机 Agent 的注册、指标、日志与运维操作入口。"
     />
     <title>WarpGateway · 主机与 Agent 管理台</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1" />
+    <script>
+      // 经中心托管时由宿主在加载前注入 window.__WIST_GATEWAY_CONSOLE__；
+      // 给了 basePath 就先挂 <base>，深链下相对资源 ./assets/... 才解析得对。
+      (function () {
+        var config = window.__WIST_GATEWAY_CONSOLE__ || {};
+        var basePath = config.basePath;
+        if (!basePath) {
+          var match = /^\/gateways\/[^/]+\/console(?:\/|$)/.exec(
+            window.location.pathname,
+          );
+          if (match) basePath = match[0].replace(/\/$/, "") + "/";
+        }
+        if (basePath) {
+          var base = document.createElement("base");
+          base.href = basePath;
+          document.head.appendChild(base);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -39,6 +39,11 @@ import type {
 } from "../types";
 import { t } from "../i18n";
 import {
+  centerAdminToken,
+  isConsoleProxyMode,
+  resolveApiPath,
+} from "../consoleMode";
+import {
   AdminApiError as ApiError,
   createAdminAuth,
   isRateLimitedError,
@@ -560,20 +565,43 @@ export { ApiError, isRateLimitedError, isUnauthorizedError };
  */
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const adminToken = getAdminApiToken();
-  const response = await fetch(path, {
+  // 经中心托管时：走中心代理路径；Authorization 是中心 admin token，
+  // 本应用的「管理令牌」位改放网关维护授权码（`x-wist-gateway-token`）。
+  const proxyMode = isConsoleProxyMode();
+  const requestPath = resolveApiPath(path);
+  const authHeaders: Record<string, string> = {};
+  if (proxyMode) {
+    const centerToken = centerAdminToken();
+    if (centerToken) authHeaders.authorization = `Bearer ${centerToken}`;
+    if (adminToken) authHeaders["x-wist-gateway-token"] = adminToken;
+  } else if (adminToken) {
+    authHeaders.authorization = `Bearer ${adminToken}`;
+  }
+  const response = await fetch(requestPath, {
     ...init,
     headers: {
       "content-type": "application/json",
-      ...(adminToken ? { authorization: `Bearer ${adminToken}` } : {}),
+      ...authHeaders,
       ...(init?.headers ?? {}),
     },
   });
   if (!response.ok) {
-    const { detail, code } = await readAdminApiError(response);
+    const upstreamGateway =
+      proxyMode && response.headers.get("x-wist-proxy-upstream") === "gateway";
+    const { detail, code: rawCode } = await readAdminApiError(response);
+    // 代理模式下「没有上游标记的 401」是中心管理会话失效，不是网关维护码错：
+    // 不能把它当成坏维护码清掉，也不能误导用户去改维护码。
+    const centerAuthFailed =
+      proxyMode && response.status === 401 && !upstreamGateway;
+    const code = centerAuthFailed ? "center_admin_session_invalid" : rawCode;
     // 网关**明确**说这把 token 不对（`invalid_admin_bearer_token`）时就地清掉：否则浏览器
     // 会拿着坏 token 每 5s 轮询，把本机 IP 打到限流封禁（429）——“token 错”被伪装成“被限流”，
     // 人越试越乱。清掉后不再发凭据（未认证请求不计入限流），用户重新粘一次即可。
-    if (response.status === 401 && code === "invalid_admin_bearer_token") {
+    if (
+      response.status === 401 &&
+      rawCode === "invalid_admin_bearer_token" &&
+      (!proxyMode || upstreamGateway)
+    ) {
       clearAdminApiToken();
     }
     if (response.status === 429) {
@@ -8421,4 +8449,79 @@ export async function clearAgentFlowInterface(
     method: "DELETE",
   });
   return normalizeAgentFlowInterface(payload);
+}
+
+// ── 维护授权码（客户签发给中心，作为临时 gateway-api 凭据） ──
+
+export interface MaintenanceGrantView {
+  id: string;
+  subject: string;
+  roles: string[];
+  /** Unix 秒。 */
+  issuedAt: number;
+  /** Unix 秒。 */
+  expiresAt: number;
+  /** Unix 秒；null = 未撤销。 */
+  revokedAt: number | null;
+}
+
+export interface IssuedMaintenanceGrantView {
+  id: string;
+  /** 明文只返回一次。 */
+  code: string;
+  subject: string;
+  roles: string[];
+  /** Unix 秒。 */
+  expiresAt: number;
+}
+
+function optionalUnixSeconds(value: unknown, fieldName: string): number | null {
+  if (value === null || value === undefined) return null;
+  return requiredNumber(value, fieldName);
+}
+
+export async function listMaintenanceGrants(): Promise<MaintenanceGrantView[]> {
+  const payload = await requestJson<unknown>("/api/v1/admin/maintenance-grants");
+  return requiredArray(payload, "maintenanceGrants").map((item, index) => {
+    const at = `maintenanceGrants[${index}]`;
+    const record = requiredRecord(item, at);
+    return {
+      id: requiredString(record.id, `${at}.id`),
+      subject: requiredString(record.subject, `${at}.subject`),
+      roles: requiredStringArray(record.roles ?? [], `${at}.roles`),
+      issuedAt: requiredNumber(record.issued_at, `${at}.issued_at`),
+      expiresAt: requiredNumber(record.expires_at, `${at}.expires_at`),
+      revokedAt: optionalUnixSeconds(record.revoked_at, `${at}.revoked_at`),
+    };
+  });
+}
+
+/** 签发一把维护授权码（明文只在本次响应里出现一次）。 */
+export async function issueMaintenanceGrant(command: {
+  ttlSeconds: number;
+  subject?: string;
+}): Promise<IssuedMaintenanceGrantView> {
+  const subject = command.subject?.trim();
+  const payload = await requestJson<unknown>("/api/v1/admin/maintenance-grants", {
+    method: "POST",
+    body: JSON.stringify({
+      ttl_seconds: command.ttlSeconds,
+      ...(subject ? { subject } : {}),
+    }),
+  });
+  const record = requiredRecord(payload, "maintenanceGrant");
+  return {
+    id: requiredString(record.id, "maintenanceGrant.id"),
+    code: requiredString(record.code, "maintenanceGrant.code"),
+    subject: requiredString(record.subject, "maintenanceGrant.subject"),
+    roles: requiredStringArray(record.roles ?? [], "maintenanceGrant.roles"),
+    expiresAt: requiredNumber(record.expires_at, "maintenanceGrant.expires_at"),
+  };
+}
+
+export async function revokeMaintenanceGrant(grantId: string): Promise<void> {
+  await requestNoContent(
+    `/api/v1/admin/maintenance-grants/${encodeURIComponent(grantId)}/revoke`,
+    { method: "POST" },
+  );
 }

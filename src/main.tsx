@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
+import { consoleBasePath } from "./consoleMode";
 import { initLocale, useLocale } from "./i18n";
 import { initTheme } from "./theme";
 import "@fontsource/ibm-plex-sans/latin-400.css";
@@ -32,7 +33,7 @@ function Root() {
   const locale = useLocale();
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={consoleBasePath()}>
         <App key={locale} />
       </BrowserRouter>
     </QueryClientProvider>
