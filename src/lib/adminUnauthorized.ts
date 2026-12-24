@@ -17,6 +17,42 @@ export function adminUnauthorizedMessage(error: { code?: string | null }): strin
       "Center admin session is missing or expired: sign in to center again, then open the gateway console from the gateway detail page in the same tab.",
     );
   }
+  if (error.code === "admin_credential_revoked") {
+    if (isConsoleProxyMode()) {
+      return t(
+        "该网关的平台托管维护授权码已被撤销或删除，控制台访问已失效。请联系管理员在中心「资源管理」中为该网关重新录入维护码后再试。",
+        "The platform-hosted maintenance code for this gateway has been revoked or deleted, so console access is no longer valid. Ask an administrator to add this gateway's maintenance code again under Resource management, then retry.",
+      );
+    }
+    return t(
+      "维护授权码已被撤销或删除，请重新签发维护授权码后再试。",
+      "The maintenance code has been revoked or deleted; issue a new one and retry.",
+    );
+  }
+  if (error.code === "admin_credential_expired") {
+    if (isConsoleProxyMode()) {
+      return t(
+        "该网关的平台托管维护授权码已过期，控制台访问已失效。请联系管理员在中心「资源管理」中更新该网关维护码后再试。",
+        "The platform-hosted maintenance code for this gateway has expired, so console access is no longer valid. Ask an administrator to update this gateway's maintenance code under Resource management, then retry.",
+      );
+    }
+    return t(
+      "维护授权码已过期，请重新签发后再试。",
+      "The maintenance code has expired; issue a new one and retry.",
+    );
+  }
+  if (error.code === "admin_credential_unknown") {
+    if (isConsoleProxyMode()) {
+      return t(
+        "网关不认识当前托管的维护授权码（可能已被删除或替换）。请联系管理员在中心「资源管理」中更新该网关维护码后再试。",
+        "The gateway does not recognize the currently hosted maintenance code (it may have been deleted or replaced). Ask an administrator to update this gateway's maintenance code under Resource management, then retry.",
+      );
+    }
+    return t(
+      "维护授权码无效或已失效，请重新签发后再试。",
+      "The maintenance code is invalid or no longer valid; issue a new one and retry.",
+    );
+  }
   if (isConsoleProxyMode()) {
     return t(
       "网关拒绝了平台托管的维护授权码（可能已失效）：请联系管理员在「资源管理」更新该网关条目后重试。",

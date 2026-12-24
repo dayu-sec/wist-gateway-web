@@ -116,6 +116,21 @@ check(
   proxyRequiresCode.includes("尚未托管") && proxyRequiresCode.includes("资源管理"),
   `未托管维护码时要提示管理员在资源管理录入：${proxyRequiresCode}`,
 );
+// 维护码被撤销/删除或过期：必须明确说“已撤销/已过期”并指向资源管理，
+// 不能被笼统的“认证失败/限流”盖住。
+for (const [code, expected] of [
+  ["admin_credential_revoked", "撤销"],
+  ["admin_credential_expired", "过期"],
+  ["admin_credential_unknown", "不认识"],
+] as const) {
+  const message = adminApiErrorMessage(new ApiError(401, "/x", { code }));
+  check(
+    message.includes(expected) &&
+      message.includes("资源管理") &&
+      !message.includes("认证失败次数过多"),
+    `${code} 要给出具体的维护码状态与资源管理入口：${message}`,
+  );
+}
 const proxyRoleDenied = adminApiErrorMessage(
   new ApiError(403, "/x", { code: "admin_role_required" }),
 );

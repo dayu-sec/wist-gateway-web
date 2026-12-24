@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { isRateLimitedError } from "../api";
+import { isConsoleProxyMode } from "../consoleMode";
 import { t } from "../i18n";
 import styles from "./RateLimitNotice.module.css";
 
@@ -30,13 +31,20 @@ export function RateLimitNotice({ error }: RateLimitNoticeProps) {
 
   if (remaining === null) return null;
 
+  const secondsLeft = Math.max(remaining, 0);
   return (
     <div className={styles.banner} role="alert">
-      {t(
-        "认证失败次数过多，当前 IP 已被临时封禁，请等待 {seconds} 秒后重试。",
-        "Too many failed authentication attempts: this IP is temporarily blocked. Retry in {seconds}s.",
-        { seconds: Math.max(remaining, 0) },
-      )}
+      {isConsoleProxyMode()
+        ? t(
+            "认证失败次数过多，已暂时限制本次维护会话重试（{seconds} 秒后恢复）。若刚撤销或删除过维护码，请联系管理员在中心「资源管理」更新该网关维护码。",
+            "Too many failed authentication attempts: retries for this maintenance session are temporarily limited ({seconds}s). If the maintenance code was just revoked or deleted, ask an administrator to update this gateway's maintenance code under Resource management.",
+            { seconds: secondsLeft },
+          )
+        : t(
+            "认证失败次数过多，已暂时限制重试，请等待 {seconds} 秒后重试。",
+            "Too many failed authentication attempts: retries are temporarily limited. Retry in {seconds}s.",
+            { seconds: secondsLeft },
+          )}
     </div>
   );
 }
