@@ -1,6 +1,7 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, getAdminApiToken } from "../api";
+import { ApiError, hasAdminAuth } from "../api";
 import {
   useKeyServices,
   usePutKeyServiceGrants,
@@ -61,12 +62,7 @@ type GrantAction = "grant" | "deny" | "inherit";
 
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) {
-      return t(
-        "Admin Token 缺失或无效：点右上角钥匙按钮，粘贴 Admin Token 后点击「应用」。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
-    }
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 404) {
       return t(
         "网关没有关键服务接口（HTTP 404）：正在运行的 gateway 很可能是旧构建。",
@@ -478,13 +474,13 @@ export function SubsystemServiceListPage() {
           )
         ) : null}
 
-        {!getAdminApiToken() ? (
+        {!hasAdminAuth() ? (
           <div className={styles.empty} role="status">
-            <strong>{t("未设置 Admin Token", "No Admin Token")}</strong>
+            <strong>{t("未登录", "Not signed in")}</strong>
             <span>
               {t(
-                "在右上角钥匙按钮里填入 Admin Token 后才会向管理面请求数据。",
-                "Enter the Admin Token via the key button in the top bar to query the admin plane.",
+                "请先在登录页输入网关管理令牌后再查看数据。",
+                "Enter the gateway admin token on the login page to query the admin plane.",
               )}
             </span>
           </div>

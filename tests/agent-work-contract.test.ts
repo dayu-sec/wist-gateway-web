@@ -500,6 +500,189 @@ assert(brokenShape.error !== null, "缺字段的 spec 必须报错");
 const emptyUnits = parseWorkSpec(JSON.stringify({ units: [] }));
 assert(emptyUnits.error === null, "空单元清单本身是合法的");
 
+// --- 3b. v2/v3 工作参数：来源按 kind 强类型，不能按 v1 的 `target` 硬解 ----------------
+//
+// 现场（Windows agentd 0.76）：网关按能力协商发 v3，`Exporter` 是 `{kind, id, arg?}`，
+// 没有 `target`。前端曾把每个来源都当 v1 平铺解，整份工作报
+// `missing workSpec.units[0].sources[0].target`，页面看不到任何采集内容。
+const windowsV3 = parseWorkSpec(
+  JSON.stringify({
+    schema_version: "v3",
+    units: [
+      {
+        unit_id: "windows-evtlog-application",
+        capability: "collect_logs",
+        rule_ref: "",
+        requires_privilege: "root",
+        sources: [{ kind: "Exporter", id: "win-evtx-application" }],
+        sensitivity: {
+          impact_scope: "organization",
+          exploitability: "high_cost",
+          policy_tier: "restricted",
+          redaction_groups: [],
+        },
+      },
+      {
+        unit_id: "windows-evtlog-logon",
+        capability: "collect_logs",
+        rule_ref: "",
+        requires_privilege: "root",
+        sources: [
+          {
+            kind: "Exporter",
+            id: "win-evtx-channel",
+            arg: "Security",
+            event_filter: { include_event_ids: [4624, 4625] },
+          },
+        ],
+        sensitivity: {
+          impact_scope: "organization",
+          exploitability: "high_cost",
+          policy_tier: "restricted",
+          redaction_groups: [],
+        },
+      },
+      {
+        unit_id: "windows-host-metrics",
+        capability: "collect_metrics",
+        rule_ref: "agent_uplink",
+        requires_privilege: "none",
+        sources: [{ kind: "MetricInterval", interval: "15s" }, { kind: "KafkaCluster" }],
+        sensitivity: {
+          impact_scope: "organization",
+          exploitability: "high_cost",
+          policy_tier: "restricted",
+          redaction_groups: [],
+        },
+      },
+      {
+        unit_id: "windows-sysmon-flow",
+        capability: "collect_flows",
+        rule_ref: "agent_uplink",
+        requires_privilege: "root",
+        sources: [
+          { kind: "SysmonFlow", target: "Microsoft-Windows-Sysmon/Operational" },
+        ],
+        sensitivity: {
+          impact_scope: "organization",
+          exploitability: "high_cost",
+          policy_tier: "restricted",
+          redaction_groups: [],
+        },
+      },
+      {
+        unit_id: "custom-dir",
+        capability: "collect_logs",
+        rule_ref: "",
+        requires_privilege: "root",
+        sources: [
+          {
+            kind: "FileGlob",
+            target: "/var/log/app/*.log",
+            multiline: "indented",
+            suffixes: [".log"],
+            exclude_globs: ["/var/log/app/skip.log"],
+            drop_if_contains: ["noise"],
+          },
+        ],
+        sensitivity: {
+          impact_scope: "organization",
+          exploitability: "high_cost",
+          policy_tier: "restricted",
+          redaction_groups: [],
+        },
+      },
+    ],
+  }),
+);
+assert(windowsV3.error === null, `v3 必须能解析：${windowsV3.error}`);
+assert(
+  windowsV3.units[0].sources[0].kind === "Exporter" &&
+    windowsV3.units[0].sources[0].target === "win-evtx-application",
+  "Exporter 的 id 要还原成 v1 口径的 target",
+);
+assert(
+  sourceIsCollectable(windowsV3.units[0], windowsV3.units[0].sources[0]),
+  "Windows 事件日志导出器是本机能采的来源，不能标成未接",
+);
+assert(
+  windowsV3.units[1].sources[0].target === "win-evtx-channel:Security",
+  "Exporter 的 arg 要拼回 target（id:arg）",
+);
+assert(
+  sourceIsCollectable(windowsV3.units[1], windowsV3.units[1].sources[0]),
+  "带通道参数的 win-evtx-channel 也要可采",
+);
+assert(
+  windowsV3.units[2].sources[0].target === "15s" &&
+    windowsV3.units[2].sources[1].target === "auto",
+  "MetricInterval 取 interval；自探类来源还原成 auto",
+);
+assert(
+  sourceIsCollectable(windowsV3.units[2], windowsV3.units[2].sources[1]),
+  "自探类来源要可采",
+);
+assert(
+  sourceIsCollectable(windowsV3.units[3], windowsV3.units[3].sources[0]),
+  "SysmonFlow 的来源要可采",
+);
+assert(
+  windowsV3.units[4].sources[0].target === "/var/log/app/*.log" &&
+    windowsV3.units[4].sources[0].multiline === "indented" &&
+    windowsV3.units[4].sources[0].suffixes?.join(",") === ".log" &&
+    windowsV3.units[4].sources[0].excludeGlobs.join(",") === "/var/log/app/skip.log" &&
+    windowsV3.units[4].sources[0].dropIfContains.join(",") === "noise",
+  "v3 的 FileGlob 字段要与 v1 同形保留",
+);
+assert(
+  sourceText(windowsV3.units[1].sources[0]).startsWith("Exporter win-evtx-channel:Security"),
+  "来源文案要能展示 Windows 通道导出器",
+);
+assert(
+  unsupportedSourceCount(windowsV3) === 0,
+  "Windows v3 工作里的来源都应是可采的，不能冒出未接",
+);
+
+const v2Exporter = parseWorkSpec(
+  JSON.stringify({
+    schema_version: "v2",
+    units: [
+      {
+        unit_id: "windows-evtlog-application",
+        capability: "collect_logs",
+        rule_ref: "",
+        requires_privilege: "root",
+        sources: [{ kind: "Exporter", id: "win-evtx-application" }],
+      },
+    ],
+  }),
+);
+assert(v2Exporter.error === null, "v2 也必须能解析");
+assert(
+  v2Exporter.units[0].sources[0].target === "win-evtx-application",
+  "v2 Exporter 缺 target 不应报 missing target",
+);
+
+const unknownSchema = parseWorkSpec(
+  JSON.stringify({ schema_version: "v9", units: [] }),
+);
+assert(unknownSchema.error !== null, "未知 schema_version 要报错，不能静默当空工作");
+const unknownTypedKind = parseWorkSpec(
+  JSON.stringify({
+    schema_version: "v2",
+    units: [
+      {
+        unit_id: "u",
+        capability: "collect_logs",
+        rule_ref: "",
+        requires_privilege: "none",
+        sources: [{ kind: "FutureKind" }],
+      },
+    ],
+  }),
+);
+assert(unknownTypedKind.error !== null, "v2/v3 里未知来源 kind 要报错");
+
 // --- 4. 漂移三态 ------------------------------------------------------------
 assert(
   standingDrift(view.standing[0]) === "never-acked",

@@ -1,3 +1,4 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
@@ -38,12 +39,7 @@ function formatTime(value: string | null): string {
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) {
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        'Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click "Apply".',
-      );
-    }
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 404) {
       return t(
         "网关版本太旧：还没有 harvest 工作授权接口（需要 wist-gateway ≥ 0.48）。",

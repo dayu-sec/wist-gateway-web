@@ -23,7 +23,7 @@ import type {
 } from "../api";
 import { t } from "../i18n";
 import { summarizeAddresses } from "../lib/format";
-import { adminApiErrorMessage } from "./adminApiError";
+import { adminApiErrorMessage, adminUnauthorizedMessage } from "./adminApiError";
 import { platformForMachineClass, standingAckState } from "./agentWorkStatus";
 import { machineClassLabel } from "../lib/machineClass";
 import {
@@ -240,12 +240,7 @@ function platformText(row: FamilyOverviewRow): string {
 
 function stateErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) {
-      return t(
-        "Admin Token 缺失或无效：请在右上角钥匙按钮里填入令牌。",
-        "Admin Token missing or invalid: fill it in via the key button in the top bar.",
-      );
-    }
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 404) {
       return t(
         "网关没有这个 Agent / 接口（HTTP 404），可能已被删除或网关是旧构建。",

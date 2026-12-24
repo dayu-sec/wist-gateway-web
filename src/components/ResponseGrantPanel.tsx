@@ -1,9 +1,10 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import {
   ApiError,
   fetchResponseGrant,
-  getAdminApiToken,
+  hasAdminAuth,
   type AgentListEntryView,
   type ResponseGrantState,
   type ResponseGrantView,
@@ -78,12 +79,7 @@ function formatTimestamp(value: string): string {
 /** 授权相关的失败提示。业务码直接翻成人话，别把英文原文抛给运维。 */
 function grantErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) {
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
-    }
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429) {
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -148,7 +144,7 @@ export function ResponseGrantPanel() {
         .slice(0, HOST_LIMIT),
     [agentsQuery.data],
   );
-  const hasToken = Boolean(getAdminApiToken());
+  const hasToken = hasAdminAuth();
 
   return (
     <section className={styles.container}>
@@ -164,8 +160,8 @@ export function ResponseGrantPanel() {
         {!hasToken ? (
           <p className={styles.note}>
             {t(
-              "未设置 Admin Token：先在右上角填入 Token 才能读取和签发授权。",
-              "No Admin Token is set: enter one from the top right before reading or issuing grants.",
+              "未登录：请先在登录页输入网关管理令牌，才能读取和签发授权。",
+              "Not signed in: enter the gateway admin token on the login page before reading or issuing grants.",
             )}
           </p>
         ) : null}

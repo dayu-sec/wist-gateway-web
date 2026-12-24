@@ -1,3 +1,4 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { ApiError, isRateLimitedError } from "../api";
 import { RateLimitNotice } from "./RateLimitNotice";
 import { t } from "../i18n";
@@ -19,11 +20,7 @@ export type ResolveSource = "github" | "cos";
 /** 读取失败时的提示（设置与包目录共用）。 */
 export function packageLoadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        'Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click "Apply".',
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -57,11 +54,7 @@ export function packageLoadErrorMessage(error: unknown): string {
 /** 录入失败时的提示（400 = 地址/摘要不合规，或摘要与来源内容不符；502 = 来源拉不到）。 */
 export function packageAddErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        'Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click "Apply".',
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -107,11 +100,7 @@ export function resolveSourceErrorMessage(
   source: ResolveSource,
 ): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击「应用」。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",

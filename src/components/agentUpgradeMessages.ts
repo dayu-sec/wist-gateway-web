@@ -1,3 +1,4 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { ApiError } from "../api";
 import { t } from "../i18n";
 
@@ -13,11 +14,7 @@ export const UPGRADE_ACTION = "upgrade";
 /** 读取列表 / 安装包失败时的提示（口径与安装包设置页一致）。 */
 export function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -52,11 +49,7 @@ export function loadErrorMessage(error: unknown): string {
 /** 创建失败时的提示：网关对每种 400 都有明确原因，优先透出正文。 */
 export function createErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",

@@ -76,7 +76,7 @@ import {
   fetchRegisteredAgents,
   fetchRolloutPlan,
   fetchRolloutPlans,
-  getAdminApiToken,
+  hasAdminAuth,
   grantOneShotWork,
   grantStandingWork,
   grantStandingWorkAll,
@@ -153,7 +153,7 @@ export function useAdminToken(): boolean {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  return Boolean(getAdminApiToken());
+  return hasAdminAuth();
 }
 
 export function useAgentOverview() {
@@ -168,7 +168,7 @@ export function useAgentOverview() {
   }, []);
   // Do not poll before a token is entered: every unauth'ed request would
   // otherwise hit the admin's per-IP rate limiter (5 failures -> 60s block).
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["agent-overview"],
     queryFn: fetchAgentOverview,
@@ -185,7 +185,7 @@ export function useAgentHostMetrics(agentId: string) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && Boolean(agentId);
+  const enabled = hasAdminAuth() && Boolean(agentId);
   return useQuery({
     queryKey: ["agent-host-metrics", agentId],
     queryFn: () => fetchAgentHostMetrics(agentId),
@@ -202,7 +202,7 @@ export function useAllAgentsHostMetrics() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["all-agents-host-metrics"],
     queryFn: fetchAllAgentsHostMetrics,
@@ -226,7 +226,7 @@ export function useRegisteredAgents() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["registered-agents"],
     queryFn: () => fetchRegisteredAgents(),
@@ -263,7 +263,7 @@ export function useInstallPackages() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["install-packages"],
     queryFn: fetchInstallPackages,
@@ -288,7 +288,7 @@ export function useMaintenanceGrants() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["maintenance-grants"],
     queryFn: listMaintenanceGrants,
@@ -355,7 +355,7 @@ export function useAgentInstallPolicy() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["agent-install-policy"],
     queryFn: fetchAgentInstallPolicy,
@@ -404,7 +404,7 @@ export function usePipelineTopology(windowSeconds = 1800, active = true) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && active;
+  const enabled = hasAdminAuth() && active;
   return useQuery({
     queryKey: ["pipeline-topology", windowSeconds],
     queryFn: () => fetchPipelineTopology(windowSeconds),
@@ -426,7 +426,7 @@ export function useDataPlaneTree() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["data-plane-tree"],
     queryFn: fetchDataPlaneTree,
@@ -448,7 +448,7 @@ export function useDataPlaneOutputs() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["data-plane-outputs"],
     queryFn: fetchDataPlaneOutputs,
@@ -542,7 +542,7 @@ export function useDataPlaneOutputTail(
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
   const visible = useDocumentVisible();
-  const enabled = Boolean(getAdminApiToken()) && Boolean(path) && visible;
+  const enabled = hasAdminAuth() && Boolean(path) && visible;
   const [tail, setTail] = useState<DataPlaneOutputTailState>(EMPTY_TAIL);
   const offsetRef = useRef<number | null>(null);
 
@@ -617,7 +617,7 @@ export function useDataPlaneFile(path: string | null) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && Boolean(path);
+  const enabled = hasAdminAuth() && Boolean(path);
   return useQuery({
     queryKey: ["data-plane-file", path],
     queryFn: () => fetchDataPlaneFile(path as string),
@@ -638,7 +638,7 @@ export function useAgentInstallPackage() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["agent-install-package"],
     queryFn: fetchAgentInstallPackage,
@@ -690,7 +690,7 @@ export function useAgentUplink() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["agent-uplink"],
     queryFn: fetchAgentUplink,
@@ -732,7 +732,7 @@ export function useDiscoverySnapshot() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["discovery-snapshot"],
     queryFn: fetchDiscoverySnapshot,
@@ -808,7 +808,7 @@ export function useAgentAdvertiseUrl() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["agent-advertise-url"],
     queryFn: fetchAgentAdvertiseUrl,
@@ -843,7 +843,7 @@ export function useAgentPurpose(agentId: string) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && Boolean(agentId);
+  const enabled = hasAdminAuth() && Boolean(agentId);
   return useQuery({
     queryKey: ["agent-purpose", agentId],
     queryFn: () => fetchAgentPurpose(agentId),
@@ -886,7 +886,7 @@ export function useGatewayLinkRequest() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["gateway-link-request"],
     queryFn: viewGatewayLinkRequest,
@@ -909,7 +909,7 @@ export function useGatewayLinkdStatus() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["gateway-linkd-status"],
     queryFn: viewGatewayLinkdStatus,
@@ -932,7 +932,7 @@ export function useGatewayLinkdHistory(windowSeconds = 3600) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["gateway-linkd-history", windowSeconds],
     queryFn: () => viewGatewayLinkdHistory(windowSeconds),
@@ -954,7 +954,7 @@ export function useGatewaySelfStateHistory(windowSeconds = 3600) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["gateway-self-state-history", windowSeconds],
     queryFn: () => viewGatewaySelfStateHistory(windowSeconds),
@@ -972,7 +972,7 @@ export function useGatewaySelfState() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["gateway-self-state"],
     queryFn: viewGatewaySelfState,
@@ -996,7 +996,7 @@ export function useAgentWork(agentId: string) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && Boolean(agentId);
+  const enabled = hasAdminAuth() && Boolean(agentId);
   return useQuery({
     queryKey: ["agent-work", agentId],
     queryFn: () => fetchAgentWork(agentId),
@@ -1028,7 +1028,7 @@ export function useAgentPurposes(agentIds: readonly string[]) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQueries({
     queries: agentIds.map((agentId) => ({
       queryKey: ["agent-purpose", agentId],
@@ -1056,7 +1056,7 @@ export function useAgentWorks(agentIds: readonly string[]) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQueries({
     queries: agentIds.map((agentId) => ({
       queryKey: ["agent-work", agentId],
@@ -1217,7 +1217,7 @@ function useAdminQueryEnabled(): boolean {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  return Boolean(getAdminApiToken());
+  return hasAdminAuth();
 }
 
 /**
@@ -1403,7 +1403,7 @@ export function useAgentRuntimeStatus(agentId: string) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && Boolean(agentId);
+  const enabled = hasAdminAuth() && Boolean(agentId);
   return useQuery({
     queryKey: ["agent-runtime-status", agentId],
     queryFn: () => fetchAgentRuntimeStatus(agentId),
@@ -1466,7 +1466,7 @@ export function useCollectionSettings() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["collection-settings"],
     queryFn: fetchCollectionSettings,
@@ -1496,7 +1496,7 @@ export function useContentCatalog() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["content-catalog"],
     queryFn: fetchContentCatalog,
@@ -1532,7 +1532,7 @@ export function useAgentLogs(
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["agent-logs", agentId ?? "", family ?? "", limit],
     queryFn: () =>
@@ -1640,7 +1640,7 @@ export function useRolloutPlans() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["rollout-plans"],
     queryFn: fetchRolloutPlans,
@@ -1663,7 +1663,7 @@ export function useRolloutPlan(planId: string) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && Boolean(planId);
+  const enabled = hasAdminAuth() && Boolean(planId);
   return useQuery({
     queryKey: ["rollout-plan", planId],
     queryFn: () => fetchRolloutPlan(planId),
@@ -1736,7 +1736,7 @@ function useKnowledgeQueryEnabled(): boolean {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  return Boolean(getAdminApiToken());
+  return hasAdminAuth();
 }
 
 function knowledgeRetry(failureCount: number, error: Error): boolean {
@@ -1951,7 +1951,7 @@ export function useAgentMetricsLabels(agentId: string) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && Boolean(agentId);
+  const enabled = hasAdminAuth() && Boolean(agentId);
   return useQuery({
     queryKey: ["agent-metrics-labels", agentId],
     queryFn: () => fetchAgentMetricsLabels(agentId),
@@ -2312,7 +2312,7 @@ export function useCustomLogSources(agentId: string) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken()) && Boolean(agentId);
+  const enabled = hasAdminAuth() && Boolean(agentId);
   return useQuery({
     queryKey: ["custom-log-sources", agentId],
     queryFn: () => fetchCustomLogSources(agentId),
@@ -2387,7 +2387,7 @@ export function useAgentKeyServices(agentId: string) {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const hasToken = Boolean(getAdminApiToken());
+  const hasToken = hasAdminAuth();
   const enabled = hasToken && Boolean(agentId);
   return useQuery({
     queryKey: ["key-services", "host", agentId],
@@ -2406,7 +2406,7 @@ export function useKeyServices() {
     return () =>
       window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
   }, []);
-  const enabled = Boolean(getAdminApiToken());
+  const enabled = hasAdminAuth();
   return useQuery({
     queryKey: ["key-services", "all"],
     queryFn: () => fetchKeyServices(),

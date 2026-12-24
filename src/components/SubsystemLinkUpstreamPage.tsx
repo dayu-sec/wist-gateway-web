@@ -10,12 +10,12 @@ import { parseLinkUrl, type ParsedLink } from "../linkEnroll";
 import { linkUpstreamStatus } from "../linkUpstreamStatus";
 import { t } from "../i18n";
 import { linkdSummary } from "./linkdStatus";
+import { adminUnauthorizedMessage } from "./adminApiError";
 import styles from "./SubsystemLinkUpstreamPage.module.css";
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t("管理凭证缺失或无效。", "Admin credentials missing or invalid.");
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 400)
       return t(
         "接入物不完整（中心地址 / 接入券 / CA 缺项）。",

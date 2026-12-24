@@ -1,3 +1,4 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import {
   ApiError,
   type KnowledgeLocksView,
@@ -286,11 +287,7 @@ export function knowledgeErrorAdvice(code: string): string | null {
 /** 读取（生效态 / 历史 / 锁旧版）失败的提示。401 / 404 / 空正文 5xx 各自有明确下一步。 */
 export function knowledgeLoadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token is missing or invalid: click the key button in the top bar, paste the correct Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -327,11 +324,7 @@ export function knowledgeActionErrorMessage(
   action: string,
 ): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token is missing or invalid: click the key button in the top bar, paste the correct Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",

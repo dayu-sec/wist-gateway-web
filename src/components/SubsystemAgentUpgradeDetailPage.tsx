@@ -1,6 +1,7 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError, getAdminApiToken, isRateLimitedError } from "../api";
+import { ApiError, hasAdminAuth, isRateLimitedError } from "../api";
 import { parseUpgradeSpec } from "../api/admin";
 
 import { useRolloutPlan, useRolloutPlanAction } from "../hooks";
@@ -34,11 +35,7 @@ function isUnknownPlanError(error: unknown): boolean {
 
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -73,11 +70,7 @@ function loadErrorMessage(error: unknown): string {
 /** 批准/推进失败：409 是与当前状态冲突（并发操作、状态已变），要把正文透出来。 */
 function actionErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -316,14 +309,14 @@ export function SubsystemAgentUpgradeDetailPage({
 
       {!detail.isLoading && !detail.isError && !detail.data ? (
         <div className={styles.idleNotice} role="status">
-          {getAdminApiToken()
+          {hasAdminAuth()
             ? t(
                 "尚未取到计划数据，用右上角「刷新」重试。",
                 "No plan data yet; retry with “Refresh” in the top-right corner.",
               )
             : t(
-                "未设置 Admin Token：在右上角钥匙按钮里填入后才向管理面请求，这里不会显示数据。",
-                "No Admin Token set: the admin plane is only queried once it is entered via the key button in the top bar, so no data is shown here.",
+                "未登录：请先在登录页输入网关管理令牌后再查看数据。",
+                "Not signed in: enter the gateway admin token on the login page before viewing data.",
               )}
         </div>
       ) : null}

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import {
   fetchAgentInvestigations,
-  getAdminApiToken,
+  hasAdminAuth,
   setAgentInvestigationGrant,
   type AgentInvestigationsView,
   type AgentListEntryView,
@@ -44,7 +44,7 @@ export function InvestigationGrantsPanel() {
         .sort((a, b) => a.agentId.localeCompare(b.agentId)),
     [agentsQuery.data],
   );
-  const hasToken = Boolean(getAdminApiToken());
+  const hasToken = hasAdminAuth();
 
   return (
     <section className={styles.container}>
@@ -59,8 +59,8 @@ export function InvestigationGrantsPanel() {
       {!hasToken ? (
         <p className={styles.note}>
           {t(
-            "未设置 Admin Token：先在右上角填入 Token 才能读取和修改授权。",
-            "No Admin Token is set: enter one from the top right before reading or changing grants.",
+            "未登录：请先在登录页输入网关管理令牌，才能读取和修改授权。",
+            "Not signed in: enter the gateway admin token on the login page before reading or changing grants.",
           )}
         </p>
       ) : null}

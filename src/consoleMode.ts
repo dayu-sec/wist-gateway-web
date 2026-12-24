@@ -58,13 +58,20 @@ export function resolveApiPath(path: string): string {
   return `${prefix}${path}`;
 }
 
-/** 控制台当前对应的网关 id（按 `/gateways/<id>/console/...` 推导）。 */
+/** 控制台当前对应的网关 id（按 `/gateways/<id>/console/...` 或注入的代理前缀推导）。 */
 export function consoleGatewayId(): string | null {
   if (typeof window === "undefined") return null;
   const pathname = window.location?.pathname;
-  if (typeof pathname !== "string") return null;
-  const match = /^\/gateways\/([^/]+)\/console(?:\/|$)/.exec(pathname);
-  return match ? decodeURIComponent(match[1]) : null;
+  if (typeof pathname === "string") {
+    const match = /^\/gateways\/([^/]+)\/console(?:\/|$)/.exec(pathname);
+    if (match) return decodeURIComponent(match[1]);
+  }
+  const prefix = rawConfig().apiProxyPrefix?.trim();
+  if (prefix) {
+    const match = /\/gateways\/([^/]+)\/proxy(?:\/|$)/.exec(prefix);
+    if (match) return decodeURIComponent(match[1]);
+  }
+  return null;
 }
 
 /** 返回中心网关详情页的路径（非中心托管模式返回 null）。 */

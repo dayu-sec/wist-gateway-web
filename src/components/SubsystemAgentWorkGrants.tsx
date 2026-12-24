@@ -1,7 +1,8 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
-  getAdminApiToken,
+  hasAdminAuth,
   type ResponseGrantState,
 } from "../api";
 import {
@@ -30,11 +31,7 @@ const DURATION_OPTIONS = [15, 60, 24 * 60, 7 * 24 * 60] as const;
 
 function grantApiError(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击「应用」。",
-        "Admin Token is missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t("认证失败次数过多，请稍后再试。", "Too many failed authentication attempts. Try again later.");
     switch (error.code) {
@@ -104,7 +101,7 @@ function responseStateLabel(state: ResponseGrantState): string {
 
 /** 单机「调查授权」tab：按调查面开启 / 关闭这台机器的调查授权。 */
 export function AgentInvestigationGrantTab({ agentId }: { agentId: string }) {
-  const hasToken = Boolean(getAdminApiToken());
+  const hasToken = hasAdminAuth();
   const query = useAgentInvestigations(agentId);
   const save = useSetAgentInvestigationGrant(agentId);
   const [notice, setNotice] = useState<string | null>(null);
@@ -159,8 +156,8 @@ export function AgentInvestigationGrantTab({ agentId }: { agentId: string }) {
       {!hasToken ? (
         <p className={styles.note}>
           {t(
-            "未设置 Admin Token：先在右上角填入 Token 才能读取和修改授权。",
-            "No Admin Token is set: enter one from the top right before reading or changing grants.",
+            "未登录：请先在登录页输入网关管理令牌，才能读取和修改授权。",
+            "Not signed in: enter the gateway admin token on the login page before reading or changing grants.",
           )}
         </p>
       ) : null}
@@ -211,7 +208,7 @@ export function AgentInvestigationGrantTab({ agentId }: { agentId: string }) {
 
 /** 单机「处置授权」tab：为这台机器签发 / 重新签发 / 撤销时间窗授权单。 */
 export function AgentResponseGrantTab({ agentId }: { agentId: string }) {
-  const hasToken = Boolean(getAdminApiToken());
+  const hasToken = hasAdminAuth();
   const query = useResponseGrant(agentId);
   const put = usePutResponseGrant();
   const revoke = useRevokeResponseGrant();
@@ -276,8 +273,8 @@ export function AgentResponseGrantTab({ agentId }: { agentId: string }) {
       {!hasToken ? (
         <p className={styles.note}>
           {t(
-            "未设置 Admin Token：先在右上角填入 Token 才能读取和签发授权。",
-            "No Admin Token is set: enter one from the top right before reading or issuing grants.",
+            "未登录：请先在登录页输入网关管理令牌，才能读取和签发授权。",
+            "Not signed in: enter the gateway admin token on the login page before reading or issuing grants.",
           )}
         </p>
       ) : null}

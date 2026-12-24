@@ -9,8 +9,10 @@ import { t } from "../i18n";
 import styles from "./LoginPage.module.css";
 
 /**
- * 独立登录页：未持有管理令牌 / 维护授权码时只渲染这一页，不渲染侧边栏与首页壳。
+ * 独立登录页：未持有管理令牌 / 中心管理会话时只渲染这一页，不渲染侧边栏与首页壳。
  * 「退出登录」清掉令牌后也会回到这里。
+ *
+ * 中心托管模式下维护授权码由平台统一托管，页面不再要求输入；这里只提示从中心进入。
  */
 export function LoginPage() {
   const consoleMode = isConsoleProxyMode();
@@ -49,66 +51,66 @@ export function LoginPage() {
           </div>
         </div>
 
-        <h1 className={styles.title}>
-          {consoleMode
-            ? t("输入维护授权码", "Enter maintenance code")
-            : "Admin Token"}
-        </h1>
-        <p className={styles.subtitle}>
-          {consoleMode
-            ? t(
-                "由网关签发、有时效；经中心代理访问该网关的管理接口。",
-                "Issued by the gateway, time-limited; accesses this gateway's admin API through center.",
-              )
-            : t(
+        {consoleMode ? (
+          <>
+            <h1 className={styles.title}>{t("网关控制台", "Gateway console")}</h1>
+            <p className={styles.subtitle}>
+              {t(
+                "网关维护授权码由平台统一托管，无需在此输入。",
+                "The gateway maintenance code is managed by the platform; no need to enter it here.",
+              )}
+            </p>
+            <p className={styles.warn}>
+              {centerSessionMissing
+                ? t(
+                    "未检测到中心登录会话：请从中心网关详情页的「网关控制台」在同一标签页进入。",
+                    "No center session found: open the gateway console from the gateway detail page in center in this same tab.",
+                  )
+                : t(
+                    "请从中心网关详情页的「网关控制台」进入。",
+                    "Open the gateway console from the gateway detail page in center.",
+                  )}
+            </p>
+            {returnPath ? (
+              <a className={styles.back} href={returnPath}>
+                ← {t("返回中心", "Back to center")}
+              </a>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <h1 className={styles.title}>Admin Token</h1>
+            <p className={styles.subtitle}>
+              {t(
                 "请输入网关管理令牌以进入控制台；令牌仅存于本浏览器会话标签页。",
                 "Enter the gateway admin token to open the console; it is kept in this browser tab only.",
               )}
-        </p>
+            </p>
 
-        {centerSessionMissing ? (
-          <p className={styles.warn}>
-            {t(
-              "未检测到中心登录会话：请从中心网关详情页的「网关控制台」在同一标签页进入。",
-              "No center session found: open the gateway console from the gateway detail page in center in this same tab.",
-            )}
-          </p>
-        ) : null}
-
-        <form className={styles.form} onSubmit={handleSubmit}>
-          <label className={styles.label} htmlFor="gateway-login-token">
-            {consoleMode
-              ? t("维护授权码", "Maintenance code")
-              : t("管理令牌", "Admin token")}
-          </label>
-          <input
-            id="gateway-login-token"
-            className={styles.input}
-            type="password"
-            autoComplete="off"
-            autoFocus
-            placeholder={
-              consoleMode
-                ? t("粘贴维护授权码（wmg_…）", "Paste maintenance code (wmg_…)")
-                : t("粘贴管理令牌", "Paste admin token")
-            }
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-          />
-          <button
-            className={styles.submit}
-            type="submit"
-            disabled={!token.trim()}
-          >
-            {t("登录", "Log in")}
-          </button>
-        </form>
-
-        {consoleMode && returnPath ? (
-          <a className={styles.back} href={returnPath}>
-            ← {t("返回中心", "Back to center")}
-          </a>
-        ) : null}
+            <form className={styles.form} onSubmit={handleSubmit}>
+              <label className={styles.label} htmlFor="gateway-login-token">
+                {t("管理令牌", "Admin token")}
+              </label>
+              <input
+                id="gateway-login-token"
+                className={styles.input}
+                type="password"
+                autoComplete="off"
+                autoFocus
+                placeholder={t("粘贴管理令牌", "Paste admin token")}
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+              />
+              <button
+                className={styles.submit}
+                type="submit"
+                disabled={!token.trim()}
+              >
+                {t("登录", "Log in")}
+              </button>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );

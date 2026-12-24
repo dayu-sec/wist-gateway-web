@@ -1,6 +1,7 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { ApiError, getAdminApiToken, isRateLimitedError } from "../api";
+import { ApiError, hasAdminAuth, isRateLimitedError } from "../api";
 import {
   useAgentInvestigationReport,
   useAgentInvestigations,
@@ -95,11 +96,7 @@ function loadErrorMessage(error: unknown): string {
       ? investigationErrorAdvice(error.code, error.detail)
       : null;
     if (advice) return advice;
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击「应用」。",
-        "Admin Token is missing or invalid: click the key button in the top bar, paste the correct Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -313,7 +310,7 @@ export function SubsystemAgentInvestigationsPage(
 
   const view = investigations.data;
   const latest = view?.latestCommand;
-  const hasToken = Boolean(getAdminApiToken());
+  const hasToken = hasAdminAuth();
 
   /**
    * 网关是 S2 构建：`allowed_topics` / `capabilities` / `retention_days` 是 S3 才有的。
@@ -561,7 +558,7 @@ export function SubsystemAgentInvestigationsPage(
         {!hasToken ? (
           <p className={styles.note}>
             {t(
-              "需要先在右上角填入 Admin Token 才能下发。",
+              "请先在登录页输入网关管理令牌后才能下发。",
               "Fill in the Admin Token in the top bar before dispatching.",
             )}
           </p>

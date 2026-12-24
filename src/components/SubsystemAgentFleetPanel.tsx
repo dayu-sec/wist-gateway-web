@@ -1,3 +1,4 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { useState } from "react";
 import { ApiError } from "../api";
 import { useDeleteAgent } from "../hooks";
@@ -16,11 +17,7 @@ import type { RecentOnlineRegisteredAgent } from "../api";
 /** 删除失败时的提示。409 不是一个「故障」，是「这台现在不能删」，要照实说。 */
 function deleteErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",

@@ -16,30 +16,32 @@ import { t } from "../i18n";
  *
  * 文案在函数里取词（本函数由页面在渲染期调用）：中英各一份，中文原文即文案身份。
  */
+import { adminUnauthorizedMessage } from "../lib/adminUnauthorized";
+export { adminUnauthorizedMessage } from "../lib/adminUnauthorized";
+
 export function adminApiErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) {
-      if (error.code === "center_admin_session_invalid") {
-        return t(
-          "中心管理会话缺失或失效：请回到中心重新登录后，从网关详情页的「网关控制台」在同一标签页进入。",
-          "Center admin session is missing or expired: sign in to center again, then open the gateway console from the gateway detail page in the same tab.",
-        );
-      }
-      if (isConsoleProxyMode()) {
-        return t(
-          "维护授权码缺失或无效：请退出后在登录页重新输入网关签发的维护授权码。",
-          "Maintenance code is missing or invalid: sign out and re-enter the gateway maintenance code on the login page.",
-        );
-      }
+    // 中心未找到该网关的托管维护码（400）：提前说清是管理员要补录入，不是用户没填。
+    if (
+      isConsoleProxyMode() &&
+      error.code === "gateway_proxy_maintenance_code_required"
+    ) {
       return t(
-        "Admin Token 缺失或无效：请退出后在登录页重新输入管理令牌。",
-        "Admin token is missing or invalid: sign out and re-enter the admin token on the login page.",
+        "该网关尚未托管维护授权码：请联系管理员在「资源管理」录入该网关条目后重试。",
+        "No hosted maintenance code for this gateway: ask an administrator to add this gateway's entry under Resource management, then retry.",
       );
     }
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 403 && error.code === "admin_role_required") {
+      if (isConsoleProxyMode()) {
+        return t(
+          "平台托管的维护码没有该操作权限：此操作需要网关管理员令牌。",
+          "The platform-hosted maintenance code cannot perform that operation: the gateway admin token is required.",
+        );
+      }
       return t(
-        "当前维护授权码没有该操作权限：此操作需要网关管理员令牌。",
-        "This maintenance code cannot perform that operation: the gateway admin token is required.",
+        "当前管理令牌没有该操作权限：此操作需要网关管理员令牌。",
+        "The current admin token cannot perform that operation: the gateway admin token is required.",
       );
     }
     if (error.status === 404) {

@@ -5,10 +5,14 @@
 //   1. 无 window / 无配置 = 直连模式（前缀不改写、不发代理头）；
 //   2. 路径自动推导：`apiProxyPrefix` / `basePath` / `consoleGatewayId` 自洽且保留编码；
 //   3. 显式注入优先（含尾斜杠归整 / 自定义 centerTokenStorageKey / centerReturnPath）；
-//   4. 中心 token 只从 sessionStorage 读取并 trim；空白等于没有。
+//   4. 中心 token 只从 sessionStorage 读取并 trim；空白等于没有；
+//   5. 中心托管模式下浏览器不再保存/发送维护码（由平台托管），也不再要求手动输入。
 //
 // Usage: npm run test:console-mode
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   centerAdminToken,
   centerReturnPath,
@@ -23,6 +27,11 @@ type FakeWindow = {
   location?: { pathname?: string };
   sessionStorage?: {
     getItem: (key: string) => string | null;
+  };
+  localStorage?: {
+    getItem: (key: string) => string | null;
+    setItem: (key: string, value: string) => void;
+    removeItem: (key: string) => void;
   };
 };
 
@@ -113,5 +122,38 @@ check(
   centerAdminToken() === "custom-token",
   "显式 centerTokenStorageKey 应被使用",
 );
+
+// ⑤ 中心托管模式不再在浏览器保存/要求输入维护码（源码守卫）。
+const here = dirname(fileURLToPath(import.meta.url));
+const read = (relative: string) =>
+  readFileSync(join(here, "..", "src", relative), "utf8");
+const consoleSource = read("consoleMode.ts");
+check(
+  !consoleSource.includes("warpInsightGatewayMaintenanceTokens") &&
+    !consoleSource.includes("recordedGatewayMaintenanceToken"),
+  "consoleMode 不得再提供浏览器侧维护码存取",
+);
+const loginSource = read("components/LoginPage.tsx");
+check(
+  loginSource.includes("平台统一托管") &&
+    !loginSource.includes("粘贴维护授权码") &&
+    !loginSource.includes("wmg_"),
+  "登录页在托管模式下不得再要求输入维护码",
+);
+const adminSource = read("api/admin.ts");
+check(
+  !adminSource.includes("x-wist-gateway-token") &&
+    !adminSource.includes("warpInsightGatewayMaintenanceTokens"),
+  "代理模式不得再由前端发送/保存网关维护码",
+);
+
+// 路由未显式注入时也能从 pathname 推导网关 id；显式注入从代理前缀推导。
+setWindow({
+  __WIST_GATEWAY_CONSOLE__: {
+    apiProxyPrefix: "/api/v1/admin/gateways/gw%2099/proxy",
+  },
+  sessionStorage: store,
+});
+check(consoleGatewayId() === "gw 99", "无 /gateways 路径时应能从代理前缀推导网关 id");
 
 console.log("console mode contract test passed");

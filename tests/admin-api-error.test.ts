@@ -80,10 +80,48 @@ check(
   !centerSession.includes("维护授权码"),
   `中心会话失效不应提示改维护授权码：${centerSession}`,
 );
+const directRoleDenied = adminApiErrorMessage(
+  new ApiError(403, "/x", { code: "admin_role_required" }),
+);
+check(
+  directRoleDenied.includes("当前管理令牌") &&
+    !directRoleDenied.includes("平台托管"),
+  `直连模式 403 不应说成平台托管的维护码：${directRoleDenied}`,
+);
 const notFound = adminApiErrorMessage(new ApiError(404, "/x"));
 check(
   notFound.includes("旧构建"),
   `404 要提示网关很可能是旧构建：${notFound}`,
+);
+
+// ⑤b 中心托管模式：网关 401 / 缺托管码要指向管理员去「资源管理」处理，不叫用户重输维护码。
+(globalThis as unknown as { window: unknown }).window = {
+  __WIST_GATEWAY_CONSOLE__: { apiProxyPrefix: "/api/v1/admin/gateways/gw-1/proxy" },
+};
+const proxyGateway401 = adminApiErrorMessage(
+  new ApiError(401, "/x", { code: "invalid_admin_bearer_token" }),
+);
+check(
+  proxyGateway401.includes("资源管理") && proxyGateway401.includes("管理员"),
+  `托管模式网关 401 要引导联系管理员到资源管理更新：${proxyGateway401}`,
+);
+check(
+  !proxyGateway401.includes("登录页"),
+  `托管模式网关 401 不应让用户回登录页重输维护码：${proxyGateway401}`,
+);
+const proxyRequiresCode = adminApiErrorMessage(
+  new ApiError(400, "/x", { code: "gateway_proxy_maintenance_code_required" }),
+);
+check(
+  proxyRequiresCode.includes("尚未托管") && proxyRequiresCode.includes("资源管理"),
+  `未托管维护码时要提示管理员在资源管理录入：${proxyRequiresCode}`,
+);
+const proxyRoleDenied = adminApiErrorMessage(
+  new ApiError(403, "/x", { code: "admin_role_required" }),
+);
+check(
+  proxyRoleDenied.includes("平台托管"),
+  `托管模式 403 要说明平台托管维护码权限不足：${proxyRoleDenied}`,
 );
 
 // ⑥ 不是 ApiError（响应形状都不对）→ 指向版本不符，而不是"服务没启动"

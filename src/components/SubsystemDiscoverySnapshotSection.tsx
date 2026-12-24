@@ -1,3 +1,4 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { Fragment, useState, type FormEvent } from "react";
 import { ApiError, isRateLimitedError } from "../api";
 import type { DiscoverySnapshotAgentRow, DiscoverySnapshotView } from "../api";
@@ -64,12 +65,7 @@ function apiErrorMessage(error: unknown, fallback: string): string {
         t("输入不成立（HTTP 400）。", "Invalid input (HTTP 400).")
       );
     }
-    if (error.status === 401) {
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        'Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click "Apply".',
-      );
-    }
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429) {
       return t(
         "认证失败次数过多，请稍后再试。",

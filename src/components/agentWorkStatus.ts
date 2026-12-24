@@ -457,7 +457,14 @@ export const EXPORTER_IDS = [
   "auditd-execve",
   // 内核日志（W3）：有状态导出器（游标续读）；对页面而言仍是“可采来源”。
   "journalctl-kernel",
+  // Windows 事件日志（进程内 EvtApi，不是外部命令）；通道名走 `win-evtx-channel:<通道名>`。
+  "win-evtx-system",
+  "win-evtx-application",
+  "win-evtx-channel",
 ] as const;
+
+/** Windows Sysmon 网络连接事件的唯一通道名（与 contracts `CHANNEL_SYSMON_OPERATIONAL` 同值）。 */
+const SYSMON_CHANNEL = "Microsoft-Windows-Sysmon/Operational";
 
 /**
  * 把一个 `Exporter` 目标拆成 `(id, arg)`：`dmesg:panic` → `("dmesg", "panic")`。
@@ -549,6 +556,11 @@ export function isExecutableSource(kind: string, target: string): boolean {
   // 网卡全流量：与 `HostFlow` 刚好相反 —— 网卡由**下发方**指定（`iface:<name>`）。
   // 逐条对齐 `wist-contracts::work::parse_interface_flow_target`。
   if (kind === "InterfaceFlow") return interfaceFlowTargetIssue(target) === null;
+  // Sysmon 网络连接（Windows）：target 只认 Sysmon Operational 通道（与 contracts 同口径）。
+  if (kind === "SysmonFlow")
+    return (
+      target.trim().toLowerCase() === SYSMON_CHANNEL.toLowerCase()
+    );
   // 四个自探域 + 容器指标：端点/目标只来自 agentd 本机自探，`target` 只认空或 `auto`。
   // 与 `wist-contracts` 的 `auto_target_only` + `accepts_target` 逐条对齐 ——
   // 这里漏掉它们，页面会把本该可采的数据库/消息队列/容器指标标成「未接」。
@@ -670,6 +682,12 @@ export function unsupportedSourceReason(
       interfaceFlowTargetIssue(target) ??
       t("全流量面的 target 不合法", "Invalid full-traffic plane target")
     );
+  if (kind === "SysmonFlow")
+    return t(
+      "SysmonFlow 只认 {channel} 通道",
+      "SysmonFlow only accepts the {channel} channel",
+      { channel: SYSMON_CHANNEL },
+    );
   if (kind === "ContainerMetrics")
     return t(
       "容器指标只采本机发现的容器（target 只认 auto，不能写容器 id 或运行时路径）",
@@ -740,6 +758,8 @@ export function observedFlowPlanes(spec: WorkSpec): string[] {
             nic: name || "?",
           }),
         );
+      } else if (source.kind === "SysmonFlow") {
+        seen.add(t("Sysmon 连接（Windows）", "Sysmon connections (Windows)"));
       }
     }
   }

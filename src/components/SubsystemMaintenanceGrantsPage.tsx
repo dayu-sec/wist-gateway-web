@@ -10,6 +10,7 @@ import {
   useRevokeMaintenanceGrant,
 } from "../hooks";
 import { t } from "../i18n";
+import { adminUnauthorizedMessage } from "./adminApiError";
 import styles from "./SubsystemMaintenanceGrantsPage.module.css";
 
 function ttlOptions(): { seconds: number; label: string }[] {
@@ -55,8 +56,7 @@ function statusLabel(status: GrantStatus): string {
 
 function errorText(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t("管理凭证缺失或无效。", "Admin credentials missing or invalid.");
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     return t("HTTP {status}：{detail}", "HTTP {status}: {detail}", {
       status: error.status,
       detail: error.detail ?? "",
@@ -68,8 +68,8 @@ function errorText(error: unknown): string {
 /**
  * 「维护授权码」页（路由 `/maintenance-grants`）。
  *
- * 客户在本页签发一把**有时效**的维护授权码（`wmg_…`），交给中心运维在「网关控制台」里输入；
- * 中心经 gwlinkd 代理访问本网关管理接口时带上这把码，网关自己校时效与撤销。
+ * 客户在本页签发一把**有时效**的维护授权码（`wmg_…`），由管理员登记到安全资源的「资源管理」托管；
+ * 中心经 gwlinkd 代理访问本网关管理接口时自动带上平台托管的码，网关自己校时效与撤销。
  * 明文只在签发响应里出现一次，落盘只存摘要。
  */
 export function SubsystemMaintenanceGrantsPage() {
@@ -111,8 +111,8 @@ export function SubsystemMaintenanceGrantsPage() {
           </h1>
           <p className={styles.pageSummary}>
             {t(
-              "给中心运维签发一把有时效的维护授权码。中心在「网关控制台」输入后，经 gwlinkd 代理访问本网关的管理接口；到期或撤销后立即失效。",
-              "Issue a time-limited maintenance code for center operators. After it is entered in the gateway console, center accesses this gateway's admin API through gwlinkd; it stops working on expiry or revocation.",
+              "给中心签发一把有时效的维护授权码。管理员把码登记到「资源管理」后，中心打开网关控制台时自动使用（经 gwlinkd 代理访问本网关管理接口）；到期或撤销后立即失效。",
+              "Issue a time-limited maintenance code for center. Once an administrator registers it under Resource management, the gateway console uses it automatically (center reaches this gateway's admin API through gwlinkd); it stops working on expiry or revocation.",
             )}
           </p>
         </header>

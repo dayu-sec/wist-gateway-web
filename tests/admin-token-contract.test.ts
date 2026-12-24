@@ -18,6 +18,7 @@ const TOKEN = "admin-token-under-test";
 // 造一个只含 sessionStorage + dispatchEvent 的假 window —— 必须在 import 前就位：
 // `createAdminAuth` 在模块求值时就会读它。
 const store = new Map<string, string>();
+const localStore = new Map<string, string>();
 const events: string[] = [];
 (globalThis as unknown as { window: unknown }).window = {
   sessionStorage: {
@@ -25,6 +26,12 @@ const events: string[] = [];
     setItem: (key: string, value: string) => store.set(key, String(value)),
     removeItem: (key: string) => store.delete(key),
   },
+  localStorage: {
+    getItem: (key: string) => (localStore.has(key) ? localStore.get(key)! : null),
+    setItem: (key: string, value: string) => localStore.set(key, String(value)),
+    removeItem: (key: string) => localStore.delete(key),
+  },
+  addEventListener: () => {},
   dispatchEvent: (event: Event) => {
     events.push(event.type);
     return true;
@@ -67,6 +74,7 @@ const {
   clearAdminApiToken,
   fetchAgentAdvertiseUrl,
   getAdminApiToken,
+  hasAdminAuth,
   setAdminApiToken,
 } = await import("../src/api/admin");
 
@@ -182,8 +190,8 @@ check(
   "429 无 Retry-After 时应缺省 60s",
 );
 
-// ⑧ 中心托管代理模式：中心 401 不清维护码（映射成 center_admin_session_invalid）；
-//    带 `x-wist-proxy-upstream: gateway` 的网关 401 才清维护码。
+// ⑧ 中心托管代理模式：浏览器不再保存/发送维护码，只用中心会话令牌；
+//    中心会话 401 映射成 center_admin_session_invalid，网关上游 401 保留原码。
 const fakeWindow = (
   globalThis as unknown as {
     window: { __WIST_GATEWAY_CONSOLE__?: Record<string, string> };
@@ -194,8 +202,14 @@ fakeWindow.__WIST_GATEWAY_CONSOLE__ = {
   centerTokenStorageKey: "warpInsightCenterApiToken",
 };
 store.set("warpInsightCenterApiToken", "center-token-under-test");
+// 旧直连会话里的管理令牌不应在托管模式下生效/外发。
+store.set(STORAGE_KEY, TOKEN);
 
-setAdminApiToken(TOKEN);
+check(hasAdminAuth(), "代理模式下有中心会话令牌即可发起管理面请求");
+check(
+  getAdminApiToken() === null,
+  "代理模式下不得再把本地令牌当成网关管理凭据",
+);
 responder = () => Response.json(advertiseUrlPayload());
 const proxied = await probe();
 check(
@@ -209,8 +223,12 @@ check(
   `代理模式 Authorization 应是中心会话令牌，实际 ${JSON.stringify(proxied.authorization)}`,
 );
 check(
-  proxied.gatewayToken === TOKEN,
-  `代理模式应把维护码放在 x-wist-gateway-token，实际 ${JSON.stringify(proxied.gatewayToken)}`,
+  proxied.gatewayToken === "",
+  `代理模式不得再由前端发送 x-wist-gateway-token（维护码由平台托管），实际 ${JSON.stringify(proxied.gatewayToken)}`,
+);
+check(
+  !localStore.has("warpInsightGatewayMaintenanceTokens"),
+  "代理模式不得把维护码写进 localStorage",
 );
 
 responder = () =>
@@ -225,10 +243,6 @@ check(
   centerExpired instanceof ApiError &&
     centerExpired.code === "center_admin_session_invalid",
   `中心 401 应映射为 center_admin_session_invalid，实际 ${centerExpired instanceof ApiError ? centerExpired.code : "?"}`,
-);
-check(
-  getAdminApiToken() === TOKEN,
-  "中心会话 401 不应清除维护授权码",
 );
 
 responder = () =>
@@ -251,8 +265,15 @@ check(
   "网关 401 应保留原错误码",
 );
 check(
-  getAdminApiToken() === null,
-  "网关明确拒绝维护码时应清除维护码",
+  !localStore.has("warpInsightGatewayMaintenanceTokens"),
+  "网关 401 也不得在浏览器侧产生维护码记录",
+);
+
+// 中心会话没了：托管模式无可用凭据。
+store.delete("warpInsightCenterApiToken");
+check(
+  !hasAdminAuth(),
+  "代理模式下缺少中心会话令牌时不得视为已认证",
 );
 
 console.log("admin token contract test passed");

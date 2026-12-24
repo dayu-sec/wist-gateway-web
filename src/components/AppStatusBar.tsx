@@ -4,7 +4,7 @@ import { NavLink, matchPath, useLocation } from "react-router-dom";
 import {
   ADMIN_AUTH_CHANGED_EVENT,
   clearAdminApiToken,
-  getAdminApiToken,
+  hasAdminAuth,
 } from "../api";
 import { isConsoleProxyMode } from "../consoleMode";
 import { dateLocale, setAppLocale, t, useLocale } from "../i18n";
@@ -224,7 +224,7 @@ export function AppStatusBar() {
   const queryClient = useQueryClient();
   const fetching = useIsFetching();
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
-  const [hasToken, setHasToken] = useState(() => Boolean(getAdminApiToken()));
+  const [hasToken, setHasToken] = useState(() => hasAdminAuth());
   const handleLogout = () => {
     clearAdminApiToken();
     queryClient.removeQueries();
@@ -265,7 +265,7 @@ export function AppStatusBar() {
 
   useEffect(() => {
     const onAuthChanged = () => {
-      const next = Boolean(getAdminApiToken());
+      const next = hasAdminAuth();
       setHasToken(next);
       // 令牌被清掉（退出 / 401）后丢弃缓存，重新登录时不显示上一会话的错误与旧数据。
       if (!next) queryClient.removeQueries();
@@ -419,10 +419,15 @@ export function AppStatusBar() {
                   "Agent and metric data is fetched automatically every 5 seconds; last synced {at}",
                   { at: lastSyncedText ?? "—" },
                 )
-              : t(
-                  "未设置 Admin Token，数据不会自动拉取",
-                  "No Admin Token set — data is not fetched automatically",
-                )
+              : isConsoleProxyMode()
+                ? t(
+                    "未检测到中心登录会话，数据不会自动拉取",
+                    "No center session found — data is not fetched automatically",
+                  )
+                : t(
+                    "未登录，数据不会自动拉取",
+                    "Not signed in — data is not fetched automatically",
+                  )
           }
         >
           <span
@@ -500,8 +505,9 @@ export function AppStatusBar() {
         ) : null}
 
 
-        {/* 退出放在顶栏一级：清掉令牌后由 AppLayout 回到登录页，不用展开令牌面板。 */}
-        {hasToken ? (
+        {/* 退出放在顶栏一级：清掉令牌后由 AppLayout 回到登录页，不用展开令牌面板。
+            中心托管模式下会话属于中心，不在这里退出。 */}
+        {hasToken && !isConsoleProxyMode() ? (
           <button
             type="button"
             className={styles.logoutButton}

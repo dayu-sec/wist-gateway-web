@@ -1,10 +1,11 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ApiError,
   dispatchActionPlan,
-  getAdminApiToken,
+  hasAdminAuth,
   submitActionApproval,
   type ActionResultView,
 } from "../api";
@@ -115,12 +116,7 @@ function launchErrorMessage(error: unknown): string {
       default:
         break;
     }
-    if (error.status === 401) {
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击“应用”。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
-    }
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.detail) {
       return t(
         "网关返回 HTTP {status}：{detail}",
@@ -161,7 +157,7 @@ export function ResponseLaunchPanel({
         .sort((a, b) => a.agentId.localeCompare(b.agentId)),
     [agentsQuery.data],
   );
-  const hasToken = Boolean(getAdminApiToken());
+  const hasToken = hasAdminAuth();
   const [agentId, setAgentId] = useState<string>("");
   const selected = fixedAgentId || agentId || agents[0]?.agentId || "";
 
@@ -184,8 +180,8 @@ export function ResponseLaunchPanel({
       {!hasToken ? (
         <p className={styles.note}>
           {t(
-            "未设置 Admin Token：先在右上角填入 Token。",
-            "No Admin Token is set: enter one from the top right.",
+            "未登录：请先在登录页输入网关管理令牌。",
+            "Not signed in: enter the gateway admin token on the login page.",
           )}
         </p>
       ) : null}

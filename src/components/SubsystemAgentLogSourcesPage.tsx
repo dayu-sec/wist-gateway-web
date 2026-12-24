@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   ApiError,
-  getAdminApiToken,
+  hasAdminAuth,
   isRateLimitedError,
   type CustomLogSourceView,
 } from "../api";
@@ -21,19 +21,14 @@ import {
   type CustomLogSourceDraft,
 } from "../lib/customLogSources";
 import { AgentPageHeader } from "./AgentPageHeader";
-import { adminApiErrorMessage } from "./adminApiError";
+import { adminApiErrorMessage, adminUnauthorizedMessage } from "./adminApiError";
 import { RateLimitNotice } from "./RateLimitNotice";
 import styles from "./SubsystemAgentLogSourcesPage.module.css";
 
 /** 读取失败的文案与其它 Agent 页同口径（401 / 404 先说）。 */
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) {
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击「应用」。",
-        "Admin Token missing or invalid: click the key button in the top bar, paste the Admin Token and click “Apply”.",
-      );
-    }
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 404) {
       return t(
         "网关没有这台 Agent，或网关还没有自定义采集目录接口（HTTP 404）：先确认 agent_id，再检查网关是否为最新构建。",
@@ -174,14 +169,14 @@ export function SubsystemAgentLogSourcesPage() {
 
       {!isError && !isLoading && !data ? (
         <div className={styles.idleNotice} role="status">
-          {getAdminApiToken()
+          {hasAdminAuth()
             ? t(
                 "尚未取到配置，用右上角「刷新」重试。",
                 "No configuration yet; retry with “Refresh” in the top-right corner.",
               )
             : t(
-                "未设置 Admin Token：在右上角钥匙按钮里填入后才向管理面请求，这里不会显示数据。",
-                "No Admin Token set: the admin plane is only queried once it is entered via the key button in the top bar, so no data is shown here.",
+                "未登录：请先在登录页输入网关管理令牌后再查看数据。",
+                "Not signed in: enter the gateway admin token on the login page before viewing data.",
               )}
         </div>
       ) : null}

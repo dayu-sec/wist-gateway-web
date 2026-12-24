@@ -36,6 +36,7 @@ import type {
   WorkReceipt,
   WorkResult,
   WorkSpec,
+  WorkSpecSource,
 } from "../types";
 import { t } from "../i18n";
 import {
@@ -550,9 +551,32 @@ const adminAuth = createAdminAuth({
   authChangedEvent: ADMIN_AUTH_CHANGED_EVENT,
 });
 
-export const getAdminApiToken = adminAuth.getAdminApiToken;
-export const setAdminApiToken = adminAuth.setAdminApiToken;
-export const clearAdminApiToken = adminAuth.clearAdminApiToken;
+export function getAdminApiToken(): string | null {
+  // 中心托管模式下，网关维护码由中心平台统一托管，浏览器不再持有/发送它。
+  if (isConsoleProxyMode()) return null;
+  return adminAuth.getAdminApiToken();
+}
+
+/**
+ * 当前页面是否具备发起管理面请求的凭据：
+ * - 中心托管模式：有中心管理会话令牌即可（维护码由平台代发）；
+ * - 直连模式：需要本标签页的网关管理令牌。
+ */
+export function hasAdminAuth(): boolean {
+  if (isConsoleProxyMode()) return Boolean(centerAdminToken());
+  return Boolean(adminAuth.getAdminApiToken());
+}
+
+export function setAdminApiToken(next: string): void {
+  if (isConsoleProxyMode()) return;
+  const trimmed = typeof next === "string" ? next.trim() : "";
+  adminAuth.setAdminApiToken(trimmed);
+}
+
+export function clearAdminApiToken(): void {
+  if (isConsoleProxyMode()) return;
+  adminAuth.setAdminApiToken("");
+}
 
 // `ApiError` 在导入时就别名好了（实为共享包的 `AdminApiError`），各页面沿用原导出名。
 export { ApiError, isRateLimitedError, isUnauthorizedError };
@@ -564,16 +588,15 @@ export { ApiError, isRateLimitedError, isUnauthorizedError };
  * `SyntaxError`，而错误映射必须与普通请求**逐字一致**（同一个 token 失效/限流语义）。
  */
 async function request(path: string, init?: RequestInit): Promise<Response> {
-  const adminToken = getAdminApiToken();
-  // 经中心托管时：走中心代理路径；Authorization 是中心 admin token，
-  // 本应用的「管理令牌」位改放网关维护授权码（`x-wist-gateway-token`）。
   const proxyMode = isConsoleProxyMode();
+  const adminToken = proxyMode ? null : getAdminApiToken();
+  // 经中心托管时：走中心代理路径；Authorization 是中心 admin token。
+  // 网关维护码由中心平台统一托管与代发，本应用不再携带/覆盖它。
   const requestPath = resolveApiPath(path);
   const authHeaders: Record<string, string> = {};
   if (proxyMode) {
     const centerToken = centerAdminToken();
     if (centerToken) authHeaders.authorization = `Bearer ${centerToken}`;
-    if (adminToken) authHeaders["x-wist-gateway-token"] = adminToken;
   } else if (adminToken) {
     authHeaders.authorization = `Bearer ${adminToken}`;
   }
@@ -590,17 +613,17 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
       proxyMode && response.headers.get("x-wist-proxy-upstream") === "gateway";
     const { detail, code: rawCode } = await readAdminApiError(response);
     // 代理模式下「没有上游标记的 401」是中心管理会话失效，不是网关维护码错：
-    // 不能把它当成坏维护码清掉，也不能误导用户去改维护码。
+    // 它和网关上游 401 必须分开，页面才能给出正确的处置引导。
     const centerAuthFailed =
       proxyMode && response.status === 401 && !upstreamGateway;
     const code = centerAuthFailed ? "center_admin_session_invalid" : rawCode;
-    // 网关**明确**说这把 token 不对（`invalid_admin_bearer_token`）时就地清掉：否则浏览器
-    // 会拿着坏 token 每 5s 轮询，把本机 IP 打到限流封禁（429）——“token 错”被伪装成“被限流”，
-    // 人越试越乱。清掉后不再发凭据（未认证请求不计入限流），用户重新粘一次即可。
+    // 直连模式下网关**明确**说这把 token 不对（`invalid_admin_bearer_token`）时就地清掉：
+    // 否则浏览器会拿着坏 token 每 5s 轮询，把本机 IP 打到限流封禁（429）。
+    // 代理模式下维护码在中心托管，浏览器没有可清的本地凭据。
     if (
+      !proxyMode &&
       response.status === 401 &&
-      rawCode === "invalid_admin_bearer_token" &&
-      (!proxyMode || upstreamGateway)
+      rawCode === "invalid_admin_bearer_token"
     ) {
       clearAdminApiToken();
     }
@@ -3732,11 +3755,131 @@ export interface ClassifyAgentPurposeCommand {
   note?: string;
 }
 
+/** 工作参数 v2/v3 里 FileGlob 的来源字段（其余 kind 没有这些参数）。 */
+function workSpecFileGlobOptions(
+  entry: Record<string, unknown>,
+  field: string,
+): Pick<
+  WorkSpecSource,
+  "multiline" | "suffixes" | "excludeGlobs" | "filters" | "dropIfContains"
+> {
+  return {
+    multiline: requiredString(entry.multiline ?? "none", `${field}.multiline`),
+    suffixes: optionalStringArray(entry, ["suffixes"], `${field}.suffixes`),
+    excludeGlobs: optionalStringArray(
+      entry,
+      ["exclude_globs", "excludeGlobs"],
+      `${field}.excludeGlobs`,
+    ),
+    filters: optionalContainerFilters(entry, ["filters"], `${field}.filters`),
+    dropIfContains: optionalStringArray(
+      entry,
+      ["drop_if_contains", "dropIfContains"],
+      `${field}.dropIfContains`,
+    ),
+  };
+}
+
+/** 只有 kind 与 target 的来源默认值（v1 平铺形状）。 */
+function flatWorkSpecSource(kind: string, target: string): WorkSpecSource {
+  return {
+    kind,
+    target,
+    multiline: "none",
+    suffixes: [],
+    excludeGlobs: [],
+    filters: { namespaceIn: [], podNotIn: [], nameIn: [], nameNotIn: [] },
+    dropIfContains: [],
+  };
+}
+
+/** v1 来源：`{kind, target}` 平铺；`target` 必填。 */
+function normalizeWorkSpecSourceV1(
+  entry: Record<string, unknown>,
+  field: string,
+): WorkSpecSource {
+  return {
+    kind: requiredString(entry.kind, `${field}.kind`),
+    target: requiredString(entry.target, `${field}.target`),
+    ...workSpecFileGlobOptions(entry, field),
+  };
+}
+
+/** `target` 只能由本机自探决定的来源（v2/v3 不带 `target`，等价于 `auto`）。 */
+const AUTO_TARGET_SOURCE_KINDS: readonly string[] = [
+  "KafkaCluster",
+  "MysqlInstance",
+  "PostgresInstance",
+  "DorisCluster",
+  "ContainerMetrics",
+  "HostFlow",
+];
+
+/**
+ * v2/v3 来源：按 `kind` 强类型，每种 kind 只带自己的参数。
+ *
+ * 与 `wist_contracts::work::WorkSpecSourceV2` + `source_v2_to_v1` 同口径，统一还原成
+ * 页面认识的 v1 形状（`kind` + `target`）：
+ * - `Exporter`：`{id, arg?}` → `id` 或 `id:arg`；
+ * - `UnifiedLogPredicate` / `MetricInterval`：`predicate` / `interval` → `target`；
+ * - 自探类（Kafka / MySQL / PG / Doris / 容器 / HostFlow）：无参 → `auto`；
+ * - 带 `target` 的其余 kind（`KeyProcessMetrics` / `InterfaceFlow` / `WatchFlow` / `SysmonFlow`）原样。
+ */
+function normalizeWorkSpecSourceV2(
+  entry: Record<string, unknown>,
+  field: string,
+): WorkSpecSource {
+  const kind = requiredString(entry.kind, `${field}.kind`);
+  switch (kind) {
+    case "FileGlob":
+      return {
+        kind,
+        target: requiredString(entry.target, `${field}.target`),
+        ...workSpecFileGlobOptions(entry, field),
+      };
+    case "Exporter": {
+      const id = requiredString(entry.id, `${field}.id`);
+      const arg = entry.arg;
+      if (arg === undefined || arg === null) return flatWorkSpecSource(kind, id);
+      return flatWorkSpecSource(
+        kind,
+        `${id}:${requiredString(arg, `${field}.arg`)}`,
+      );
+    }
+    case "UnifiedLogPredicate":
+      return flatWorkSpecSource(
+        kind,
+        requiredString(entry.predicate, `${field}.predicate`),
+      );
+    case "MetricInterval":
+      return flatWorkSpecSource(
+        kind,
+        requiredString(entry.interval, `${field}.interval`),
+      );
+    case "KeyProcessMetrics":
+    case "InterfaceFlow":
+    case "WatchFlow":
+    case "SysmonFlow":
+      return flatWorkSpecSource(kind, requiredString(entry.target, `${field}.target`));
+    default:
+      if (AUTO_TARGET_SOURCE_KINDS.includes(kind)) {
+        return flatWorkSpecSource(kind, "auto");
+      }
+      throw new Error(`Invalid API response: invalid ${field}.kind`);
+  }
+}
+
+/** 工作参数 `spec` 的 v2/v3 schema 版本（闭集见 contracts `WORK_SPEC_SCHEMA_VERSIONS`）。 */
+const TYPED_WORK_SPEC_SCHEMA_VERSIONS: readonly string[] = ["v2", "v3"];
+
 /**
  * 解析工作参数（`StandingWork.spec` 的内容）。
  *
  * 解析失败**不抛错、也不当空工作**：那会把「网关发了坏参数」静默成「没什么可采的」，
  * 两种情形的处置完全不同。这里保留原文与原因，交给页面如实呈现。
+ *
+ * 支持 v1（无 `schema_version`，来源平铺 `{kind,target}`）与 v2/v3（带 `schema_version`，
+ * 来源按 kind 强类型且大多没有 `target`）；v2/v3 统一还原成 v1 形状后再交给页面。
  */
 export function parseWorkSpec(raw: string): WorkSpec {
   let decoded: unknown;
@@ -3755,6 +3898,19 @@ export function parseWorkSpec(raw: string): WorkSpec {
   }
   try {
     const record = requiredRecord(decoded, "workSpec");
+    const schemaVersion = record.schema_version ?? record.schemaVersion;
+    let normalizeSource = normalizeWorkSpecSourceV1;
+    if (schemaVersion !== undefined) {
+      if (
+        typeof schemaVersion !== "string" ||
+        !TYPED_WORK_SPEC_SCHEMA_VERSIONS.includes(schemaVersion)
+      ) {
+        throw new Error(
+          `Invalid API response: unknown workSpec.schema_version ${JSON.stringify(schemaVersion)}`,
+        );
+      }
+      normalizeSource = normalizeWorkSpecSourceV2;
+    }
     const units = presentField(record, ["units"], "workSpec.units");
     return {
       units: requiredArray(units, "workSpec.units").map((item, index) => {
@@ -3776,60 +3932,16 @@ export function parseWorkSpec(raw: string): WorkSpec {
             unit.requires_privilege ?? unit.requiresPrivilege,
             `workSpec.units[${index}].requiresPrivilege`,
           ),
-          sources:
-            presentField(
-              unit,
-              ["sources"],
-              `workSpec.units[${index}].sources`,
-            ) === undefined
-              ? []
-              : requiredArray(
-                  presentField(
-                    unit,
-                    ["sources"],
-                    `workSpec.units[${index}].sources`,
-                  ),
-                  `workSpec.units[${index}].sources`,
-                ).map((source, sourceIndex) => {
-                  const entry = requiredRecord(
-                    source,
-                    `workSpec.units[${index}].sources[${sourceIndex}]`,
-                  );
-                  return {
-                    kind: requiredString(
-                      entry.kind,
-                      `workSpec.units[${index}].sources[${sourceIndex}].kind`,
-                    ),
-                    target: requiredString(
-                      entry.target,
-                      `workSpec.units[${index}].sources[${sourceIndex}].target`,
-                    ),
-                    multiline: requiredString(
-                      entry.multiline ?? "none",
-                      `workSpec.units[${index}].sources[${sourceIndex}].multiline`,
-                    ),
-                    suffixes: optionalStringArray(
-                      entry,
-                      ["suffixes"],
-                      `workSpec.units[${index}].sources[${sourceIndex}].suffixes`,
-                    ),
-                    excludeGlobs: optionalStringArray(
-                      entry,
-                      ["exclude_globs", "excludeGlobs"],
-                      `workSpec.units[${index}].sources[${sourceIndex}].excludeGlobs`,
-                    ),
-                    filters: optionalContainerFilters(
-                      entry,
-                      ["filters"],
-                      `workSpec.units[${index}].sources[${sourceIndex}].filters`,
-                    ),
-                    dropIfContains: optionalStringArray(
-                      entry,
-                      ["drop_if_contains", "dropIfContains"],
-                      `workSpec.units[${index}].sources[${sourceIndex}].dropIfContains`,
-                    ),
-                  };
-                }),
+          sources: requiredArray(
+            unit.sources ?? [],
+            `workSpec.units[${index}].sources`,
+          ).map((source, sourceIndex) => {
+            const field = `workSpec.units[${index}].sources[${sourceIndex}]`;
+            return normalizeSource(
+              requiredRecord(source, field),
+              field,
+            );
+          }),
         };
       }),
       raw,

@@ -1,8 +1,9 @@
+import { adminUnauthorizedMessage } from "./adminApiError";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ApiError,
   type GrantStandingWorkAllOutcome,
-  getAdminApiToken,
+  hasAdminAuth,
   isRateLimitedError,
 } from "../api";
 import {
@@ -56,11 +57,7 @@ function isUnknownAgentError(error: unknown): boolean {
 
 function loadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401)
-      return t(
-        "Admin Token 缺失或无效：请在右上角点钥匙按钮，粘贴 Admin Token 后点击「应用」。",
-        "Admin Token is missing or invalid: click the key button in the top bar, paste the correct Admin Token and click “Apply”.",
-      );
+    if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 429)
       return t(
         "认证失败次数过多，请稍后再试。",
@@ -264,14 +261,14 @@ export function SubsystemAgentWorkPage({}: SubsystemAgentWorkPageProps) {
 
       {tab === "collection" && !work.isLoading && !work.isError && !work.data ? (
         <div className={styles.idleNotice} role="status">
-          {getAdminApiToken()
+          {hasAdminAuth()
             ? t(
                 "尚未取到工作数据，用右上角「刷新」重试。",
                 "No work data yet; use “Refresh” at the top right to retry.",
               )
             : t(
-                "未设置 Admin Token：在右上角钥匙按钮里填入后才向管理面请求，这里不会显示数据。",
-                "Admin Token is not set: nothing is requested from the admin side until you enter it via the key button in the top bar, so no data appears here.",
+                "未登录：请先在登录页输入网关管理令牌后再查看数据。",
+                "Not signed in: enter the gateway admin token on the login page before viewing data.",
               )}
         </div>
       ) : null}
