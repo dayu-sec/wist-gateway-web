@@ -18,6 +18,7 @@ import {
   clearAgentDiscoverySnapshot,
   clearAgentMetricsLabels,
   clearDiscoverySnapshotGlobal,
+  clearExposureSettings,
   createRolloutPlan,
   deleteAgent,
   deleteCustomLogSource,
@@ -52,6 +53,7 @@ import {
   fetchAllAgentsHostMetrics,
   fetchBackendVersion,
   fetchCollectionSettings,
+  fetchExposureSettings,
   fetchContentCatalog,
   fetchDataPlaneFile,
   fetchDataPlaneOutputTail,
@@ -68,6 +70,7 @@ import {
   requestDatabaseCollection,
 
   fetchKnowledge,
+  fetchLightProbeRecords,
   fetchKnowledgeLocks,
   fetchKnowledgePackages,
   reconcileKnowledgeLocks,
@@ -96,6 +99,7 @@ import {
   setAgentMetricsLabels,
   setAgentUplink,
   updateCollectionSettings,
+  updateExposureSettings,
   setDiscoverySnapshotGlobal,
   setGatewayLinkRequest,
   viewAgentLogs,
@@ -108,7 +112,9 @@ import {
   type AgentCommandQueueQuery,
   type AgentFactRefreshCommand,
   type AgentInvestigationsView,
+  type LightProbeRecordsView,
   type AgentMetricsLabelsView,
+  type ExposureNetworkLevel,
   type CollectionPreflightView,
   type ClassifyAgentPurposeCommand,
   type CreateRolloutPlanCommand,
@@ -1487,6 +1493,47 @@ export function useUpdateCollectionSettings() {
   });
 }
 
+/** 暴露面网络暴露等级（管理面单例设置；未设置 → 报告 `threat_level = unknown`）。 */
+export function useExposureSettings() {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = hasAdminAuth();
+  return useQuery({
+    queryKey: ["exposure-settings"],
+    queryFn: fetchExposureSettings,
+    enabled,
+    retry: false,
+  });
+}
+
+/** 保存网络暴露等级（立即生效，不重启网关）。 */
+export function useUpdateExposureSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (networkLevel: ExposureNetworkLevel) =>
+      updateExposureSettings({ networkLevel }),
+    onSuccess: (view) => {
+      queryClient.setQueryData(["exposure-settings"], view);
+    },
+  });
+}
+
+/** 清除设置：回到未设置（报告 `threat_level = unknown`）。 */
+export function useClearExposureSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => clearExposureSettings(),
+    onSuccess: (view) => {
+      queryClient.setQueryData(["exposure-settings"], view);
+    },
+  });
+}
+
 /** 采集内容目录（模板 + 各平台各面的就绪度）：派活表单的取值空间来自它。 */
 export function useContentCatalog() {
   const [, setAuthVersion] = useState(0);
@@ -2439,5 +2486,28 @@ export function useRequestDatabaseCollection() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["key-services"] });
     },
+  });
+}
+
+// ── 办公灯塔（wist-light）探测记录 ──────────────────────────────────────────
+
+/**
+ * 办公灯塔最近探测记录（5 秒轮询：灯塔侧状态会从 pending → probing → done）。
+ * 未登录时禁用 —— 与其它管理面查询同一口径，避免空 token 打限流桶。
+ */
+export function useLightProbeRecords(limit = 50) {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = hasAdminAuth();
+  return useQuery<LightProbeRecordsView>({
+    queryKey: ["light-probe-records", limit],
+    queryFn: () => fetchLightProbeRecords(limit),
+    enabled,
+    refetchInterval: enabled ? 5_000 : false,
   });
 }

@@ -220,7 +220,7 @@ export function SubsystemAgentUpgradePage() {
           <div className={styles.titleRow}>
             <h1 className={styles.pageTitle}>{t("Agent 升级", "Agent upgrade")}</h1>
             <Link className={styles.crossLink} to="/gateway-info">
-              {t("网关配置", "Gateway info")} <span aria-hidden="true">→</span>
+              {t("节点配置", "Node config")} <span aria-hidden="true">→</span>
             </Link>
           </div>
           <Link className={styles.primaryButton} to="/upgrade/new">

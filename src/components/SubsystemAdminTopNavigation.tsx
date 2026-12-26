@@ -1,6 +1,11 @@
-import { NavLink } from "react-router-dom";
-import { centerReturnPath } from "../consoleMode";
+import { NavLink, useLocation } from "react-router-dom";
+import { centerReturnPath, consoleSections } from "../consoleMode";
 import { t } from "../i18n";
+import {
+  navSectionLabel,
+  navSectionOfPath,
+  type NavSection,
+} from "../lib/navigation";
 import { SubsystemVersionFooter } from "./SubsystemVersionFooter";
 import styles from "./SubsystemAdminTopNavigation.module.css";
 
@@ -352,6 +357,83 @@ function IconGrant() {
   );
 }
 
+/** 发现快照：同心扫描波纹 —— 机器上发现的资产清单定期上报。 */
+function IconSnapshot() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <circle cx="8" cy="8" r="1.4" fill="currentColor" />
+      <circle
+        cx="8"
+        cy="8"
+        r="4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeDasharray="2.4 2.2"
+      />
+      <path
+        d="M2.2 8a5.8 5.8 0 0 1 11.6 0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** 授权：钥匙 —— 灯塔测试许可（当前 / 历史）。 */
+function IconAuthorization() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <circle
+        cx="5.2"
+        cy="8"
+        r="2.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M7.6 8h6.8M11.4 8v2.2M13.6 8v1.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** 灯塔探测：灯塔外形 + 光束 —— 暴露面实测记录的观测入口。 */
+function IconLighthouse() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <path
+        d="M6.4 13.6 5.2 6.4h5.6l-1.2 7.2Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5.6 6.4V4.4h4.8v2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8 2.6V1.6M4.4 3.4 3.7 2.7M11.6 3.4l.7-.7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 /** 任务队列：一叠带勾的条目 —— agentd 要执行的一队命令（含中心下发）。 */
 function IconQueue() {
   return (
@@ -479,132 +561,143 @@ function IconApproval() {
 }
 
 /**
- * 导航分组。**必须是函数**：写成模块级常量的话 `t()` 只在导入时求值一次，切语言不会变 ——
+ * 二级导航（左侧）：按顶部三档分类（`agentd` / `灯塔` / `节点`）分组，只展示当前分类的条目。
+ *
+ * **必须是函数**：写成模块级常量的话 `t()` 只在导入时求值一次，切语言不会变 ——
  * 全站文案都守这条（渲染期求值，见 `src/i18n/index.ts`）。
  */
-function navGroups(): { label: string; items: NavItem[] }[] {
-  // 分组按**任务阶段**（观测 → Agent管理 → 网关），不按技术模块：
-  //   · 采集已并入 Agent管理（授权 / 采集 / 安装 / 升级 都是机器上的操作）；
-  //     组内按使用频率排序：工作授权 → 安装 / 升级 → 云资产 / 处置 → 知识库（含采集指南）；
-  //     （单机的「系统采集」从 Agent 总览的机队列表直接进入，不再维护单独的机队索引页。）
-  //   · 「网关状态 / 网关配置 / 链接上级」都是**网关自己**（活着吗 / 对外是什么 / 连到谁），
-  //     不再拆在「监控」与「设置」两组。
-  return [
-    {
-      label: t("观测", "Monitoring"),
-      items: [
-        {
-          to: "/",
-          label: t("Agent 总览", "Agent overview"),
-          icon: <IconOverview />,
-          end: true,
-        },
-        {
-          to: "/hosts",
-          label: t("主机指标", "Host metrics"),
-          icon: <IconHost />,
-        },
-        {
-          // 跨主机的服务实例清单：主机页回答「这台机器上有什么」，这里回答「机队里有哪些」。
-          to: "/key-services",
-          label: t("服务列表", "Service list"),
-          icon: <IconService />,
-        },
-        // 资产清单（/software）已下线：软件资产统一在计算区 field 看，
-        // 网关不再保留「按机器/按软件」的副本（两套口径迟早漂）。
-        // 数据面（wparse）的吞吐与规则；不叫「数据采集」，免得和「采集」组撞词。
-        {
-          to: "/pipeline",
-          label: t("数据链路", "Data pipeline"),
-          icon: <IconPipeline />,
-        },
-        // agentd 的采集日志：读的是"采下来/没采下来"的证据，属于观测而非配置动作。
-        {
-          to: "/logs",
-          label: t("日志观测", "Log observation"),
-          icon: <IconLogs />,
-        },
-        // 任务队列：机器身上正在发生什么（待执行 / 执行中 / 已回执）—— 也是观测。
-        {
-          to: "/commands",
-          label: t("任务队列", "Command queue"),
-          icon: <IconQueue />,
-        },
-      ],
-    },
-    {
-      // 采集与机器生命周期合在 Agent管理：按使用频率从高到低排。
-      label: t("Agent管理", "Agent management"),
-      items: [
-        {
-          to: "/collection-grants",
-          label: t("工作授权", "Work grants"),
-          icon: <IconGrant />,
-        },
-        {
-          to: "/install",
-          label: t("安装 Agent", "Install agent"),
-          icon: <IconInstall />,
-        },
-        {
-          to: "/upgrade",
-          label: t("Agent 升级", "Agent upgrade"),
-          icon: <IconUpgrade />,
-        },
-        // 云资产采集：宿主 harvest worker 拉取采集计划、手动触发与记录。
-        {
-          to: "/harvest",
-          label: t("云资产采集", "Cloud asset harvest"),
-          icon: <IconHarvest />,
-        },
-        // 审批是下发的**前置**：先批、再签发、然后才排进任务队列。
-        {
-          to: "/approvals",
-          label: t("处置审批", "Disposition approvals"),
-          icon: <IconApproval />,
-        },
-        {
-          to: "/knowledge",
-          label: t("知识库", "Knowledge base"),
-          icon: <IconKnowledge />,
-        },
-      ],
-    },
-    {
-      label: t("网关", "Gateway"),
-      items: [
-        {
-          to: "/gwlinkd",
-          label: t("网关状态", "Gateway status"),
-          icon: <IconGwlinkd />,
-        },
-        {
-          to: "/gateway-info",
-          label: t("网关配置", "Gateway info"),
-          icon: <IconGatewayInfo />,
-        },
-
-        {
-          to: "/link-upstream",
-          label: t("链接上级", "Link upstream"),
-          icon: <IconLinkUpstream />,
-        },
-        // 安装包是网关**托管并分发**的制品（网关读 /packages、按 /packages/<文件名> 登记来源），
-        // 放在网关组更贴合它实际的职责；机器侧只管“装/升/剔”。
-        {
-          to: "/install-package",
-          label: t("制品管理", "Artifact management"),
-          icon: <IconPackage />,
-        },
-      ],
-    },
-  ];
+function navItemsBySection(): Record<NavSection, NavItem[]> {
+  return {
+    agentd: [
+      {
+        to: "/",
+        label: t("Agent 总览", "Agent overview"),
+        icon: <IconOverview />,
+        end: true,
+      },
+      {
+        to: "/hosts",
+        label: t("主机指标", "Host metrics"),
+        icon: <IconHost />,
+      },
+      {
+        // 跨主机的服务实例清单：主机页回答「这台机器上有什么」，这里回答「机队里有哪些」。
+        to: "/key-services",
+        label: t("服务列表", "Service list"),
+        icon: <IconService />,
+      },
+      // 发现快照：资产清单（进程 / 端口 / 容器）的上送周期，全局 + 单机覆盖。
+      {
+        to: "/discovery-snapshot",
+        label: t("发现快照", "Discovery snapshot"),
+        icon: <IconSnapshot />,
+      },
+      // 资产清单（/software）已下线：软件资产统一在计算区 field 看，
+      // 网关不再保留「按机器/按软件」的副本（两套口径迟早漂）。
+      // 数据面（wparse）的吞吐与规则；不叫「数据采集」，免得和「采集」组撞词。
+      {
+        to: "/pipeline",
+        label: t("数据链路", "Data pipeline"),
+        icon: <IconPipeline />,
+      },
+      // agentd 的采集日志：读的是"采下来/没采下来"的证据，属于观测而非配置动作。
+      {
+        to: "/logs",
+        label: t("日志观测", "Log observation"),
+        icon: <IconLogs />,
+      },
+      // 任务队列：机器身上正在发生什么（待执行 / 执行中 / 已回执）—— 也是观测。
+      {
+        to: "/commands",
+        label: t("任务队列", "Command queue"),
+        icon: <IconQueue />,
+      },
+      // 采集与机器生命周期合在 agentd：按使用频率从高到低排。
+      {
+        to: "/collection-grants",
+        label: t("工作授权", "Work grants"),
+        icon: <IconGrant />,
+      },
+      {
+        to: "/install",
+        label: t("安装 Agent", "Install agent"),
+        icon: <IconInstall />,
+      },
+      {
+        to: "/upgrade",
+        label: t("Agent 升级", "Agent upgrade"),
+        icon: <IconUpgrade />,
+      },
+      // 云资产采集：宿主 harvest worker 拉取采集计划、手动触发与记录。
+      {
+        to: "/harvest",
+        label: t("云资产采集", "Cloud asset harvest"),
+        icon: <IconHarvest />,
+      },
+      // 审批是下发的**前置**：先批、再签发、然后才排进任务队列。
+      {
+        to: "/approvals",
+        label: t("处置审批", "Disposition approvals"),
+        icon: <IconApproval />,
+      },
+      {
+        to: "/knowledge",
+        label: t("知识库", "Knowledge base"),
+        icon: <IconKnowledge />,
+      },
+    ],
+    lighthouse: [
+      // 灯塔探测：随本栈集成的办公灯塔（wist-light-ctrl）的只读控制面状态与探测记录。
+      {
+        to: "/light-probes",
+        label: t("灯塔探测", "Lighthouse probes"),
+        icon: <IconLighthouse />,
+      },
+      // 授权：当前有效授权 + 最近 20 条历史授权（测试许可账本）。
+      {
+        to: "/light-authorizations",
+        label: t("授权", "Authorizations"),
+        icon: <IconAuthorization />,
+      },
+    ],
+    node: [
+      {
+        to: "/gwlinkd",
+        label: t("节点状态", "Node status"),
+        icon: <IconGwlinkd />,
+      },
+      {
+        to: "/gateway-info",
+        label: t("节点配置", "Node config"),
+        icon: <IconGatewayInfo />,
+      },
+      {
+        to: "/link-upstream",
+        label: t("链接上级", "Link upstream"),
+        icon: <IconLinkUpstream />,
+      },
+      // 安装包是网关**托管并分发**的制品（网关读 /packages、按 /packages/<文件名> 登记来源），
+      // 放在节点组更贴合它实际的职责；机器侧只管“装/升/剔”。
+      {
+        to: "/install-package",
+        label: t("制品管理", "Artifact management"),
+        icon: <IconPackage />,
+      },
+    ],
+  };
 }
 
 export function SubsystemAdminTopNavigation({
   children,
 }: SubsystemAdminTopNavigationProps) {
   const returnPath = centerReturnPath();
+  const { pathname } = useLocation();
+  const allowedSections = consoleSections();
+  const section = navSectionOfPath(pathname);
+  const activeSection = allowedSections.includes(section)
+    ? section
+    : allowedSections[0];
+  const items = navItemsBySection()[activeSection];
   return (
     <aside className={styles.container}>
       {children ?? (
@@ -643,24 +736,22 @@ export function SubsystemAdminTopNavigation({
             className={styles.links}
             aria-label={t("主导航", "Main navigation")}
           >
-            {navGroups().map((group) => (
-              <div key={group.label} className={styles.navGroup}>
-                <span className={styles.navLabel}>{group.label}</span>
-                {group.items.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    className={({ isActive }) =>
-                      isActive ? `${styles.link} ${styles.active}` : styles.link
-                    }
-                  >
-                    <span className={styles.linkIcon}>{item.icon}</span>
-                    {item.label}
-                  </NavLink>
-                ))}
-              </div>
-            ))}
+            <div className={styles.navGroup}>
+              <span className={styles.navLabel}>{navSectionLabel(activeSection)}</span>
+              {items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    isActive ? `${styles.link} ${styles.active}` : styles.link
+                  }
+                >
+                  <span className={styles.linkIcon}>{item.icon}</span>
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
           </nav>
 
           <SubsystemVersionFooter />

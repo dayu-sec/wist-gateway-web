@@ -7,11 +7,14 @@ import { SubsystemLinkUpstreamPage } from "./components/SubsystemLinkUpstreamPag
 import { SubsystemGatewayInfoPage } from "./components/SubsystemGatewayInfoPage";
 import { SubsystemMaintenanceGrantsPage } from "./components/SubsystemMaintenanceGrantsPage";
 import { SubsystemGatewayStatusPage } from "./components/SubsystemGatewayStatusPage";
+import { SubsystemLightProbesPage } from "./components/SubsystemLightProbesPage";
+import { SubsystemLightAuthorizationsPage } from "./components/SubsystemLightAuthorizationsPage";
 import { SubsystemAgentPackageListPage } from "./components/SubsystemAgentPackageListPage";
 import { SubsystemAgentPackageAddPage } from "./components/SubsystemAgentPackageAddPage";
 import { SubsystemApproverPackagePage } from "./components/SubsystemApproverPackagePage";
 import { SubsystemKnowledgePage } from "./components/SubsystemKnowledgePage";
 import { SubsystemHarvestPage } from "./components/SubsystemHarvestPage";
+import { SubsystemDiscoverySnapshotPage } from "./components/SubsystemDiscoverySnapshotPage";
 
 import { SubsystemAgentHostMetricsPage } from "./components/SubsystemAgentHostMetricsPage";
 import { SubsystemAgentMetricsLabelsPage } from "./components/SubsystemAgentMetricsLabelsPage";
@@ -35,7 +38,8 @@ import { SubsystemAgentUpgradeDetailPage } from "./components/SubsystemAgentUpgr
 
 import { SubsystemAgentKeyServicesPage } from "./components/SubsystemAgentKeyServicesPage";
 import { SubsystemServiceListPage } from "./components/SubsystemServiceListPage";
-import { isConsoleProxyMode } from "./consoleMode";
+import { isConsoleProxyMode, consoleSections } from "./consoleMode";
+import { navSectionEntry, navSectionOfPath } from "./lib/navigation";
 
 /** 维护授权页只对客户网关管理员开放；中心托管的维护员模式直接回首页。 */
 function MaintenanceGrantsRoute() {
@@ -56,6 +60,11 @@ function CollectionGuideRedirect() {
 }
 
 export function App() {
+  const location = useLocation();
+  const sections = consoleSections();
+  if (!sections.includes(navSectionOfPath(location.pathname))) {
+    return <Navigate to={navSectionEntry(sections[0])} replace />;
+  }
   return (
     <Routes>
       <Route element={<AppLayout />}>
@@ -67,6 +76,12 @@ export function App() {
           element={<MaintenanceGrantsRoute />}
         />
         <Route path="/gwlinkd" element={<SubsystemGatewayStatusPage />} />
+        {/* 灯塔探测：办公灯塔（wist-light-ctrl）的只读控制面状态与探测记录（经网关管理面代理）。 */}
+        <Route path="/light-probes" element={<SubsystemLightProbesPage />} />
+        <Route
+          path="/light-authorizations"
+          element={<SubsystemLightAuthorizationsPage />}
+        />
         <Route
           path="/install-package"
           element={<SubsystemAgentPackageListPage />}
@@ -123,6 +138,11 @@ export function App() {
         <Route path="/key-services" element={<SubsystemServiceListPage />} />
         {/* 云资产采集：宿主 harvest worker + 采集计划 + 手动触发（从 网关配置页抽出来归到采集组）*/}
         <Route path="/harvest" element={<SubsystemHarvestPage />} />
+        {/* 发现快照：机器上发现的资产清单（进程 / 端口 / 容器）多久向中心送一次。 */}
+        <Route
+          path="/discovery-snapshot"
+          element={<SubsystemDiscoverySnapshotPage />}
+        />
         <Route
           path="/collection-grants"
           element={<SubsystemAuthorizationPage />}

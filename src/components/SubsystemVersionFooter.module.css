@@ -1,11 +1,13 @@
 /* 版本块：钉在侧边栏左下角、始终可见。
-   侧边栏（.container）本身是 `height:100vh; overflow-y:auto` 的滚动容器，导航可能很长；
-   给这一块 `position: sticky; bottom: 0` 就能把它**吸底**在滚动视口下沿 —— 只加这一条规则，
-   不动既有布局与滚动行为（贴底的 Admin Token 表单仍按原样）。吸住时它会浮在滚动中的导航之上，
-   故底色取侧边栏底色，把穿过去的内容盖住，读起来就是一条不起眼的底栏。 */
+   侧边栏（.container）是 `height:100vh; overflow-y:auto` 的列容器：
+   - `margin-top: auto` 把它推到底部 —— 二级菜单变短（如切到「灯塔」只有一项）时也**不动**；
+   - `position: sticky; bottom: 0` 在导航长到需要内滚时继续吸底。
+   吸住时它会浮在滚动中的导航之上，故底色取侧边栏底色，把穿过去的内容盖住。 */
 .version {
   position: sticky;
   bottom: 0;
+  flex: 0 0 auto;
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;

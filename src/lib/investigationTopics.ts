@@ -18,6 +18,7 @@ export const INVESTIGATION_TOPICS = [
   "exposure",
   "logins",
   "telemetry-health",
+  "weak-passwords",
 ] as const;
 
 export type InvestigationTopic = (typeof INVESTIGATION_TOPICS)[number];
@@ -50,6 +51,9 @@ export function investigationTopicLabel(topic: string): string {
       "telemetry-health（遥测健康）",
       "telemetry-health (telemetry health)",
     );
+  }
+  if (topic === "weak-passwords") {
+    return t("weak-passwords（弱口令）", "weak-passwords (weak passwords)");
   }
   // ── 以下为已迁出调查通道的历史题目：只用于读旧报告 ──
   if (topic === "sessions") {
@@ -85,6 +89,7 @@ export function investigationTopicName(topic: string): string {
   if (topic === "exposure") return t("监听端口", "Listening ports");
   if (topic === "logins") return t("登录历史", "Login history");
   if (topic === "telemetry-health") return t("遥测健康", "Telemetry health");
+  if (topic === "weak-passwords") return t("弱口令", "Weak passwords");
   // ── 以下为已迁出调查通道的历史题目：只用于读旧报告 ──
   if (topic === "sessions") return t("当前会话", "Active sessions");
   if (topic === "packages") return t("软件清单", "Software inventory");

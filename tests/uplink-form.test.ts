@@ -180,22 +180,14 @@ function savedSetting(overrides: Partial<AgentUplink> = {}): AgentUplink {
   check(typeof uplinkDraftPort(draft) === "number", "端口必须是 number");
 }
 
-// ── ⑥ 源码守卫：两条渲染层行为（本仓没有 jsdom，只能守卫源码）────────────────
+// ── ⑥ 源码守卫：上送设置表单已从节点配置页移除；hook 保持失败刷新纪律 ──────────
 {
   const page = read("src/components/SubsystemGatewayInfoPage.tsx");
-  // 把换行/缩进压平再匹配：守卫要卡的是**结构**，不是某一行的排版。
-  const compactPage = page.replace(/\s+/g, " ");
-  // 「数据还没取到就不下结论」：卡片顶部那两行（当前地址 / 开关）必须先看这个门。
-  // 回归形态：`uplink.data?.enabled ? … : "未打开…"` —— 读取中会先闪一句假状态。
-  // 只查「文件里出现过 uplinkKnown」不够：开关那行还在，门拆了也查不出来（已验证）。
   check(
-    compactPage.includes("!uplinkKnown ?"),
-    "当前地址那行缺少「数据未取到就不下结论」的门（读取中会闪「未设置」）",
-  );
-  check(
-    compactPage.indexOf("!uplinkKnown ?") <
-      compactPage.indexOf("未设置（还没有上送目标）"),
-    "空态文案必须在那道门之后，否则读取中就会显示「未设置」",
+    !page.includes("useSetAgentUplink") &&
+      !page.includes("gateway-info-uplink") &&
+      !page.includes("修改上送设置"),
+    "节点配置页不应再渲染上送设置表单（逻辑不正确，已移除）",
   );
 
   // 保存**失败**也要刷新：失败不等于没生效（服务端可能已写、只是响应没回来或解析报错），

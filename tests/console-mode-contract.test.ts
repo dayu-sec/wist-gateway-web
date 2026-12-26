@@ -18,12 +18,13 @@ import {
   centerReturnPath,
   consoleBasePath,
   consoleGatewayId,
+  consoleSections,
   isConsoleProxyMode,
   resolveApiPath,
 } from "../src/consoleMode";
 
 type FakeWindow = {
-  __WIST_GATEWAY_CONSOLE__?: Record<string, string>;
+  __WIST_GATEWAY_CONSOLE__?: Record<string, unknown>;
   location?: { pathname?: string };
   sessionStorage?: {
     getItem: (key: string) => string | null;
@@ -57,6 +58,10 @@ check(consoleBasePath() === undefined, "无 window 时 basePath 应为空");
 check(consoleGatewayId() === null, "无 window 时 gatewayId 应为空");
 check(centerReturnPath() === null, "无 window 时 returnPath 应为空");
 check(centerAdminToken() === null, "无 window 时中心 token 应为空");
+check(
+  consoleSections().length === 3,
+  "无配置时三类一级导航全部开放",
+);
 
 // ② 按 /gateways/<id>/console 路径自动推导代理模式。
 const storage = new Map<string, string>();
@@ -155,5 +160,25 @@ setWindow({
   sessionStorage: store,
 });
 check(consoleGatewayId() === "gw 99", "无 /gateways 路径时应能从代理前缀推导网关 id");
+
+// ⑥ 灯塔独立部署：sections=["lighthouse"] 关闭 agentd / 节点页面（运行态配置）。
+setWindow({
+  __WIST_GATEWAY_CONSOLE__: { sections: ["lighthouse"] },
+  location: { pathname: "/light-probes" },
+  sessionStorage: store,
+});
+check(
+  JSON.stringify(consoleSections()) === JSON.stringify(["lighthouse"]),
+  "sections=[\"lighthouse\"] 应只开放灯塔分类",
+);
+setWindow({
+  __WIST_GATEWAY_CONSOLE__: { sections: ["bogus"] },
+  location: { pathname: "/" },
+  sessionStorage: store,
+});
+check(
+  consoleSections().length === 3,
+  "全不合法的 sections 应回落为全部三类",
+);
 
 console.log("console mode contract test passed");

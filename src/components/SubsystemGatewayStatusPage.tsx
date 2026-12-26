@@ -130,7 +130,7 @@ export function SubsystemGatewayStatusPage() {
     <div className={styles.container}>
       <main className={styles.main}>
         <header className={styles.pageHeader}>
-          <h1 className={styles.pageTitle}>{t("网关状态", "Gateway status")}</h1>
+          <h1 className={styles.pageTitle}>{t("节点状态", "Node status")}</h1>
           <p className={styles.pageSummary}>
             {/* 原来整句写在一处，用 Markdown 的 `**…**` 想强调两个名字 —— 纯文本不会转成粗体，
                 页面上就真的显示成「**网关容器**」。这里按全站做法拆成 `<strong>`。 */}

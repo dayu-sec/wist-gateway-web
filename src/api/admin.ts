@@ -4977,6 +4977,78 @@ export async function updateCollectionSettings(input: {
   return normalizeCollectionSettings(payload);
 }
 
+/** 暴露面网络暴露等级：0 互联网暴露 / 1 办公网暴露 / 2 受限内网 / 3 隔离。 */
+export type ExposureNetworkLevel = 0 | 1 | 2 | 3;
+
+/** 暴露面网络暴露等级设置（管理面单例设置；未设置 = null → 报告 `threat_level = unknown`）。 */
+export interface ExposureSettingsView {
+  /** 当前网络暴露等级；null = 未设置。 */
+  networkLevel: ExposureNetworkLevel | null;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+function parseExposureNetworkLevel(
+  value: unknown,
+  fieldName: string,
+): ExposureNetworkLevel | null {
+  const level = optionalNumber(value, fieldName);
+  if (level === null) return null;
+  if (level !== 0 && level !== 1 && level !== 2 && level !== 3) {
+    throw new Error(`Invalid API response: ${fieldName} out of range`);
+  }
+  return level;
+}
+
+export function normalizeExposureSettings(
+  payload: unknown,
+): ExposureSettingsView {
+  const record = requiredRecord(payload, "exposureSettings");
+  const rawLevel =
+    "network_level" in record ? record.network_level : record.networkLevel;
+  if (rawLevel === undefined) {
+    throw new Error(
+      "Invalid API response: missing exposureSettings.network_level",
+    );
+  }
+  return {
+    networkLevel: parseExposureNetworkLevel(
+      rawLevel,
+      "exposureSettings.network_level",
+    ),
+    updatedBy: optionalStringOrNull(record.updated_by ?? record.updatedBy),
+    updatedAt: optionalStringOrNull(record.updated_at ?? record.updatedAt),
+  };
+}
+
+export async function fetchExposureSettings(): Promise<ExposureSettingsView> {
+  const payload = await requestJson<unknown>("/api/v1/admin/exposure/settings");
+  return normalizeExposureSettings(payload);
+}
+
+/** 保存网络暴露等级（立即生效，不重启网关）。 */
+export async function updateExposureSettings(input: {
+  networkLevel: ExposureNetworkLevel;
+}): Promise<ExposureSettingsView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/exposure/settings",
+    {
+      method: "PUT",
+      body: JSON.stringify({ network_level: input.networkLevel }),
+    },
+  );
+  return normalizeExposureSettings(payload);
+}
+
+/** 清除设置：回到未设置（报告 `threat_level = unknown`）。 */
+export async function clearExposureSettings(): Promise<ExposureSettingsView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/exposure/settings",
+    { method: "DELETE" },
+  );
+  return normalizeExposureSettings(payload);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 采集日志（管理面 `GET /api/v1/admin/logs`）
 //
@@ -8636,4 +8708,146 @@ export async function revokeMaintenanceGrant(grantId: string): Promise<void> {
     `/api/v1/admin/maintenance-grants/${encodeURIComponent(grantId)}/revoke`,
     { method: "POST" },
   );
+}
+
+// ── 办公灯塔（wist-light）探测记录 ──────────────────────────────────────────
+//
+// 灯塔控制面（`wist-light-ctrl`）随 gateway-stack 集成；它的只读接口不直接暴露给浏览器，
+// 而是由网关管理面代理成 `GET /api/v1/admin/light/probe-records`（走同一套 admin 鉴权）。
+
+export interface LightProbeTargetView {
+  proto: string;
+  family: string;
+  port: number;
+}
+
+export interface LightProbeTargetResultView {
+  proto: string;
+  family: string;
+  port: number;
+  outcome: string;
+  latencyMs: number;
+  detail: string;
+}
+
+export interface LightProbeResultView {
+  probeId: string;
+  tenantId: string;
+  envId: string;
+  agentId: string;
+  vantageId: string;
+  vantageKind: string;
+  mode: string;
+  observedSourceIp: string;
+  targets: LightProbeTargetResultView[];
+  startedAt: string;
+  finishedAt: string;
+}
+
+export interface LightProbeRecordView {
+  probeId: string;
+  tenantId: string;
+  envId: string;
+  agentId: string;
+  mode: string;
+  targets: LightProbeTargetView[];
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  result: LightProbeResultView | null;
+}
+
+export interface LightProbeRecordsView {
+  vantageId: string;
+  vantageKind: string;
+  records: LightProbeRecordView[];
+}
+
+function normalizeLightProbeTarget(value: unknown, fieldName: string): LightProbeTargetView {
+  const record = requiredRecord(value, fieldName);
+  return {
+    proto: requiredString(record.proto, `${fieldName}.proto`),
+    family: requiredString(record.family, `${fieldName}.family`),
+    port: requiredNumber(record.port, `${fieldName}.port`),
+  };
+}
+
+function normalizeLightProbeTargetResult(
+  value: unknown,
+  fieldName: string,
+): LightProbeTargetResultView {
+  const record = requiredRecord(value, fieldName);
+  return {
+    proto: requiredString(record.proto, `${fieldName}.proto`),
+    family: requiredString(record.family, `${fieldName}.family`),
+    port: requiredNumber(record.port, `${fieldName}.port`),
+    outcome: requiredString(record.outcome, `${fieldName}.outcome`),
+    latencyMs: requiredNumber(record.latency_ms, `${fieldName}.latency_ms`),
+    detail: typeof record.detail === "string" ? record.detail : "",
+  };
+}
+
+function normalizeLightProbeResult(value: unknown, fieldName: string): LightProbeResultView {
+  const record = requiredRecord(value, fieldName);
+  return {
+    probeId: requiredString(record.probe_id, `${fieldName}.probe_id`),
+    tenantId: requiredString(record.tenant_id, `${fieldName}.tenant_id`),
+    envId: requiredString(record.env_id, `${fieldName}.env_id`),
+    agentId: requiredString(record.agent_id, `${fieldName}.agent_id`),
+    vantageId: requiredString(record.vantage_id, `${fieldName}.vantage_id`),
+    vantageKind: typeof record.vantage_kind === "string" ? record.vantage_kind : "",
+    mode: requiredString(record.mode, `${fieldName}.mode`),
+    observedSourceIp: requiredString(record.observed_source_ip, `${fieldName}.observed_source_ip`),
+    targets: requiredArray(record.targets, `${fieldName}.targets`).map((target, index) =>
+      normalizeLightProbeTargetResult(target, `${fieldName}.targets[${index}]`),
+    ),
+    startedAt: requiredString(record.started_at, `${fieldName}.started_at`),
+    finishedAt: requiredString(record.finished_at, `${fieldName}.finished_at`),
+  };
+}
+
+function normalizeLightProbeRecord(value: unknown, fieldName: string): LightProbeRecordView {
+  const record = requiredRecord(value, fieldName);
+  return {
+    probeId: requiredString(record.probe_id, `${fieldName}.probe_id`),
+    tenantId: requiredString(record.tenant_id, `${fieldName}.tenant_id`),
+    envId: requiredString(record.env_id, `${fieldName}.env_id`),
+    agentId: requiredString(record.agent_id, `${fieldName}.agent_id`),
+    mode: requiredString(record.mode, `${fieldName}.mode`),
+    targets: requiredArray(record.targets, `${fieldName}.targets`).map((target, index) =>
+      normalizeLightProbeTarget(target, `${fieldName}.targets[${index}]`),
+    ),
+    status: requiredString(record.status, `${fieldName}.status`),
+    createdAt: requiredString(record.created_at, `${fieldName}.created_at`),
+    expiresAt: requiredString(record.expires_at, `${fieldName}.expires_at`),
+    revokedAt:
+      typeof record.revoked_at === "string" ? record.revoked_at : null,
+    result:
+      record.result === null || record.result === undefined
+        ? null
+        : normalizeLightProbeResult(record.result, `${fieldName}.result`),
+  };
+}
+
+export function normalizeLightProbeRecords(payload: unknown): LightProbeRecordsView {
+  const record = requiredRecord(payload, "lightProbeRecords");
+  return {
+    vantageId: requiredString(record.vantage_id, "lightProbeRecords.vantage_id"),
+    vantageKind: typeof record.vantage_kind === "string" ? record.vantage_kind : "",
+    records: requiredArray(record.records, "lightProbeRecords.records").map((item, index) =>
+      normalizeLightProbeRecord(item, `lightProbeRecords.records[${index}]`),
+    ),
+  };
+}
+
+/** 办公灯塔最近探测记录（经网关管理面代理读；需要管理令牌）。 */
+export async function fetchLightProbeRecords(
+  limit = 50,
+): Promise<LightProbeRecordsView> {
+  const clamped = Math.min(Math.max(Math.trunc(limit), 1), 200);
+  const payload = await requestJson<unknown>(
+    `/api/v1/admin/light/probe-records?limit=${clamped}`,
+  );
+  return normalizeLightProbeRecords(payload);
 }

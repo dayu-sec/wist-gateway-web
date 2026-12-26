@@ -116,7 +116,7 @@ React Query 缓存里，不会重新拉。
 | `/` | Agent 总览 |
 | `/install` | 安装 Agent（Linux / macOS / Windows） |
 | `/link-upstream` | 链接上级（接入上级控制中心） |
-| `/gateway-info` | 网关配置（网关对外地址，只读 / 数据面上送地址与开关，可改） |
+| `/gateway-info` | 节点配置（节点对外地址，只读；接入上级状态） |
 | `/maintenance-grants` | 维护授权（签发/撤销给中心运维的临时授权码 `wmg_…`） |
 | `/install-package` | 制品管理（已托管包：组件 / 版本 / 平台 / 状态 / 兼容性 / 录入时间） |
 | `/install-package/add` | 安装包录入（各平台一次录入，Windows 槽位可留空 + GitHub Release 一键填充 + 最近录入） |
@@ -125,8 +125,11 @@ React Query 缓存里，不会重新拉。
 | `/gateway-init`、`/uplink`、`/agent-init` | 已改名 `/gateway-info`，保留重定向 |
 | `/hosts` | 主机列表 |
 | `/key-services` | 服务列表（整个机队识别出的关键服务实例；勾选后批量授权） |
+| `/discovery-snapshot` | 发现快照（资产清单上送周期：全局设置 + 按机器单机覆盖） |
 | `/pipeline` | 数据链路（吞吐 / 配置与规则） |
 | `/logs` | 日志观测（下拉选文件 + tail 数据面输出；支持 `grep` 式行过滤） |
+| `/light-probes` | 灯塔探测（办公灯塔 `wist-light-ctrl` 的只读控制面状态与最近探测记录；经网关管理面代理，需要管理令牌） |
+| `/light-authorizations` | 授权（灯塔当前有效授权 + 最近 20 条历史授权；经网关管理面代理，需要管理令牌） |
 
 
 | `/harvest` | 云资产采集（host worker 状态 / 采集计划 / 手动触发与记录） |

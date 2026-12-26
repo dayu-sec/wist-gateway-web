@@ -4,16 +4,22 @@
  * 宿主页面在加载本应用前注入 `window.__WIST_GATEWAY_CONSOLE__`：
  *   - `basePath`：挂载前缀（如 `/gateways/gw-001/console/`），作为路由 basename；
  *   - `apiProxyPrefix`：中心代理前缀（如 `/api/v1/admin/gateways/gw-001/proxy`）；
- *   - `centerTokenStorageKey`：同源时读取中心 admin token 的 sessionStorage key。
+ *   - `centerTokenStorageKey`：同源时读取中心 admin token 的 sessionStorage key；
+ *   - `sections`：只暴露指定的一级分类（`agentd` / `lighthouse` / `node`）；
+ *     灯塔独立部署（`wist-light-stack`）用 `["lighthouse"]` 关闭 agentd / 节点页面。
  *
  * 不给配置 = 原有直连模式（本应用独立部署在网关栈里）。
  */
+import { NAV_SECTIONS, type NavSection } from "./lib/navigation";
+
 export interface GatewayConsoleConfig {
   basePath?: string;
   apiProxyPrefix?: string;
   centerTokenStorageKey?: string;
   /** 返回中心（网关详情页）的路径；缺省按 `/gateways/<id>` 推导。 */
   centerReturnPath?: string;
+  /** 可用的一级分类（缺省/空/无合法项 = 全部三类）。 */
+  sections?: string[];
 }
 
 declare global {
@@ -49,6 +55,20 @@ export function consoleBasePath(): string | undefined {
 /** 是否以「经中心代理」模式运行。 */
 export function isConsoleProxyMode(): boolean {
   return Boolean(rawConfig().apiProxyPrefix?.trim());
+}
+
+/**
+ * 本节点的可用一级分类（按 `agentd → 灯塔 → 节点` 固定顺序）。
+ * 未配置 / 全不合法时返回全部三类；配置了合法子集时只保留该子集。
+ */
+export function consoleSections(): NavSection[] {
+  const configured = rawConfig().sections;
+  if (!Array.isArray(configured)) return [...NAV_SECTIONS];
+  const allowed = configured.filter((section): section is NavSection =>
+    (NAV_SECTIONS as readonly string[]).includes(section),
+  );
+  if (allowed.length === 0) return [...NAV_SECTIONS];
+  return NAV_SECTIONS.filter((section) => allowed.includes(section));
 }
 
 /** 把 `/api/...` 映射到中心代理前缀；非代理模式 / 非 `/api/` 路径原样返回。 */

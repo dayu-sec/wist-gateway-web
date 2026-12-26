@@ -405,7 +405,7 @@ async function main() {
     assert((caught as ApiError).code === code, `${code} 稳定码应透传`);
   }
 
-  // ⑨ 前端词表（授权页 / 调查页共用一份）：与网关词表同源（7 个 EvidenceTable 题面）。
+  // ⑨ 前端词表（授权页 / 调查页共用一份）：与网关词表同源（8 个 EvidenceTable 题面）。
   const expectedTopics = [
     "disk",
     "load",
@@ -414,6 +414,7 @@ async function main() {
     "exposure",
     "logins",
     "telemetry-health",
+    "weak-passwords",
   ];
   assert(
     new Set(INVESTIGATION_TOPICS).size === INVESTIGATION_TOPICS.length,
@@ -471,6 +472,7 @@ async function main() {
     "persistence",
     "exposure",
     "telemetry-health",
+    "weak-passwords",
   ] as const) {
     const input = buildInvestigationLaunchInput({
       topic,

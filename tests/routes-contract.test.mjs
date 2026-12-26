@@ -67,33 +67,31 @@ check(
   "面包屑缺少 /gateway-info 的 case（会显示「未知页面」）",
 );
 
-// ── ③ 网关信息页：对外地址**只读**，上送目标 + 开关**可写** ──────────────────
+// ── ③ 节点配置页：只保留接入地址（只读）与接入上级状态；上送设置已移除 ───────
 //
-// 分界线是刻意的（`docs/design/agent-uplink-enablement.md` §4.1）：
-//   · 对外地址由部署配置决定（改它要换域名/证书），管理面没有录入的必要；
-//   · 上送目标与「启用开关」必须在管理面可改 —— 新装机没有生效工作，
-//     没有这个开关就永远待命（注册成功却什么也干不了）。
+// 数据面上送目标 / 开关与节点本身无关，且实际语义不正确，已从本页撤掉。
 check(
-  infoPage.includes("useSetAgentUplink"),
-  "网关信息页缺少上送开关的写接口 hook（新装机将无入口可启用上送）",
+  !infoPage.includes("useSetAgentUplink"),
+  "节点配置页不应再引用上送设置的写接口 hook（该区块已移除）",
 );
 check(
   !infoPage.includes("useSetAgentAdvertiseUrl"),
-  "网关信息页引用了对外地址的写接口 hook（那一项只读，由部署配置决定）",
+  "节点配置页引用了对外地址的写接口 hook（那一项只读，由部署配置决定）",
 );
-// 表单只能长在**上送**那张卡里。只查 hook 名不够：后来人抄一份表单到对外地址那张卡、
-// 直接调 `setAgentAdvertiseUrl(...)`（绕开 hook）时，上面两条都不会响。
-const firstFormIndex = infoPage.indexOf("<form");
-const uplinkCardIndex = infoPage.indexOf("gateway-info-uplink");
 check(
-  firstFormIndex !== -1 && uplinkCardIndex !== -1 && firstFormIndex > uplinkCardIndex,
-  "网关信息页的表单必须落在上送那张卡里（对外地址那张只读）",
+  !infoPage.includes("gateway-info-uplink") &&
+    !infoPage.includes("修改上送设置"),
+  "节点配置页不应再包含「修改上送设置」卡片",
+);
+check(
+  !infoPage.includes("上送地址") && !infoPage.includes("上送开关"),
+  "节点配置页不应再展示上送地址 / 上送开关",
 );
 
 // ── ④ 页面名与组件名一起归位（别再出现旧页名）────────────────────────────────
 check(
-  infoPage.includes("网关配置"),
-  "网关配置页缺少页名「网关配置」（路由 /gateway-info 的 h1 应与菜单一致）",
+  infoPage.includes("节点配置"),
+  "节点配置页缺少页名「节点配置」（路由 /gateway-info 的 h1 应与菜单一致）",
 );
 check(
   !readme.includes("/gateway-init` | Gateway 初始化"),
@@ -261,21 +259,19 @@ for (const route of navRoutes) {
 }
 // 分组也要对：面包屑的首段来自 section，写错分组时页面标题对、归属却错了。
 //
-// 2026-11-08 的菜单重排：按**任务阶段**分四组 ——
-//   观测（总览/主机指标/服务列表/数据面链路/日志/任务队列）、
-//   Agent管理（工作授权/云资产采集/知识库/处置审批/安装/升级）、网关（状态/信息/链接上级）。
-// 2026-12-19：采集并入 Agent管理（按使用频率排序）；/work 机队索引页下线（单机系统采集从总览进入）；
-//   采集指南并入知识库页 tab（/collection-guide 重定向到 /knowledge?view=guide）。
-// 采集链路不再被劈成两半，网关自身也不再散在「监控」和「设置」里。
-// 2026-11-29：「资产清单」（/software）下线 —— 软件资产统一在计算区 field 看。
+// 2026-12-26：导航改为**二级** —— 顶部一级三档（agentd / 灯塔 / 节点）切换，
+// 左侧只显示当前档的二级菜单；面包屑首段与顶部当前档必须与侧边栏一致。
 const NAV_GROUPS = [
   {
-    section: "monitoring",
-    routes: ["/", "/hosts", "/key-services", "/pipeline", "/logs", "/commands"],
-  },
-  {
-    section: "fleet",
+    section: "agentd",
     routes: [
+      "/",
+      "/hosts",
+      "/key-services",
+      "/discovery-snapshot",
+      "/pipeline",
+      "/logs",
+      "/commands",
       "/collection-grants",
       "/install",
       "/upgrade",
@@ -284,11 +280,32 @@ const NAV_GROUPS = [
       "/knowledge",
     ],
   },
+  { section: "lighthouse", routes: ["/light-probes", "/light-authorizations"] },
   {
-    section: "gateway",
+    section: "node",
     routes: ["/gwlinkd", "/gateway-info", "/link-upstream", "/install-package"],
   },
 ];
+
+// 顶部一级导航：三档都要有，且切换入口在状态条（顶栏）上。
+const navigation = read("src/lib/navigation.ts");
+for (const label of ["agentd", "灯塔", "节点"]) {
+  check(
+    navigation.includes(label),
+    `一级导航缺少「${label}」分类`,
+  );
+}
+check(
+  statusBar.includes("consoleSections") &&
+    statusBar.includes("navSectionEntry") &&
+    statusBar.includes("sectionTabs"),
+  "顶栏缺少一级导航三档切换（agentd / 灯塔 / 节点）",
+);
+check(
+  nav.includes("navSectionOfPath") &&
+    nav.includes("navItemsBySection"),
+  "侧边栏必须按当前一级分类只展示对应二级菜单",
+);
 
 for (const { section, routes } of NAV_GROUPS) {
   for (const route of routes) {

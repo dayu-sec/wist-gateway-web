@@ -1,30 +1,24 @@
 import { useEffect, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { NavLink, matchPath, useLocation } from "react-router-dom";
+import { Link, NavLink, matchPath, useLocation } from "react-router-dom";
 import {
   ADMIN_AUTH_CHANGED_EVENT,
   clearAdminApiToken,
   hasAdminAuth,
 } from "../api";
-import { isConsoleProxyMode } from "../consoleMode";
+import { isConsoleProxyMode, consoleSections } from "../consoleMode";
 import { dateLocale, setAppLocale, t, useLocale } from "../i18n";
+import {
+  navSectionEntry,
+  navSectionLabel,
+  type NavSection,
+} from "../lib/navigation";
 import { toggleAppTheme, useAppTheme } from "../theme";
 
 import styles from "./AppStatusBar.module.css";
 
-/** 一级分组。文案表必须是**函数**：模块级常量只在导入时求值一次，切语言不会变。 */
-type RouteSection = "monitoring" | "fleet" | "gateway";
-
-function sectionLabels(): Record<RouteSection, string> {
-  return {
-    monitoring: t("观测", "Monitoring"),
-    fleet: t("Agent管理", "Agent management"),
-    gateway: t("网关", "Gateway"),
-  };
-}
-
 interface RouteMeta {
-  section: RouteSection;
+  section: NavSection;
   crumbs: string[];
 }
 
@@ -33,31 +27,31 @@ interface RouteMeta {
 function describeRoute(pathname: string, search: string): RouteMeta {
   if (matchPath("/agents/:agentId/metrics", pathname)) {
     return {
-      section: "monitoring",
+      section: "agentd",
       crumbs: [t("主机指标", "Host metrics"), t("主机详情", "Host detail")],
     };
   }
   if (matchPath("/agents/:agentId/link", pathname)) {
     return {
-      section: "monitoring",
+      section: "agentd",
       crumbs: [t("主机指标", "Host metrics"), t("工作状态", "Work status")],
     };
   }
   if (matchPath("/agents/:agentId/labels", pathname)) {
     return {
-      section: "monitoring",
+      section: "agentd",
       crumbs: [t("主机指标", "Host metrics"), t("指标标签", "Metric labels")],
     };
   }
   if (matchPath("/agents/:agentId/work", pathname)) {
     return {
-      section: "fleet",
+      section: "agentd",
       crumbs: [t("授权", "Authorization"), t("工作清单", "Work list")],
     };
   }
   if (matchPath("/agents/:agentId/log-sources", pathname)) {
     return {
-      section: "fleet",
+      section: "agentd",
       crumbs: [
         t("授权", "Authorization"),
         t("采集目录", "Log directories"),
@@ -66,103 +60,118 @@ function describeRoute(pathname: string, search: string): RouteMeta {
   }
   if (matchPath("/agents/:agentId/key-services", pathname)) {
     return {
-      section: "monitoring",
+      section: "agentd",
       crumbs: [t("关键服务", "Key services"), t("主机详情", "Host detail")],
     };
   }
   if (matchPath("/agents/:agentId/response", pathname)) {
     return {
-      section: "monitoring",
+      section: "agentd",
       crumbs: [t("主机指标", "Host metrics"), t("处置", "Disposition")],
     };
   }
   if (matchPath("/agents/:agentId/investigations", pathname)) {
     return {
-      section: "monitoring",
+      section: "agentd",
       crumbs: [t("主机指标", "Host metrics"), t("调查", "Investigation")],
     };
   }
   if (matchPath("/upgrade/new", pathname)) {
     return {
-      section: "fleet",
+      section: "agentd",
       crumbs: [t("Agent 升级", "Agent upgrade"), t("新建升级计划", "New upgrade plan")],
     };
   }
   if (matchPath("/upgrade/:planId", pathname)) {
     return {
-      section: "fleet",
+      section: "agentd",
       crumbs: [t("Agent 升级", "Agent upgrade"), t("升级计划", "Upgrade plan")],
     };
   }
   switch (pathname) {
     case "/hosts":
-      return { section: "monitoring", crumbs: [t("主机指标", "Host metrics")] };
+      return { section: "agentd", crumbs: [t("主机指标", "Host metrics")] };
     case "/key-services":
       return {
-        section: "monitoring",
+        section: "agentd",
         crumbs: [t("服务列表", "Service list")],
       };
     case "/pipeline":
       return {
-        section: "monitoring",
+        section: "agentd",
         crumbs: [t("数据链路", "Data pipeline")],
       };
     case "/logs":
       return {
-        section: "monitoring",
+        section: "agentd",
         crumbs: [t("日志观测", "Log observation")],
+      };
+    case "/light-probes":
+      return {
+        section: "lighthouse",
+        crumbs: [t("灯塔探测", "Lighthouse probes")],
+      };
+    case "/light-authorizations":
+      return {
+        section: "lighthouse",
+        crumbs: [t("授权", "Authorizations")],
+      };
+    case "/discovery-snapshot":
+      return {
+        section: "agentd",
+        crumbs: [t("发现快照", "Discovery snapshot")],
       };
 
     case "/harvest":
       return {
-        section: "fleet",
+        section: "agentd",
         crumbs: [t("云资产采集", "Cloud asset harvest")],
       };
     case "/collection-grants":
       return {
-        section: "fleet",
+        section: "agentd",
         crumbs: [t("工作授权", "Work grants")],
       };
     case "/upgrade":
-      return { section: "fleet", crumbs: [t("Agent 升级", "Agent upgrade")] };
+      return { section: "agentd", crumbs: [t("Agent 升级", "Agent upgrade")] };
 
     case "/commands":
       return {
-        section: "monitoring",
+        section: "agentd",
         crumbs: [t("任务队列", "Command queue")],
       };
     case "/approvals":
       return {
-        section: "fleet",
+        section: "agentd",
         crumbs: [t("处置审批", "Disposition approvals")],
       };
 
     case "/install":
-      return { section: "fleet", crumbs: [t("安装 Agent", "Install agent")] };
+      return { section: "agentd", crumbs: [t("安装 Agent", "Install agent")] };
     case "/gateway-info":
       return {
-        section: "gateway",
-        crumbs: [t("网关配置", "Gateway info")],
+        section: "node",
+        crumbs: [t("节点配置", "Node config")],
       };
     case "/maintenance-grants":
       return {
-        section: "gateway",
+        section: "node",
         crumbs: [t("维护授权", "Maintenance grants")],
       };
     case "/gwlinkd":
-      // 与侧边栏「网关」组一致：这一页看的是网关自己（两层谁活着）。
+      // 与侧边栏「节点」组一致：这一页看的是网关节点自己（两层谁活着）。
       return {
-        section: "gateway",
-        crumbs: [t("网关状态", "Gateway status")],
+        section: "node",
+        crumbs: [t("节点状态", "Node status")],
       };
     case "/install-package":
       return {
-        section: "gateway",
+        section: "node",
         crumbs: [t("制品管理", "Artifact management")],
       };
     case "/install-package/add":
       return {
-        section: "gateway",
+        section: "node",
         crumbs: [
           t("制品管理", "Artifact management"),
           t("安装包录入", "Install package entry"),
@@ -170,7 +179,7 @@ function describeRoute(pathname: string, search: string): RouteMeta {
       };
     case "/install-package/approver":
       return {
-        section: "gateway",
+        section: "node",
         crumbs: [
           t("制品管理", "Artifact management"),
           t("审批终端安装包", "Approval CLI packages"),
@@ -179,7 +188,7 @@ function describeRoute(pathname: string, search: string): RouteMeta {
     case "/knowledge": {
       const guide = new URLSearchParams(search).get("view") === "guide";
       return {
-        section: "fleet",
+        section: "agentd",
         crumbs: guide
           ? [t("知识库", "Knowledge base"), t("采集指南", "Collection guide")]
           : [t("知识库", "Knowledge base")],
@@ -187,14 +196,14 @@ function describeRoute(pathname: string, search: string): RouteMeta {
     }
 
     case "/link-upstream":
-      return { section: "gateway", crumbs: [t("链接上级", "Link upstream")] };
+      return { section: "node", crumbs: [t("链接上级", "Link upstream")] };
     case "/":
       return {
-        section: "monitoring",
+        section: "agentd",
         crumbs: [t("Agent 总览", "Agent overview")],
       };
     default:
-      return { section: "monitoring", crumbs: [t("未知页面", "Unknown page")] };
+      return { section: "agentd", crumbs: [t("未知页面", "Unknown page")] };
   }
 }
 
@@ -276,7 +285,7 @@ export function AppStatusBar() {
   }, [queryClient]);
 
   const route = describeRoute(pathname, search);
-  const labels = sectionLabels();
+  const allowedSections = consoleSections();
   const syncing = fetching > 0;
   // 自动刷新是 5 秒一次：明显超过这个间隔还没更新，说明轮询卡住了（或页面被挂起），
   // 这时候「自动刷新 5s」这句话就是**假的** —— 胶囊转成琥珀色并照实说「N 分钟前」。
@@ -285,25 +294,51 @@ export function AppStatusBar() {
 
   return (
     <div className={styles.bar}>
-      <nav className={styles.crumbs} aria-label={t("面包屑", "Breadcrumbs")}>
-        <span className={styles.crumbRoot}>{labels[route.section]}</span>
-        {route.crumbs.map((crumb, index) => (
-          <span key={crumb} className={styles.crumbGroup}>
-            <span className={styles.sep} aria-hidden="true">
-              /
+      <div className={styles.left}>
+        {/* 一级导航（顶部）：agentd / 灯塔 / 节点；左侧二级菜单跟随当前分类。 */}
+        <nav
+          className={styles.sectionTabs}
+          aria-label={t("一级导航", "Primary navigation")}
+        >
+          {allowedSections.map((section) => {
+            const active = route.section === section;
+            return (
+              <Link
+                key={section}
+                to={navSectionEntry(section)}
+                className={
+                  active
+                    ? `${styles.sectionTab} ${styles.sectionTabActive}`
+                    : styles.sectionTab
+                }
+                aria-current={active ? "page" : undefined}
+              >
+                {navSectionLabel(section)}
+              </Link>
+            );
+          })}
+        </nav>
+        <nav className={styles.crumbs} aria-label={t("面包屑", "Breadcrumbs")}>
+          {route.crumbs.map((crumb, index) => (
+            <span key={crumb} className={styles.crumbGroup}>
+              {index > 0 ? (
+                <span className={styles.sep} aria-hidden="true">
+                  /
+                </span>
+              ) : null}
+              <span
+                className={
+                  index === route.crumbs.length - 1
+                    ? styles.crumbCurrent
+                    : styles.crumb
+                }
+              >
+                {crumb}
+              </span>
             </span>
-            <span
-              className={
-                index === route.crumbs.length - 1
-                  ? styles.crumbCurrent
-                  : styles.crumb
-              }
-            >
-              {crumb}
-            </span>
-          </span>
-        ))}
-      </nav>
+          ))}
+        </nav>
+      </div>
 
       <div className={styles.right}>
         {/* 中英切换：一个按钮，标签写**点下去会切到的那种语言**（中文界面显示 `EN`，英文界面显示

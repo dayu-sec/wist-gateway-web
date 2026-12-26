@@ -46,6 +46,6 @@ export function buildInvestigationLaunchInput(
     return input;
   }
 
-  // load / accounts / persistence / exposure / telemetry-health 不接受参数。
+  // load / accounts / persistence / exposure / telemetry-health / weak-passwords 不接受参数。
   return input;
 }

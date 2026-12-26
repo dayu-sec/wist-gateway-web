@@ -13,10 +13,72 @@
   backdrop-filter: blur(10px);
 }
 
+.left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  height: 100%;
+}
+
+/* 一级导航：顶栏标签（agentd / 灯塔 / 节点）。
+   不用外层药丸容器：非选中项是轻文字，**只有当前项**有 accent 浅底 + 描边 + 高亮字，
+   一眼能看出当前在哪一档。 */
+.sectionTabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 100%;
+}
+
+.sectionTab {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-3);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.sectionTab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.sectionTabActive {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.sectionTabActive:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.sectionTab:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
 .crumbs {
   display: flex;
   align-items: center;
   min-width: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
   font-size: 13px;
 }
 
@@ -181,6 +243,10 @@
 @media (max-width: 860px) {
   .bar {
     padding: 0 16px;
+  }
+
+  .crumbs {
+    display: none;
   }
 
   .stamp {

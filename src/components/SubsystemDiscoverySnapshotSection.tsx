@@ -26,9 +26,9 @@ import {
 import styles from "./SubsystemDiscoverySnapshotSection.module.css";
 
 /**
- * 原文快照（DSNAP）上送设置：全局默认 + 按机器的单机覆盖。
+ * 发现快照（DSNAP）上送设置：全局默认 + 按机器的单机覆盖。
  *
- * 为什么单独一张卡：快照周期以前只能逐台改 agentd 的 toml，资产变化快的主机没法单独调密；
+ * 为什么单独一页：快照周期以前只能逐台改 agentd 的 toml，资产变化快的主机没法单独调密；
  * 现在控制面下发，优先级是「单机覆盖 > 全局设置 > Agent 本机配置」。这一屏的核心不是
  * 「改设置」本身，而是**看清配置与实际生效是否一致** —— 所以每一行都把两层值并排放。
  */
@@ -120,19 +120,19 @@ export function SubsystemDiscoverySnapshotSection() {
   return (
     <section
       className={styles.card}
-      aria-labelledby="gateway-info-discovery-snapshot"
+      aria-labelledby="discovery-snapshot-card"
     >
       <header className={styles.cardHead}>
         <div className={styles.cardTitleRow}>
-          <h2 id="gateway-info-discovery-snapshot">
-            {t("原文快照上送", "Full snapshot uplink")}
+          <h2 id="discovery-snapshot-card">
+            {t("发现快照", "Discovery snapshot")}
           </h2>
           <span className={styles.cardChip}>{t("可改", "Editable")}</span>
         </div>
         <p className={styles.cardNote}>
           {t(
-            "资产清单（进程 / 端口 / 容器）只写在原文快照里，快照送到中心资产目录（atlas）。这里控制它的上送周期。",
-            "The asset inventory (processes / ports / containers) only exists in full snapshots, which are sent to the central asset catalog (atlas). This controls how often they are sent.",
+            "资产清单（进程 / 端口 / 容器）只写在发现快照里，快照送到中心资产目录（atlas）。这里控制它的上送周期。",
+            "The asset inventory (processes / ports / containers) only exists in discovery snapshots, which are sent to the central asset catalog (atlas). This controls how often they are sent.",
           )}
         </p>
         <p className={styles.priorityNote}>
@@ -146,7 +146,7 @@ export function SubsystemDiscoverySnapshotSection() {
       {snapshot.isLoading ? (
         <div className={styles.body}>
           <div className={styles.notice} role="status">
-            {t("正在读取原文快照设置…", "Reading snapshot settings…")}
+            {t("正在读取发现快照设置…", "Reading discovery snapshot settings…")}
           </div>
         </div>
       ) : null}
@@ -287,8 +287,8 @@ function GlobalSnapshotPanel({ view }: { view: DiscoverySnapshotView }) {
           />
           <span>
             {t(
-              "启用全局原文快照上送（本网关所有 Agent 的默认）",
-              "Enable full snapshot uplink globally (default for every agent in this gateway)",
+              "启用全局发现快照（本网关所有 Agent 的默认）",
+              "Enable discovery snapshots globally (default for every agent in this gateway)",
             )}
           </span>
         </label>
@@ -803,8 +803,8 @@ function AgentSnapshotPanel({ view }: { view: DiscoverySnapshotView }) {
                                 />
                                 <span>
                                   {t(
-                                    "启用原文快照上送",
-                                    "Enable full snapshot uplink",
+                                    "启用发现快照",
+                                    "Enable discovery snapshot",
                                   )}
                                 </span>
                               </label>
