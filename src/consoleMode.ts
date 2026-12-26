@@ -30,18 +30,23 @@ declare global {
 
 function rawConfig(): GatewayConsoleConfig {
   if (typeof window === "undefined") return {};
-  const injected = window.__WIST_GATEWAY_CONSOLE__;
-  if (injected) return injected;
+  const injected = window.__WIST_GATEWAY_CONSOLE__ ?? {};
   const pathname = window.location?.pathname;
-  if (typeof pathname !== "string") return {};
-  // 未显式注入时按 center 的挂载约定自动推导：/gateways/<id>/console/...
-  const match = /^\/gateways\/([^/]+)\/console(?:\/|$)/.exec(pathname);
-  if (!match) return {};
-  const gatewayId = decodeURIComponent(match[1]);
-  return {
-    basePath: `/gateways/${match[1]}/console/`,
-    apiProxyPrefix: `/api/v1/admin/gateways/${encodeURIComponent(gatewayId)}/proxy`,
-  };
+  // 显式注入与路径推导是叠加关系，不是互斥：静态部署的默认 `console-config.js` 会注入 `{}`，
+  // 空对象不能被当成「已显式配置」而阻止 `/gateways/<id>/console` 的代理前缀推导。
+  const match =
+    typeof pathname === "string"
+      ? /^\/gateways\/([^/]+)\/console(?:\/|$)/.exec(pathname)
+      : null;
+  const derived: GatewayConsoleConfig = match
+    ? {
+        basePath: `/gateways/${match[1]}/console/`,
+        apiProxyPrefix: `/api/v1/admin/gateways/${encodeURIComponent(
+          decodeURIComponent(match[1]),
+        )}/proxy`,
+      }
+    : {};
+  return { ...derived, ...injected };
 }
 
 /** 挂载前缀（去掉尾部斜杠）；未配置 / 根路径返回 `undefined`。 */

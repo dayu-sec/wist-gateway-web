@@ -91,6 +91,20 @@ check(centerAdminToken() === "center-tok", "中心 token 应从 sessionStorage �
 storage.set("warpInsightCenterApiToken", "   ");
 check(centerAdminToken() === null, "空白的中心 token 等于没有");
 
+// ②' 空注入（console-config.js 默认 `{}`）仍要按路径进入代理模式。
+setWindow({
+  __WIST_GATEWAY_CONSOLE__: {},
+  location: { pathname: "/gateways/gw-001/console/agents" },
+  sessionStorage: store,
+});
+check(isConsoleProxyMode(), "空注入配置仍应按路径进入代理模式");
+check(
+  resolveApiPath("/api/v1/admin/agents") ===
+    "/api/v1/admin/gateways/gw-001/proxy/api/v1/admin/agents",
+  "空注入配置下 API 路径仍应映射到中心代理前缀",
+);
+check(consoleBasePath() === "/gateways/gw-001/console", "空注入配置下 basePath 仍应从路径推导");
+
 // ③ 路径里的编码：gatewayId 解码展示，代理前缀重新编码。
 setWindow({
   location: { pathname: "/gateways/gw%20001/console" },

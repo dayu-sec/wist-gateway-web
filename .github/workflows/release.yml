@@ -65,6 +65,11 @@ jobs:
       - name: Test (admin token mechanism)
         run: npm run test:admin-token
 
+      # 中心托管模式（`/gateways/<id>/console/`）的代理前缀推导：默认 console-config.js 注入 `{}`
+      # 不能短路路径推导（v0.78.0 回归）。
+      - name: Test (console proxy mode)
+        run: npm run test:console-mode
+
       # 一次性调查（下发 / 状态 / 报告 + 菜单可用性）是用户可见的新页面，契约测试离线可跑。
       - name: Test (investigation contract)
         run: npm run test:investigations
