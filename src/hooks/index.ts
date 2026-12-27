@@ -54,6 +54,7 @@ import {
   fetchBackendVersion,
   fetchCollectionSettings,
   fetchExposureSettings,
+  fetchLightSettings,
   fetchContentCatalog,
   fetchDataPlaneFile,
   fetchDataPlaneOutputTail,
@@ -100,6 +101,7 @@ import {
   setAgentUplink,
   updateCollectionSettings,
   updateExposureSettings,
+  updateLightSettings,
   setDiscoverySnapshotGlobal,
   setGatewayLinkRequest,
   viewAgentLogs,
@@ -1530,6 +1532,35 @@ export function useClearExposureSettings() {
     mutationFn: () => clearExposureSettings(),
     onSuccess: (view) => {
       queryClient.setQueryData(["exposure-settings"], view);
+    },
+  });
+}
+
+/** 办公灯塔运行态开关（管理面单例设置；未设置时默认开启）。 */
+export function useLightSettings() {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = hasAdminAuth();
+  return useQuery({
+    queryKey: ["light-settings"],
+    queryFn: fetchLightSettings,
+    enabled,
+    retry: false,
+  });
+}
+
+/** 切换办公灯塔开关（立即生效，不重启网关）。 */
+export function useUpdateLightSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => updateLightSettings({ enabled }),
+    onSuccess: (view) => {
+      queryClient.setQueryData(["light-settings"], view);
     },
   });
 }

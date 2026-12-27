@@ -15,7 +15,9 @@ import {
   useClearExposureSettings,
   useExposureSettings,
   useGatewayLinkdStatus,
+  useLightSettings,
   useUpdateExposureSettings,
+  useUpdateLightSettings,
 } from "../hooks";
 import { t } from "../i18n";
 import { CopyButton } from "./CopyButton";
@@ -116,6 +118,19 @@ function LoadNotice({ loading, error }: { loading: boolean; error: unknown }) {
   );
 }
 
+const EXPOSURE_LEVEL_TABS: ReadonlyArray<{
+  value: string;
+  zh: string;
+  en: string;
+}> = [
+  { value: "", zh: "未设置", en: "Unset" },
+  { value: "0", zh: "0 · 互联网暴露", en: "0 · Internet exposure" },
+  { value: "1", zh: "1 · 办公网暴露", en: "1 · Office exposure" },
+  { value: "2", zh: "2 · 开发网", en: "2 · Development network" },
+  { value: "3", zh: "3 · 生产网", en: "3 · Production network" },
+  { value: "4", zh: "4 · 机密网", en: "4 · Classified network" },
+];
+
 /**
  * 「节点配置」页（路由 `/gateway-info`）。
  *
@@ -143,6 +158,9 @@ export function SubsystemGatewayInfoPage() {
   const exposureQuery = useExposureSettings();
   const updateExposure = useUpdateExposureSettings();
   const clearExposure = useClearExposureSettings();
+  const lightQuery = useLightSettings();
+  const updateLight = useUpdateLightSettings();
+  const light = lightQuery.data;
   const exposure = exposureQuery.data;
   const exposurePending = updateExposure.isPending || clearExposure.isPending;
   const [exposureDraft, setExposureDraft] = useState<string | null>(null);
@@ -175,12 +193,6 @@ export function SubsystemGatewayInfoPage() {
           <h1 className={styles.pageTitle}>
             {t("节点配置", "Node config")}
           </h1>
-          <p className={styles.pageSummary}>
-            {t(
-              "网关的接入地址，以及宿主侧接入代理的运行状态。",
-              "The gateway's enrollment address and the host-side link agent's status.",
-            )}
-          </p>
         </header>
 
         <section className={styles.card} aria-labelledby="gateway-info-current">
@@ -191,12 +203,6 @@ export function SubsystemGatewayInfoPage() {
               </h2>
               <span className={styles.cardChip}>{t("只读", "Read-only")}</span>
             </div>
-            <p className={styles.cardNote}>
-              {t(
-                "接入地址由部署配置 server.public_base_url 决定（改它要换域名和证书）。",
-                "The enrollment address is set by server.public_base_url in the deployment config (changing it means a new domain and certificate).",
-              )}
-            </p>
           </header>
 
           <dl className={styles.configList}>
@@ -241,6 +247,64 @@ export function SubsystemGatewayInfoPage() {
 
         <section
           className={styles.card}
+          aria-labelledby="gateway-info-light"
+        >
+          <header className={styles.cardHead}>
+            <div className={styles.cardTitleRow}>
+              <h2 id="gateway-info-light">
+                {t("探测灯塔", "Probe lighthouse")}
+              </h2>
+              <span className={styles.cardChip}>
+                {t("运行态开关", "Runtime switch")}
+              </span>
+            </div>
+          </header>
+
+          {light ? (
+            <div className={styles.form}>
+              <div className={styles.fieldRow}>
+                <label className={styles.field} htmlFor="light-enabled">
+                  <span>
+                    <input
+                      id="light-enabled"
+                      type="checkbox"
+                      checked={light.enabled}
+                      disabled={updateLight.isPending}
+                      onChange={(event) =>
+                        updateLight.mutate(event.target.checked)
+                      }
+                    />{" "}
+                    {light.enabled
+                      ? t("已启用", "Enabled")
+                      : t("已关闭", "Disabled")}
+                  </span>
+                  <small>
+                    {light.updatedAt
+                      ? modifiedText(light.updatedAt, light.updatedBy ?? "")
+                      : t("部署默认 · 开启", "Deployment default · enabled")}
+                  </small>
+                </label>
+              </div>
+              {updateLight.error ? (
+                <div className={styles.errorBanner} role="alert">
+                  {adminApiErrorMessage(updateLight.error)}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {lightQuery.isLoading || lightQuery.isError ? (
+            <div className={styles.notices}>
+              <LoadNotice
+                loading={lightQuery.isLoading}
+                error={lightQuery.isError ? lightQuery.error : null}
+              />
+            </div>
+          ) : null}
+        </section>
+
+        <section
+          className={styles.card}
           aria-labelledby="gateway-info-exposure"
         >
           <header className={styles.cardHead}>
@@ -252,55 +316,41 @@ export function SubsystemGatewayInfoPage() {
                 {t("可配置", "Configurable")}
               </span>
             </div>
-            <p className={styles.cardNote}>
-              {t(
-                "网关发起 exposure 调查时把网络暴露等级写入参数，agentd 在报告 exposure.reachability 上写 threat_level（0 互联网→high / 1 办公网→medium / 2 受限内网→low / 3 隔离→none；未设置→unknown）。保存后立即生效；它只是网络区域声明，不是实测危险判定。",
-                "The gateway injects this network exposure level when launching an exposure investigation, and agentd writes threat_level on report findings (0 Internet → high / 1 Office → medium / 2 Restricted → low / 3 Isolated → none; unset → unknown). Takes effect immediately; it is a declared zone level, not a measured risk verdict.",
-              )}
-            </p>
           </header>
 
           {exposure ? (
             <div className={styles.form}>
               <div className={styles.fieldRow}>
-                <label
-                  className={styles.field}
-                  htmlFor="exposure-network-level"
-                >
-                  {t("网络暴露等级", "Network exposure level")}
-                  <select
-                    id="exposure-network-level"
-                    value={selectedExposureValue}
-                    disabled={exposurePending}
-                    onChange={(event) => setExposureDraft(event.target.value)}
+                <div className={styles.field}>
+                  <span>{t("网络暴露等级", "Network exposure level")}</span>
+                  <div
+                    className={styles.exposureTabs}
+                    role="tablist"
+                    aria-label={t("威胁等级", "Threat level")}
                   >
-                    <option value="">
-                      {t(
-                        "未设置（threat_level = unknown）",
-                        "Unset (threat_level = unknown)",
-                      )}
-                    </option>
-                    <option value="0">
-                      {t(
-                        "0 · 互联网暴露（high）",
-                        "0 · Internet exposure (high)",
-                      )}
-                    </option>
-                    <option value="1">
-                      {t(
-                        "1 · 办公网暴露（medium）",
-                        "1 · Office exposure (medium)",
-                      )}
-                    </option>
-                    <option value="2">
-                      {t("2 · 受限内网（low）", "2 · Restricted network (low)")}
-                    </option>
-                    <option value="3">
-                      {t("3 · 隔离（none）", "3 · Isolated (none)")}
-                    </option>
-                  </select>
+                    {EXPOSURE_LEVEL_TABS.map((option) => {
+                      const selected = selectedExposureValue === option.value;
+                      return (
+                        <button
+                          key={option.value || "unset"}
+                          type="button"
+                          role="tab"
+                          aria-selected={selected}
+                          disabled={exposurePending}
+                          className={
+                            selected
+                              ? `${styles.exposureTab} ${styles.exposureTabActive}`
+                              : styles.exposureTab
+                          }
+                          onClick={() => setExposureDraft(option.value)}
+                        >
+                          {t(option.zh, option.en)}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <small>{exposureSourceText(exposure)}</small>
-                </label>
+                </div>
               </div>
               <div className={styles.formActions}>
                 <button
@@ -338,12 +388,6 @@ export function SubsystemGatewayInfoPage() {
               <h2 id="gateway-info-linkd">{t("接入上级", "Upstream link")}</h2>
               <span className={styles.cardChip}>{t("状态", "Status")}</span>
             </div>
-            <p className={styles.cardNote}>
-              {t(
-                "由宿主侧常驻进程 wist-gwlinkd 把本网关接入上级控制中心：它纯出站、页面拉不到它，状态靠它周期心跳环回推来。",
-                "The host-side resident process wist-gwlinkd links this gateway to the upstream control center: it is outbound-only and cannot be polled by the page, so its status arrives through periodic heartbeat loopback.",
-              )}
-            </p>
           </header>
 
           <div className={styles.linkdBody}>

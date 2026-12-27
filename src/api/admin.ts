@@ -4977,8 +4977,8 @@ export async function updateCollectionSettings(input: {
   return normalizeCollectionSettings(payload);
 }
 
-/** 暴露面网络暴露等级：0 互联网暴露 / 1 办公网暴露 / 2 受限内网 / 3 隔离。 */
-export type ExposureNetworkLevel = 0 | 1 | 2 | 3;
+/** 暴露面网络暴露等级：0 互联网暴露 / 1 办公网暴露 / 2 开发网 / 3 生产网 / 4 机密网。 */
+export type ExposureNetworkLevel = 0 | 1 | 2 | 3 | 4;
 
 /** 暴露面网络暴露等级设置（管理面单例设置；未设置 = null → 报告 `threat_level = unknown`）。 */
 export interface ExposureSettingsView {
@@ -4994,7 +4994,7 @@ function parseExposureNetworkLevel(
 ): ExposureNetworkLevel | null {
   const level = optionalNumber(value, fieldName);
   if (level === null) return null;
-  if (level !== 0 && level !== 1 && level !== 2 && level !== 3) {
+  if (level !== 0 && level !== 1 && level !== 2 && level !== 3 && level !== 4) {
     throw new Error(`Invalid API response: ${fieldName} out of range`);
   }
   return level;
@@ -5047,6 +5047,42 @@ export async function clearExposureSettings(): Promise<ExposureSettingsView> {
     { method: "DELETE" },
   );
   return normalizeExposureSettings(payload);
+}
+
+/** 办公灯塔运行态开关（管理面单例设置；未设置时默认开启）。 */
+export interface LightSettingsView {
+  enabled: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+export function normalizeLightSettings(payload: unknown): LightSettingsView {
+  const record = requiredRecord(payload, "lightSettings");
+  const rawEnabled = record.enabled;
+  if (typeof rawEnabled !== "boolean") {
+    throw new Error("Invalid API response: lightSettings.enabled must be boolean");
+  }
+  return {
+    enabled: rawEnabled,
+    updatedBy: optionalStringOrNull(record.updated_by ?? record.updatedBy),
+    updatedAt: optionalStringOrNull(record.updated_at ?? record.updatedAt),
+  };
+}
+
+export async function fetchLightSettings(): Promise<LightSettingsView> {
+  const payload = await requestJson<unknown>("/api/v1/admin/light/settings");
+  return normalizeLightSettings(payload);
+}
+
+/** 切换办公灯塔开关（立即生效，不重启网关）。 */
+export async function updateLightSettings(input: {
+  enabled: boolean;
+}): Promise<LightSettingsView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/light/settings",
+    { method: "PUT", body: JSON.stringify({ enabled: input.enabled }) },
+  );
+  return normalizeLightSettings(payload);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ import {
 //   1. GET/PUT/DELETE 都是 /api/v1/admin/exposure/settings，凭证走 Authorization Header；
 //   2. 响应是扁平 snake_case：`network_level` null = 未设置（报告 threat_level=unknown），
 //      设置后带 `updated_by` / `updated_at`；
-//   3. PUT body 字段名是 `network_level`（数字 0..3），DELETE 无 body；
+//   3. PUT body 字段名是 `network_level`（数字 0..4），DELETE 无 body；
 //   4. 缺失 / 越界等级、非数字 → 抛错，不静默当成未设置。
 //
 // Usage: npm run test:exposure-settings
@@ -120,10 +120,14 @@ assert(
 assert(deleteCall.body === "", "clear must not send a body");
 assert(cleared.networkLevel === null, "clear must return unset");
 
+// --- 新等级 4（机密网）可读写 ----------------------------------------------
+const classified = normalizeExposureSettings({ network_level: 4 });
+assert(classified.networkLevel === 4, "network_level 4 must be accepted");
+
 // --- 契约漂移：缺失 / 越界等级 / 非数字 → 抛错 ------------------------------
 for (const bad of [
   {},
-  { network_level: 4 },
+  { network_level: 5 },
   { network_level: -1 },
   { network_level: "1" },
 ]) {

@@ -324,20 +324,62 @@
   font-weight: 500;
 }
 
-.field select {
-  min-height: 36px;
-  max-width: 420px;
-  padding: 7px 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 500;
+/* 暴露面等级用横向 Tab 选择（比下拉框更直观，一眼看全 0..4 威胁等级）。 */
+.exposureTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.field input:focus,
-.field select:focus {
+.exposureTab,
+.exposureTabActive {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  outline: none;
+  background: var(--surface);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.exposureTab:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.exposureTabActive,
+.exposureTabActive:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.exposureTab:focus-visible,
+.exposureTabActive:focus-visible {
+  box-shadow: var(--ring);
+}
+
+.exposureTab:disabled,
+.exposureTabActive:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.field input:focus {
   border-color: var(--accent-border);
   box-shadow: var(--ring);
   outline: none;
