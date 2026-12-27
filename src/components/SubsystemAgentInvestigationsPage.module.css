@@ -355,12 +355,32 @@
   letter-spacing: 0.04em;
 }
 
-.findingDetail,
+.findingDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.detailConclusion,
+.detailLine,
+.detailEvidence,
 .findingHint {
   margin: 0;
   color: var(--text-3);
   font-size: 12.5px;
   line-height: 1.6;
+}
+
+.detailConclusion {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.detailEvidence {
+  color: var(--text-4);
+  font-size: 11.5px;
+  word-break: break-word;
 }
 
 .findingHint {
@@ -388,6 +408,37 @@
 .rowsTable td {
   color: var(--text-2);
   word-break: break-all;
+}
+
+.rowNoteText {
+  color: var(--text-3);
+}
+
+.rowValue {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.noteFields {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+}
+
+.noteField {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.noteKey {
+  color: var(--text-4);
+}
+
+.noteValue {
+  color: var(--text-2);
 }
 
 /* 按 agent 的授权编辑：勾选项 + 保存/恢复继承。 */

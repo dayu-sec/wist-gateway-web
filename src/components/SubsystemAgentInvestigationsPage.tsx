@@ -17,6 +17,14 @@ import {
   type InvestigationTopic,
 } from "../lib/investigationTopics";
 import { buildInvestigationLaunchInput } from "../lib/investigationLaunch";
+import {
+  classifyDetailLine,
+  detailLines,
+  evidenceOutcomeLabel,
+  findingStatusLabel,
+  legacyReachabilityHeadline,
+  parseEvidenceNote,
+} from "../lib/investigationReport";
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentInvestigationsPage.module.css";
 
@@ -289,6 +297,78 @@ function readReportBody(report: unknown): ReportBody | null {
       : [],
     findings,
   };
+}
+
+function findingStatusClass(status: string): string {
+  switch (status) {
+    case "ok":
+    case "warn":
+    case "fail":
+    case "unknown":
+      return status;
+    default:
+      return "unknown";
+  }
+}
+
+/** 结论行突出；观测/原因行降一档；拆老报告的一整行 `；` 文本为多行。 */
+function FindingDetail({ finding }: { finding: ReportFinding }) {
+  const headline = legacyReachabilityHeadline(finding);
+  const lines = detailLines(finding.detail);
+  if (headline === null && lines.length === 0) return null;
+  return (
+    <div className={styles.findingDetail}>
+      {headline === null ? null : (
+        <p className={styles.detailConclusion}>{headline}</p>
+      )}
+      {lines.map((line, index) => {
+        const kind = classifyDetailLine(line);
+        const className =
+          kind === "conclusion"
+            ? styles.detailConclusion
+            : kind === "evidence"
+              ? styles.detailEvidence
+              : styles.detailLine;
+        return (
+          <p key={index} className={className}>
+            {line}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 证据值列：可达性闭集（reachable / timeout / …）显示中文，原始码放 title。 */
+function EvidenceValue({ value }: { value: string }) {
+  const label = evidenceOutcomeLabel(value);
+  if (label === null) return <>{value}</>;
+  return (
+    <span className={styles.rowValue} title={value}>
+      {label}
+    </span>
+  );
+}
+
+/** 证据备注：`key=value; …` 机器串拆成字段；普通说明保留原文。 */
+function EvidenceNote({ note }: { note: string }) {
+  if (note === "") return <>—</>;
+  const fields = parseEvidenceNote(note);
+  if (fields === null) return <span className={styles.rowNoteText}>{note}</span>;
+  return (
+    <span className={styles.noteFields}>
+      {fields.map((field, index) => (
+        <span
+          key={`${field.key}-${index}`}
+          className={styles.noteField}
+          title={`${field.key}=${field.value}`}
+        >
+          <span className={styles.noteKey}>{field.label}：</span>
+          <span className={styles.noteValue}>{field.display}</span>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function SubsystemAgentInvestigationsPage(
@@ -771,17 +851,23 @@ export function SubsystemAgentInvestigationsPage(
                     </ul>
                   </div>
                 ) : null}
-                {reportBody.findings.map((finding) => (
-                  <div key={finding.id} className={styles.finding}>
+                {reportBody.findings.map((finding, findingIndex) => (
+                  <div
+                    key={`${finding.id}-${findingIndex}`}
+                    className={styles.finding}
+                  >
                     <div className={styles.findingHead}>
-                      <span className={styles[`finding_${finding.status}`] ?? styles.finding_unknown}>
-                        {finding.status}
+                      <span
+                        className={
+                          styles[`finding_${findingStatusClass(finding.status)}`] ??
+                          styles.finding_unknown
+                        }
+                      >
+                        {findingStatusLabel(finding.status, reportBody.judged)}
                       </span>
                       <strong>{finding.title}</strong>
                     </div>
-                    {finding.detail ? (
-                      <p className={styles.findingDetail}>{finding.detail}</p>
-                    ) : null}
+                    <FindingDetail finding={finding} />
                     {finding.hint ? (
                       <p className={styles.findingHint}>→ {finding.hint}</p>
                     ) : null}
@@ -808,8 +894,12 @@ export function SubsystemAgentInvestigationsPage(
                           {finding.rows.map((row, index) => (
                             <tr key={`${finding.id}-${index}`}>
                               <td>{row.label}</td>
-                              <td>{row.value}</td>
-                              <td>{row.note || "—"}</td>
+                              <td>
+                                <EvidenceValue value={row.value} />
+                              </td>
+                              <td>
+                                <EvidenceNote note={row.note} />
+                              </td>
                             </tr>
                           ))}
                         </tbody>
