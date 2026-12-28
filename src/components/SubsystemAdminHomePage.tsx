@@ -10,7 +10,7 @@ import {
 import { RateLimitNotice } from "./RateLimitNotice";
 import { isRateLimitedError } from "../api";
 import { adminApiErrorMessage } from "./adminApiError";
-import { useAgentOverview } from "../hooks";
+import { useAgentOverview, useStickyQueryError } from "../hooks";
 import { onlineSecondsAgo } from "../lib/agentOnline";
 import type { AgentOverview } from "../api";
 
@@ -20,7 +20,14 @@ import type { AgentOverview } from "../api";
  * 判据与下面两块**同源**：离线时长用 `lib/agentOnline` 的口径，超过 1 小时才叫「需要关注」
  * （与 `SubsystemAgentAttentionPanel` 的阈值是同一个常量），避免摘要说 3 台、列表列 2 台。
  */
-function summary(data?: AgentOverview, loading?: boolean): string {
+function summary(
+  data?: AgentOverview,
+  loading?: boolean,
+  failed?: boolean,
+): string {
+  if (failed && !data) {
+    return t("读取机队状态失败。", "Failed to read fleet status.");
+  }
   if (loading) return t("正在读取机队状态…", "Reading fleet status…");
   const total = data?.metrics.totalAgents ?? 0;
   if (total === 0) {
@@ -46,27 +53,36 @@ function summary(data?: AgentOverview, loading?: boolean): string {
 }
 
 export function SubsystemAdminHomePage() {
-  const { data, isLoading, isError, error } = useAgentOverview();
+  const overview = useAgentOverview();
+  const { data, isLoading } = overview;
+  // 轮询失败后下一次拉取会清掉 error 并回到 loading，只看 isError 会让错误几乎看不到。
+  const stickyError = useStickyQueryError(overview);
+  const failed = stickyError !== null && stickyError !== undefined;
+  const loading = isLoading && !failed;
   const nowMs = Date.now();
   // 空机队：一台都没有时，「在线 0 / 已接入 0」四张卡 + 一张空表只是把「什么都没有」
-  // 说了五遍。整块换成一个带入口的空态。加载中不判空（否则会闪一下空态）。
-  const empty = !isLoading && (data?.metrics.totalAgents ?? 0) === 0;
+  // 说了五遍。整块换成一个带入口的空态。加载中/读取失败不判空（否则会闪空态或把失败说成没有 Agent）。
+  const empty = !loading && !failed && (data?.metrics.totalAgents ?? 0) === 0;
 
   return (
     <div className={styles.container}>
       <header className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>{t("Agent 总览", "Agent overview")}</h1>
-        <p className={styles.pageSummary}>{summary(data, isLoading)}</p>
+        <p className={styles.pageSummary}>
+          {summary(data, loading, failed)}
+        </p>
       </header>
-      {isError ? (
-        isRateLimitedError(error) ? (
-          <RateLimitNotice error={error} />
+      {failed ? (
+        isRateLimitedError(stickyError) ? (
+          <RateLimitNotice error={stickyError} />
         ) : (
           // 不再自己编一句话：服务端正文（若给了）比任何通用提示都准。
-          <div className={styles.errorBanner}>{adminApiErrorMessage(error)}</div>
+          <div className={styles.errorBanner} role="alert">
+            {adminApiErrorMessage(stickyError)}
+          </div>
         )
       ) : null}
-      {empty ? (
+      {failed && !data ? null : empty ? (
         <section className={styles.emptyState}>
           <h2 className={styles.emptyTitle}>
             {t("装上第一台 Agent", "Install the first agent")}
@@ -88,16 +104,16 @@ export function SubsystemAdminHomePage() {
             abnormalAgents={data?.abnormalAgents ?? []}
             agents={data?.recentOnlineAgents ?? []}
             nowMs={nowMs}
-            loading={isLoading}
+            loading={loading}
           />
           <SubsystemAgentStatusOverviewMetrics
             metrics={data?.metrics}
-            loading={isLoading}
+            loading={loading}
           />
           <SubsystemAgentFleetPanel
             agents={data?.recentOnlineAgents ?? []}
             total={data?.metrics.totalAgents}
-            loading={isLoading}
+            loading={loading}
           />
         </>
       )}

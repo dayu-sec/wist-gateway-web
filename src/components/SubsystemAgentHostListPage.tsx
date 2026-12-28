@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { t } from "../i18n";
 import styles from "./SubsystemAgentHostListPage.module.css";
-import { useAllAgentsHostMetrics } from "../hooks";
+import { useAllAgentsHostMetrics, useStickyQueryError } from "../hooks";
 import { adminApiErrorMessage } from "./adminApiError";
 import {
   formatKiB,
@@ -84,7 +84,11 @@ function severityClass(kind: "badge" | "text" | "bar", severity: Severity) {
 }
 
 export function SubsystemAgentHostListPage({}: SubsystemAgentHostListPageProps) {
-  const { data, isLoading, isError, error } = useAllAgentsHostMetrics();
+  const metricsQuery = useAllAgentsHostMetrics();
+  const { data, isLoading } = metricsQuery;
+  const stickyError = useStickyQueryError(metricsQuery);
+  const failed = stickyError !== null && stickyError !== undefined;
+  const loading = isLoading && !failed;
   const [query, setQuery] = useState("");
   const [severityFilter, setSeverityFilter] = useState<Severity | "all">("all");
   const [sortKey, setSortKey] = useState<SortKey>("severity");
@@ -227,12 +231,14 @@ export function SubsystemAgentHostListPage({}: SubsystemAgentHostListPageProps) 
         <h1 className={styles.pageTitle}>{t("主机指标", "Host metrics")}</h1>
       </header>
 
-      {isError ? (
+      {failed ? (
         // 不再自己编一句话：服务端正文（若给了）比任何通用提示都准。
-        <div className={styles.errorBanner}>{adminApiErrorMessage(error)}</div>
+        <div className={styles.errorBanner} role="alert">
+          {adminApiErrorMessage(stickyError)}
+        </div>
       ) : null}
 
-      {isLoading ? (
+      {failed && !data ? null : loading ? (
         <div className={styles.skeletonWrap}>
           {[0, 1, 2].map((index) => (
             <div key={index} className={styles.skeletonRow} />

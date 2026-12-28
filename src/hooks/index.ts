@@ -151,6 +151,11 @@ import {
 import type { WorkReceipt } from "../types";
 import type { CustomLogSourcePayload } from "../lib/customLogSources";
 import { preflightRefetchInterval } from "../components/collectionPreflightState";
+import {
+  nextStickyQueryError,
+  visibleQueryError,
+  type QueryErrorSnapshot,
+} from "../lib/queryError";
 
 /** 管理令牌是否存在（随 `ADMIN_AUTH_CHANGED_EVENT` 实时更新）。 */
 export function useAdminToken(): boolean {
@@ -163,6 +168,29 @@ export function useAdminToken(): boolean {
   }, []);
   return hasAdminAuth();
 }
+
+/**
+ * 保留轮询查询最近一次失败，直到下一次成功 —— 见 `lib/queryError.ts`。
+ *
+ * 页面用它替代只看 `isError`：轮询查询在“失败 → 下一次 5s 轮询”之间会把 error 清掉并回到
+ * loading，只看 isError 会让错误横幅几乎看不到。
+ */
+export function useStickyQueryError(query: QueryErrorSnapshot): unknown | null {
+  const [sticky, setSticky] = useState<unknown | null>(null);
+  const { isError, isSuccess, error } = query;
+  useEffect(() => {
+    setSticky((previous: unknown | null) =>
+      nextStickyQueryError(previous, { isError, isSuccess, error }),
+    );
+  }, [isError, isSuccess, error]);
+  return visibleQueryError(sticky, { isError, isSuccess, error });
+}
+
+/**
+ * 5 秒轮询的查询不需要 React Query 的内置重试：下一次轮询本身就是重试，
+ * 而中心代理超时一次要等 30 秒，默认 3 次重试会把错误遮住约两分钟。
+ */
+const POLLING_QUERY_RETRY = false;
 
 export function useAgentOverview() {
   // Re-render when the admin token changes so the query can transition from
@@ -181,6 +209,7 @@ export function useAgentOverview() {
     queryKey: ["agent-overview"],
     queryFn: fetchAgentOverview,
     enabled,
+    retry: POLLING_QUERY_RETRY,
     refetchInterval: enabled ? 5_000 : false,
   });
 }
@@ -198,6 +227,7 @@ export function useAgentHostMetrics(agentId: string) {
     queryKey: ["agent-host-metrics", agentId],
     queryFn: () => fetchAgentHostMetrics(agentId),
     enabled,
+    retry: POLLING_QUERY_RETRY,
     refetchInterval: enabled ? 5_000 : false,
   });
 }
@@ -215,6 +245,7 @@ export function useAllAgentsHostMetrics() {
     queryKey: ["all-agents-host-metrics"],
     queryFn: fetchAllAgentsHostMetrics,
     enabled,
+    retry: POLLING_QUERY_RETRY,
     refetchInterval: enabled ? 5_000 : false,
   });
 }
@@ -239,6 +270,7 @@ export function useRegisteredAgents() {
     queryKey: ["registered-agents"],
     queryFn: () => fetchRegisteredAgents(),
     enabled,
+    retry: POLLING_QUERY_RETRY,
     refetchInterval: enabled ? 5_000 : false,
   });
 }

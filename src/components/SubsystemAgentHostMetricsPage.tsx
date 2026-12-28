@@ -2,7 +2,12 @@ import { useMemo } from "react";
 import { useParams } from "react-router-dom";
 import styles from "./SubsystemAgentHostMetricsPage.module.css";
 import { TrendChart } from "./TrendChart";
-import { useAgentHostMetrics, useAgentOverview } from "../hooks";
+import {
+  useAgentHostMetrics,
+  useAgentOverview,
+  useStickyQueryError,
+} from "../hooks";
+import { adminApiErrorMessage } from "./adminApiError";
 import { t, dateLocale } from "../i18n";
 import { AgentPageHeader } from "./AgentPageHeader";
 import {
@@ -55,7 +60,11 @@ function describeSpan(points?: [number, number][]): string {
 
 export function SubsystemAgentHostMetricsPage({}: SubsystemAgentHostMetricsPageProps) {
   const { agentId = "" } = useParams<{ agentId: string }>();
-  const { data, isLoading, isError } = useAgentHostMetrics(agentId);
+  const metricsQuery = useAgentHostMetrics(agentId);
+  const { data, isLoading } = metricsQuery;
+  const stickyError = useStickyQueryError(metricsQuery);
+  const failed = stickyError !== null && stickyError !== undefined;
+  const loading = isLoading && !failed;
   const { data: overview } = useAgentOverview();
 
   const agent = useMemo(
@@ -139,16 +148,13 @@ export function SubsystemAgentHostMetricsPage({}: SubsystemAgentHostMetricsPageP
         ) : null}
       </AgentPageHeader>
 
-      {isError ? (
-        <div className={styles.errorBanner}>
-          {t(
-            "无法加载主机指标，请确认该 Agent 已接入且数据面 VictoriaMetrics 可用。",
-            "Cannot load host metrics. Make sure the agent is enrolled and the VictoriaMetrics data plane is available.",
-          )}
+      {failed ? (
+        <div className={styles.errorBanner} role="alert">
+          {adminApiErrorMessage(stickyError)}
         </div>
       ) : null}
 
-      {isLoading ? (
+      {failed && !data ? null : loading ? (
         <div className={styles.skeletonWrap}>
           {[0, 1, 2, 3].map((index) => (
             <div key={index} className={styles.skeletonTile} />

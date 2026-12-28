@@ -31,6 +31,13 @@ export function adminApiErrorMessage(error: unknown): string {
         "No hosted maintenance code for this gateway: ask an administrator to add this gateway's entry under Resource management, then retry.",
       );
     }
+    // 中心代理等待网关回执超时（30s）：最真实的原因在网关侧中继，不是浏览器网络。
+    if (isConsoleProxyMode() && error.code === "gateway_proxy_timeout") {
+      return t(
+        "中心代理等待网关应答超时：请检查网关侧 wist-gwlinkd 是否在运行，以及配置是否启用 [gateway_proxy]（改过配置需重启 gwlinkd）。",
+        "The center proxy timed out waiting for the gateway: check that wist-gwlinkd is running on the gateway host and its config enables [gateway_proxy] (restart gwlinkd after config changes).",
+      );
+    }
     if (error.status === 401) return adminUnauthorizedMessage(error);
     if (error.status === 403 && error.code === "admin_role_required") {
       if (isConsoleProxyMode()) {

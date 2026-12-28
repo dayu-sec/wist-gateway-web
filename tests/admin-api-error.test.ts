@@ -1,5 +1,9 @@
 import { ApiError } from "../src/api/admin";
 import { adminApiErrorMessage } from "../src/components/adminApiError";
+import {
+  nextStickyQueryError,
+  visibleQueryError,
+} from "../src/lib/queryError";
 
 // 契约测试：管理接口读取失败的**文案**（`adminApiErrorMessage`）。
 //
@@ -137,6 +141,59 @@ const proxyRoleDenied = adminApiErrorMessage(
 check(
   proxyRoleDenied.includes("平台托管"),
   `托管模式 403 要说明平台托管维护码权限不足：${proxyRoleDenied}`,
+);
+
+// ⑤c 中心托管模式：代理等待网关回执超时（中心 504 gateway_proxy_timeout）要给出可操作指引，
+// 不能把 504 说成“网关没有应答”这种无信息量提示。
+const proxyTimeout = adminApiErrorMessage(
+  new ApiError(504, "/x", { code: "gateway_proxy_timeout" }),
+);
+check(
+  proxyTimeout.includes("超时") &&
+    proxyTimeout.includes("gwlinkd") &&
+    proxyTimeout.includes("gateway_proxy"),
+  `代理超时要指向 gwlinkd 与 [gateway_proxy] 配置：${proxyTimeout}`,
+);
+
+// ⑤d 轮询查询的错误要能跨“下一次拉取”保留：失败记录 → pending 期间仍可见 → 成功才清掉。
+const failed = new Error("gateway_proxy_timeout");
+const sticky = nextStickyQueryError(null, {
+  isError: true,
+  isSuccess: false,
+  error: failed,
+});
+check(sticky === failed, "失败时要记录错误对象");
+const pending = nextStickyQueryError(sticky, {
+  isError: false,
+  isSuccess: false,
+  error: null,
+});
+check(pending === failed, "后台重拉（pending）期间要保留上一次错误，不能清成 loading");
+check(
+  visibleQueryError(pending, { isError: false, isSuccess: false, error: null }) ===
+    failed,
+  "pending 期间可见错误应沿用粘性错误",
+);
+check(
+  nextStickyQueryError(sticky, {
+    isError: false,
+    isSuccess: true,
+    error: null,
+  }) === null,
+  "成功后才清掉粘性错误",
+);
+check(
+  visibleQueryError(sticky, { isError: false, isSuccess: true, error: null }) ===
+    null,
+  "成功渲染时要立刻隐藏旧错误",
+);
+check(
+  nextStickyQueryError(null, {
+    isError: true,
+    isSuccess: false,
+    error: undefined,
+  }) instanceof Error,
+  "失败但缺 error 对象时要有占位错误，避免空横幅",
 );
 
 // ⑥ 不是 ApiError（响应形状都不对）→ 指向版本不符，而不是"服务没启动"
