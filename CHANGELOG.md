@@ -5,6 +5,20 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.81.0-alpha] - 2026-12-28
+
+### 新增
+
+- 调查证据表支持中英双语报告：英文界面优先展示报告里的 `title_en` / `detail_en` /
+  `hint_en` / `note_en` / `limits_en` / `verdict_en`，缺失时回退中文，兼容旧报告；
+  补充识别英文 `Conclusion:` / `Local inbound observation:` / `Declaration:` 等详情行。
+- 暴露面证据表新增本机入站观测展示：`local_inbound`（入站 SYN 来源 / 未观察到 / 不可用）与
+  `terminated_at_host=confirmed`（TCP 到达本机：已确认）。
+
+### 修复
+
+- 轮询失败时保留并展示错误内容，不再被重试与 loading 掩盖。
+
 ## [0.80.1-alpha] - 2026-12-28
 
 ### 修复
