@@ -215,6 +215,63 @@ assert(
 );
 assert(parseEvidenceNote("a=1; bad key=2") === null, "非法 key 不能硬拆");
 
+// ④b 外部地址可达性（v3）note token 的中文标签与值翻译。
+const externalNote = parseEvidenceNote(
+  "external_ip=203.0.113.10; external_port=443; external_kind=eip; external_sharing=shared; local_port=8443; terminated_at_host=confirmed; local_inbound=syn_from_198.51.100.7:51000; port_source=scan_fresh; scan_state=partial; scanned_at=2026-12-28T07:00:00Z; scan_expires_at=2026-12-28T08:00:00Z; latency_ms=3",
+);
+assert(
+  externalNote !== null,
+  "外部地址 note 必须是合法 key=value 机器串",
+);
+const externalByKey = new Map(
+  (externalNote ?? []).map((field) => [field.key, field]),
+);
+for (const [key, label] of [
+  ["external_ip", "外部 IP"],
+  ["external_port", "外部端口"],
+  ["external_kind", "外部地址类型"],
+  ["external_sharing", "共享属性"],
+  ["local_port", "本机端口"],
+  ["port_source", "端口来源"],
+  ["scan_state", "扫描状态"],
+  ["scanned_at", "扫描时间"],
+  ["scan_expires_at", "扫描缓存过期"],
+]) {
+  assert(
+    externalByKey.get(key)?.label === label,
+    `${key} 要有中文标签：${externalByKey.get(key)?.label}`,
+  );
+}
+assert(
+  externalByKey.get("external_kind")?.display === "弹性公网 IP",
+  "external_kind 要翻译",
+);
+assert(
+  externalByKey.get("external_sharing")?.display === "共享",
+  "external_sharing 要翻译",
+);
+assert(
+  externalByKey.get("port_source")?.display === "本次扫描",
+  "port_source 要翻译",
+);
+assert(
+  externalByKey.get("scan_state")?.display === "部分完成",
+  "scan_state 要翻译",
+);
+assert(
+  parseEvidenceNote("local_port=unknown")?.[0]?.display === "未知",
+  "local_port unknown 要翻译",
+);
+assert(
+  classifyDetailLine("扫描：external_ip=203.0.113.10") === "evidence",
+  "扫描行要降档",
+);
+assert(
+  classifyDetailLine("External address results: tcp/v4/203.0.113.10:443=reachable") ===
+    "evidence",
+  "外部地址结果紧凑摘要行要降档",
+);
+
 // ⑤ 页面确实接上了展示函数（不是只加了库没人用）。
 const source = readFileSync(
   new URL(

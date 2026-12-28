@@ -45,6 +45,10 @@ export function classifyDetailLine(line: string): DetailLineKind {
     line.startsWith("Local host analysis:") ||
     line.startsWith("本机入站观测：") ||
     line.startsWith("Local inbound observation:") ||
+    line.startsWith("扫描：") ||
+    line.startsWith("Scan: ") ||
+    line.startsWith("外部地址结果：") ||
+    line.startsWith("External address results: ") ||
     line.startsWith("声明：") ||
     line.startsWith("Declaration:")
   ) {
@@ -124,6 +128,24 @@ function noteKeyLabel(key: string): string {
   switch (key) {
     case "terminated_at_host":
       return t("TCP 到达本机", "TCP reached host");
+    case "external_ip":
+      return t("外部 IP", "External IP");
+    case "external_port":
+      return t("外部端口", "External port");
+    case "external_kind":
+      return t("外部地址类型", "External address kind");
+    case "external_sharing":
+      return t("共享属性", "Address sharing");
+    case "local_port":
+      return t("本机端口", "Local port");
+    case "port_source":
+      return t("端口来源", "Port source");
+    case "scan_state":
+      return t("扫描状态", "Scan state");
+    case "scanned_at":
+      return t("扫描时间", "Scanned at");
+    case "scan_expires_at":
+      return t("扫描缓存过期", "Scan cache expires");
     case "side_effect":
       return t("探测方式", "Probe method");
     case "vantage":
@@ -178,6 +200,60 @@ function noteValueLabel(key: string, value: string): string {
       if (value === "not_observed") return t("未观察到", "Not observed");
       if (value === "unavailable") return t("不可用", "Unavailable");
       return value;
+    case "external_kind":
+      switch (value) {
+        case "eip":
+          return t("弹性公网 IP", "Elastic IP");
+        case "wan_ip":
+          return t("公网 IP", "WAN IP");
+        case "eni_public_ip":
+          return t("ENI 公网 IP", "ENI public IP");
+        case "nat_public_ip":
+          return t("NAT 公网 IP", "NAT public IP");
+        case "load_balancer_vip":
+          return t("负载均衡 VIP", "Load balancer VIP");
+        case "unknown":
+          return t("未知", "Unknown");
+        default:
+          return value;
+      }
+    case "external_sharing":
+      switch (value) {
+        case "dedicated":
+          return t("独占", "Dedicated");
+        case "shared":
+          return t("共享", "Shared");
+        case "unknown":
+          return t("未知", "Unknown");
+        default:
+          return value;
+      }
+    case "local_port":
+      return value === "unknown" ? t("未知", "Unknown") : value;
+    case "port_source":
+      switch (value) {
+        case "atlas_hint":
+          return t("资产提示端口", "Atlas hint");
+        case "scan_cache":
+          return t("扫描缓存命中", "Scan cache hit");
+        case "scan_fresh":
+          return t("本次扫描", "Fresh scan");
+        default:
+          return value;
+      }
+    case "scan_state":
+      switch (value) {
+        case "cache_hit":
+          return t("缓存命中", "Cache hit");
+        case "scanned":
+          return t("已扫描", "Scanned");
+        case "partial":
+          return t("部分完成", "Partial");
+        case "failed":
+          return t("失败", "Failed");
+        default:
+          return value;
+      }
     case "side_effect":
       return value === "tcp_handshake_only"
         ? t(
