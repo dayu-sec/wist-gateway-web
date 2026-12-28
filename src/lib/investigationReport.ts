@@ -96,7 +96,7 @@ function noteKeyLabel(key: string): string {
     case "terminated_at_host":
       return t("终止主机", "Terminated at host");
     case "side_effect":
-      return t("副作用", "Side effect");
+      return t("探测方式", "Probe method");
     case "vantage":
       return t("灯塔", "Lighthouse");
     case "vantage_kind":
@@ -132,7 +132,10 @@ function noteValueLabel(key: string, value: string): string {
       return value === "unconfirmed" ? t("未确认", "Unconfirmed") : value;
     case "side_effect":
       return value === "tcp_handshake_only"
-        ? t("仅 TCP 握手", "TCP handshake only")
+        ? t(
+            "仅 TCP 连接尝试（成功则握手即关，不发送应用层数据）",
+            "TCP connect attempt only (handshake then close; no application data)",
+          )
         : value;
     case "vantage_kind":
       if (value === "internet") return t("互联网", "Internet");

@@ -122,6 +122,15 @@ assert(
   byKey.get("terminated_at_host")?.display === "未确认",
   "unconfirmed 要翻译",
 );
+assert(
+  byKey.get("side_effect")?.label === "探测方式",
+  "side_effect 展示为探测方式（超时行不能误读成已发生握手）",
+);
+assert(
+  byKey.get("side_effect")?.display ===
+    "仅 TCP 连接尝试（成功则握手即关，不发送应用层数据）",
+  "tcp_handshake_only 要说明是连接尝试而不是已握手",
+);
 assert(byKey.get("latency_ms")?.display === "2000 ms", "耗时带单位");
 assert(
   byKey.get("egress_attribution")?.display === "源 IP 在本机网卡",
