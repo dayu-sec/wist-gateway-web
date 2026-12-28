@@ -10,6 +10,7 @@ import {
 import { RateLimitNotice } from "./RateLimitNotice";
 import { CopyButton } from "./CopyButton";
 import { t } from "../i18n";
+import { isEnglish } from "@dayu-sec/wist-web-core/i18n";
 import {
   INVESTIGATION_TOPICS as TOPICS,
   investigationTopicLabel as topicLabel,
@@ -24,6 +25,8 @@ import {
   findingStatusLabel,
   legacyReachabilityHeadline,
   parseEvidenceNote,
+  pickLocalized,
+  pickLocalizedList,
 } from "../lib/investigationReport";
 import { AgentPageHeader } from "./AgentPageHeader";
 import styles from "./SubsystemAgentInvestigationsPage.module.css";
@@ -205,6 +208,7 @@ interface ReportRow {
   label: string;
   value: string;
   note: string;
+  noteEn: string;
 }
 
 interface ReportCoverage {
@@ -217,8 +221,11 @@ interface ReportFinding {
   id: string;
   status: string;
   title: string;
+  titleEn: string;
   detail: string;
+  detailEn: string;
   hint: string;
+  hintEn: string;
   rows: ReportRow[];
   /** 读不到 / 被拒 / 跳过；旧报告与 `disk`/`load` 没有这一节。 */
   coverage: ReportCoverage | null;
@@ -226,11 +233,13 @@ interface ReportFinding {
 
 interface ReportBody {
   verdict: string;
+  verdictEn: string;
   observedAt: string;
   /** `false` = 只出证据、不做安全判定（当前 `exposure`）。 */
   judged: boolean;
   /** 能力边界（快照 / 未覆盖容器 / 非 root…）：不得被当成结论。 */
   limits: string[];
+  limitsEn: string[];
   findings: ReportFinding[];
 }
 
@@ -274,6 +283,7 @@ function readReportBody(report: unknown): ReportBody | null {
           label: stringField(cell, "label"),
           value: stringField(cell, "value"),
           note: stringField(cell, "note"),
+          noteEn: stringField(cell, "note_en"),
         });
       }
     }
@@ -281,21 +291,48 @@ function readReportBody(report: unknown): ReportBody | null {
       id: stringField(finding, "id"),
       status: stringField(finding, "status"),
       title: stringField(finding, "title"),
+      titleEn: stringField(finding, "title_en"),
       detail: stringField(finding, "detail"),
+      detailEn: stringField(finding, "detail_en"),
       hint: stringField(finding, "hint"),
+      hintEn: stringField(finding, "hint_en"),
       rows,
       coverage: readCoverage(finding.coverage),
     });
   }
   return {
     verdict: stringField(record, "verdict"),
+    verdictEn: stringField(record, "verdict_en"),
     observedAt: stringField(record, "observed_at"),
     // 旧报告没有这个字段：那些题都做安全判定，默认 true 是安全的。
     judged: record.judged !== false,
     limits: Array.isArray(record.limits)
       ? record.limits.filter((item): item is string => typeof item === "string")
       : [],
+    limitsEn: Array.isArray(record.limits_en)
+      ? record.limits_en.filter((item): item is string => typeof item === "string")
+      : [],
     findings,
+  };
+}
+
+/** 英文界面优先用报告里的 `_en` 字段；缺失时回退中文，保证旧报告仍可读。 */
+function localizeReportBody(body: ReportBody, english: boolean): ReportBody {
+  if (!english) return body;
+  return {
+    ...body,
+    verdict: pickLocalized(body.verdict, body.verdictEn, true),
+    limits: pickLocalizedList(body.limits, body.limitsEn, true),
+    findings: body.findings.map((finding) => ({
+      ...finding,
+      title: pickLocalized(finding.title, finding.titleEn, true),
+      detail: pickLocalized(finding.detail, finding.detailEn, true),
+      hint: pickLocalized(finding.hint, finding.hintEn, true),
+      rows: finding.rows.map((row) => ({
+        ...row,
+        note: pickLocalized(row.note, row.noteEn, true),
+      })),
+    })),
   };
 }
 
@@ -473,7 +510,12 @@ export function SubsystemAgentInvestigationsPage(
     return view.reports.some((item) => item.commandId === latest.commandId);
   }, [latest?.commandId, view]);
 
-  const reportBody = report.data ? readReportBody(report.data.report) : null;
+  const reportBody = report.data
+    ? (() => {
+        const body = readReportBody(report.data.report);
+        return body === null ? null : localizeReportBody(body, isEnglish());
+      })()
+    : null;
 
   return (
     <section className={styles.container}>

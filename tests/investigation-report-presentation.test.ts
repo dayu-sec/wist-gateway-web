@@ -6,6 +6,8 @@ import {
   findingStatusLabel,
   legacyReachabilityHeadline,
   parseEvidenceNote,
+  pickLocalized,
+  pickLocalizedList,
 } from "../src/lib/investigationReport";
 
 // 契约测试：调查报告（证据表）的可读性整理。
@@ -40,6 +42,18 @@ assert(classifyDetailLine(modernLines[0]) === "conclusion", "结论行要能识�
 assert(
   classifyDetailLine(modernLines[2]) === "evidence",
   "观测/目标行必须降档",
+);
+assert(
+  classifyDetailLine("Conclusion: reachable") === "conclusion",
+  "英文结论行也要识别",
+);
+assert(
+  classifyDetailLine("Local inbound observation: confirmed") === "evidence",
+  "英文证据行要降档",
+);
+assert(
+  classifyDetailLine("Declaration: network exposure level L2") === "evidence",
+  "英文声明行要降档",
 );
 assert(
   modernLines[2].includes("（出口归属 direct_interface）"),
@@ -97,6 +111,29 @@ assert(
   "只给 exposure.reachability 做兼容",
 );
 
+// ⓪ 双语报告：英文界面优先英文版，缺失回退中文。
+assert(pickLocalized("中文", "English", true) === "English", "英文取英文");
+assert(pickLocalized("中文", "English", false) === "中文", "中文取中文");
+assert(pickLocalized("中文", "", true) === "中文", "英文缺失回退中文");
+assert(
+  pickLocalizedList(["中"], ["EN"], true).join(",") === "EN",
+  "英文 limits 优先",
+);
+assert(
+  pickLocalizedList(["中"], [], true).join(",") === "中",
+  "英文 limits 缺失回退中文",
+);
+assert(
+  legacyReachabilityHeadline({
+    id: "exposure.reachability",
+    status: "ok",
+    title: "t",
+    detail: "Conclusion: done\nLocal host analysis: ok",
+    rows: legacyRows,
+  }) === null,
+  "英文结论行也不能重复合成",
+);
+
 // ③ 状态与结果值的中文标签。
 assert(findingStatusLabel("ok", false) === "已记录", "证据型 ok 不是正常");
 assert(findingStatusLabel("ok", true) === "正常", "判定型 ok 是正常");
@@ -115,7 +152,7 @@ assert(
 );
 const byKey = new Map(fields!.map((field) => [field.key, field]));
 assert(
-  byKey.get("terminated_at_host")?.label === "终止主机",
+  byKey.get("terminated_at_host")?.label === "TCP 到达本机",
   "key 要有中文标签",
 );
 assert(
@@ -132,6 +169,32 @@ assert(
   "tcp_handshake_only 要说明是连接尝试而不是已握手",
 );
 assert(byKey.get("latency_ms")?.display === "2000 ms", "耗时带单位");
+const inbound = parseEvidenceNote(
+  "terminated_at_host=confirmed; local_inbound=syn_from_1.2.3.4:51000",
+);
+const inboundByKey = new Map((inbound ?? []).map((field) => [field.key, field]));
+assert(
+  inboundByKey.get("terminated_at_host")?.display === "已确认",
+  "confirmed 要翻译（TCP 到达本机）",
+);
+assert(
+  inboundByKey.get("local_inbound")?.label === "本机入站观测",
+  "local_inbound 要有中文标签",
+);
+assert(
+  inboundByKey.get("local_inbound")?.display === "入站 SYN（来自 1.2.3.4:51000）",
+  "入站 SYN 要展示来源",
+);
+const noInbound = parseEvidenceNote(
+  "terminated_at_host=unconfirmed; local_inbound=not_observed",
+);
+const noInboundByKey = new Map(
+  (noInbound ?? []).map((field) => [field.key, field]),
+);
+assert(
+  noInboundByKey.get("local_inbound")?.display === "未观察到",
+  "not_observed 要翻译",
+);
 assert(
   byKey.get("egress_attribution")?.display === "源 IP 在本机网卡",
   "egress_attribution 要翻译",

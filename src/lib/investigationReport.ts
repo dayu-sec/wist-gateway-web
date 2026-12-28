@@ -31,17 +31,46 @@ export type DetailLineKind = "conclusion" | "evidence" | "plain";
 
 /** `detail` 的一行属于哪类：结论行要突出，带标签的观测行降一档，其余按普通正文。 */
 export function classifyDetailLine(line: string): DetailLineKind {
-  if (line.startsWith("结论：")) return "conclusion";
+  if (line.startsWith("结论：") || line.startsWith("Conclusion:")) {
+    return "conclusion";
+  }
   if (
     line.startsWith("原因：") ||
+    line.startsWith("Reason:") ||
     line.startsWith("观测：") ||
+    line.startsWith("Observation:") ||
     line.startsWith("目标：") ||
+    line.startsWith("Targets:") ||
     line.startsWith("本机侧判断：") ||
-    line.startsWith("声明：")
+    line.startsWith("Local host analysis:") ||
+    line.startsWith("本机入站观测：") ||
+    line.startsWith("Local inbound observation:") ||
+    line.startsWith("声明：") ||
+    line.startsWith("Declaration:")
   ) {
     return "evidence";
   }
   return "plain";
+}
+
+/** 双语报告取词：英文界面有对应英文版就用英文，否则回退中文原文。 */
+export function pickLocalized(
+  zh: string,
+  en: string | null | undefined,
+  english: boolean,
+): string {
+  if (!english) return zh;
+  return en && en.trim() !== "" ? en : zh;
+}
+
+/** 双语列表取词（如报告级 `limits` / `limits_en`）。 */
+export function pickLocalizedList(
+  zh: string[],
+  en: string[] | null | undefined,
+  english: boolean,
+): string[] {
+  if (!english || !en || en.length === 0) return zh;
+  return en;
 }
 
 /** 顶层 `；` 切分（括号内的分号不切）。 */
@@ -94,7 +123,7 @@ export interface EvidenceNoteField {
 function noteKeyLabel(key: string): string {
   switch (key) {
     case "terminated_at_host":
-      return t("终止主机", "Terminated at host");
+      return t("TCP 到达本机", "TCP reached host");
     case "side_effect":
       return t("探测方式", "Probe method");
     case "vantage":
@@ -115,6 +144,8 @@ function noteKeyLabel(key: string): string {
       return t("出口归属", "Egress attribution");
     case "local_listener":
       return t("本机监听", "Local listener");
+    case "local_inbound":
+      return t("本机入站观测", "Local inbound observation");
     case "binding_port":
       return t("验证端口", "Binding port");
     case "binding_outcome":
@@ -129,7 +160,24 @@ function noteKeyLabel(key: string): string {
 function noteValueLabel(key: string, value: string): string {
   switch (key) {
     case "terminated_at_host":
-      return value === "unconfirmed" ? t("未确认", "Unconfirmed") : value;
+      switch (value) {
+        case "unconfirmed":
+          return t("未确认", "Unconfirmed");
+        case "confirmed":
+          return t("已确认", "Confirmed");
+        default:
+          return value;
+      }
+    case "local_inbound":
+      if (value.startsWith("syn_from_")) {
+        return t(
+          `入站 SYN（来自 ${value.slice("syn_from_".length)}）`,
+          `Inbound SYN from ${value.slice("syn_from_".length)}`,
+        );
+      }
+      if (value === "not_observed") return t("未观察到", "Not observed");
+      if (value === "unavailable") return t("不可用", "Unavailable");
+      return value;
     case "side_effect":
       return value === "tcp_handshake_only"
         ? t(
@@ -234,7 +282,11 @@ export function legacyReachabilityHeadline(
   finding: ReachabilityFindingView,
 ): string | null {
   if (finding.id !== "exposure.reachability") return null;
-  if (detailLines(finding.detail).some((line) => line.startsWith("结论："))) {
+  if (
+    detailLines(finding.detail).some(
+      (line) => line.startsWith("结论：") || line.startsWith("Conclusion:"),
+    )
+  ) {
     return null;
   }
   if (finding.rows.length === 0) return null;
