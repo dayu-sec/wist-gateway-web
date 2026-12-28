@@ -5,6 +5,15 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.82.0-alpha] - 2026-12-28
+
+### 新增
+
+- 调查证据表支持外部地址可达性（`exposure.external_reachability`）展示：新增 note token
+  中英标签与值翻译（`external_ip` / `external_port` / `external_kind` / `external_sharing` /
+  `local_port` / `port_source` / `scan_state` / `scanned_at` / `scan_expires_at`），并把
+  「扫描：」/「外部地址结果：」行归为证据行降档展示。
+
 ## [0.81.0-alpha] - 2026-12-28
 
 ### 新增
