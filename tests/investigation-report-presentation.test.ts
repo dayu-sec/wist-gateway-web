@@ -320,6 +320,39 @@ assert(
     "evidence",
   "外部地址结果紧凑摘要行要降档",
 );
+assert(
+  classifyDetailLine("证明：") === "evidence",
+  "证明标题要降档",
+);
+assert(
+  classifyDetailLine("证伪：") === "evidence",
+  "证伪标题要降档",
+);
+assert(
+  classifyDetailLine("未决：") === "evidence",
+  "未决标题要降档",
+);
+assert(
+  classifyDetailLine("证据：灯塔 vantage-1 窗口 …") === "evidence",
+  "证据行要降档",
+);
+assert(
+  classifyDetailLine("- 命题：tcp/v4/203.0.113.10:443 经 NAT/转发终止在本机") ===
+    "plain",
+  "命题行保持普通正文",
+);
+assert(
+  classifyDetailLine("Proof:") === "evidence" &&
+    classifyDetailLine("Disproof:") === "evidence" &&
+    classifyDetailLine("Undecided:") === "evidence" &&
+    classifyDetailLine("Evidence: lighthouse vantage-1 …") === "evidence",
+  "英文证明/证伪行要降档",
+);
+assert(
+  classifyDetailLine("- Claim: tcp/v4/203.0.113.10:443 terminates on this host") ===
+    "plain",
+  "英文命题行保持普通正文",
+);
 
 // ⑤ 页面确实接上了展示函数（不是只加了库没人用）。
 const source = readFileSync(

@@ -3,7 +3,7 @@ import { t } from "../i18n";
 /**
  * 调查报告的展示整理（只决定「怎么摆」，不改口径）。
  *
- * agentd 的 finding `detail` 是结论 + 观测 + 本机侧判断 + 声明；新报告用换行分段，
+ * agentd 的 finding `detail` 是结论 + 证明/证伪 + 观测 + 本机侧判断 + 声明；新报告用换行分段，
  * 老报告是一整行 `；` 分隔。这里把两种都拆成可读的行，让「结论」先出现。
  *
  * 证据行 `note` 在 `exposure.reachability` 等节里是 `key=value; key=value` 机器串，
@@ -45,6 +45,14 @@ export function classifyDetailLine(line: string): DetailLineKind {
     line.startsWith("Local host analysis:") ||
     line.startsWith("本机入站观测：") ||
     line.startsWith("Local inbound observation:") ||
+    line.startsWith("证明：") ||
+    line.startsWith("证伪：") ||
+    line.startsWith("未决：") ||
+    line.startsWith("证据：") ||
+    line.startsWith("Proof:") ||
+    line.startsWith("Disproof:") ||
+    line.startsWith("Undecided:") ||
+    line.startsWith("Evidence:") ||
     line.startsWith("扫描：") ||
     line.startsWith("Scan: ") ||
     line.startsWith("外部地址结果：") ||
