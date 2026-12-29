@@ -5,6 +5,14 @@
 
 > 本文件自 0.1.7 起建立；更早版本请查 git 历史。
 
+## [0.82.2-alpha] - 2026-12-29
+
+### 新增
+
+- 调查证据表支持外部可达性归属新展示：`terminated_at_host=not_exposed` 译为「未到达本机」；
+  新增 `inbound_match`（源 IP+源端口 / 探测信标 TTL+DSCP / 旧灯塔）、`marker_hops`、`dscp_cleared`
+  的中英标签与取值翻译。
+
 ## [0.82.1-alpha] - 2026-12-29
 
 ### 新增
