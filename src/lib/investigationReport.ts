@@ -128,6 +128,12 @@ function noteKeyLabel(key: string): string {
   switch (key) {
     case "terminated_at_host":
       return t("TCP 到达本机", "TCP reached host");
+    case "inbound_match":
+      return t("本机归属依据", "Inbound match basis");
+    case "marker_hops":
+      return t("信标跳数", "Marker hops");
+    case "dscp_cleared":
+      return t("DSCP 被改写", "DSCP rewritten");
     case "external_ip":
       return t("外部 IP", "External IP");
     case "external_port":
@@ -189,9 +195,26 @@ function noteValueLabel(key: string, value: string): string {
           return t("未确认", "Unconfirmed");
         case "confirmed":
           return t("已确认", "Confirmed");
+        case "not_exposed":
+          return t("未到达本机", "Not reaching host");
         default:
           return value;
       }
+    case "inbound_match":
+      switch (value) {
+        case "source_tuple":
+          return t("源 IP+源端口", "Source IP + port");
+        case "probe_marker":
+          return t("探测信标（TTL+DSCP）", "Probe marker (TTL+DSCP)");
+        case "legacy":
+          return t("时间窗+端口（旧灯塔）", "Time window + port (legacy)");
+        default:
+          return value;
+      }
+    case "dscp_cleared":
+      if (value === "true") return t("是（退回 TTL）", "Yes (TTL fallback)");
+      if (value === "false") return t("否", "No");
+      return value;
     case "local_inbound":
       if (value.startsWith("syn_from_")) {
         return t(

@@ -274,6 +274,39 @@ assert(
     "存在歧义（无法唯一归属）",
   "inbound_ambiguous=true 要翻译为存在歧义",
 );
+const markerNote = parseEvidenceNote(
+  "terminated_at_host=confirmed; inbound_match=probe_marker; marker_hops=6; dscp_cleared=true",
+);
+assert(markerNote !== null, "信标 note 应可解析");
+const markerByKey = new Map(
+  (markerNote ?? []).map((field) => [field.key, field]),
+);
+assert(
+  markerByKey.get("inbound_match")?.label === "本机归属依据",
+  "inbound_match 要有中文标签",
+);
+assert(
+  markerByKey.get("inbound_match")?.display === "探测信标（TTL+DSCP）",
+  "inbound_match=probe_marker 要翻译",
+);
+assert(
+  markerByKey.get("marker_hops")?.label === "信标跳数",
+  "marker_hops 要有中文标签",
+);
+assert(
+  markerByKey.get("dscp_cleared")?.display === "是（退回 TTL）",
+  "dscp_cleared=true 要翻译",
+);
+const notExposedNote = parseEvidenceNote("terminated_at_host=not_exposed");
+assert(
+  notExposedNote?.[0]?.display === "未到达本机",
+  "not_exposed 要翻译为未到达本机",
+);
+assert(
+  parseEvidenceNote("inbound_match=source_tuple")?.[0]?.display ===
+    "源 IP+源端口",
+  "inbound_match=source_tuple 要翻译",
+);
 assert(
   parseEvidenceNote("local_port=unknown")?.[0]?.display === "未知",
   "local_port unknown 要翻译",
