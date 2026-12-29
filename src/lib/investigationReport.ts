@@ -168,6 +168,8 @@ function noteKeyLabel(key: string): string {
       return t("本机监听", "Local listener");
     case "local_inbound":
       return t("本机入站观测", "Local inbound observation");
+    case "inbound_ambiguous":
+      return t("入站 SYN 归属", "Inbound SYN attribution");
     case "binding_port":
       return t("验证端口", "Binding port");
     case "binding_outcome":
@@ -199,6 +201,15 @@ function noteValueLabel(key: string, value: string): string {
       }
       if (value === "not_observed") return t("未观察到", "Not observed");
       if (value === "unavailable") return t("不可用", "Unavailable");
+      return value;
+    case "inbound_ambiguous":
+      if (value === "true") {
+        return t(
+          "存在歧义（无法唯一归属）",
+          "Ambiguous (cannot be uniquely attributed)",
+        );
+      }
+      if (value === "false") return t("无歧义", "Unambiguous");
       return value;
     case "external_kind":
       switch (value) {

@@ -258,6 +258,22 @@ assert(
   externalByKey.get("scan_state")?.display === "部分完成",
   "scan_state 要翻译",
 );
+const ambiguousNote = parseEvidenceNote(
+  "terminated_at_host=unconfirmed; inbound_ambiguous=true",
+);
+assert(ambiguousNote !== null, "inbound_ambiguous note 应可解析");
+const ambiguousByKey = new Map(
+  (ambiguousNote ?? []).map((field) => [field.key, field]),
+);
+assert(
+  ambiguousByKey.get("inbound_ambiguous")?.label === "入站 SYN 归属",
+  "inbound_ambiguous 要有中文标签",
+);
+assert(
+  ambiguousByKey.get("inbound_ambiguous")?.display ===
+    "存在歧义（无法唯一归属）",
+  "inbound_ambiguous=true 要翻译为存在歧义",
+);
 assert(
   parseEvidenceNote("local_port=unknown")?.[0]?.display === "未知",
   "local_port unknown 要翻译",
