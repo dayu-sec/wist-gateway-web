@@ -308,8 +308,8 @@ export function useInstallPackages() {
     queryKey: ["install-packages"],
     queryFn: fetchInstallPackages,
     enabled,
-    // 这个列表要网关把**每条历史包的清单**读一遍（现场 100+ 个包就很慢），
-    // 而它在页面之间是共享的（升级页 / 安装包页用同一个 key）：一分钟内来回切不复查。
+    // 兼容清单在网关录入包时就已落库，这里只是一次历史查询（不再逐包读归档）。
+    // 它在页面之间是共享的（升级页 / 安装包页用同一个 key）：一分钟内来回切不复查。
     staleTime: 60_000,
     // 401（token 无效）是确定性的，重试只是白撞同一个错误，直接让页面提示重新填 token。
     retry: (failureCount, error) => {
