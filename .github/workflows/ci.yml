@@ -217,3 +217,7 @@ jobs:
       # 失败目标保留并排在最前、无采集面的类型单独成组。
       - name: Test (key-service collection faces)
         run: npm run test:key-service-faces
+
+      # 「日志观测」文件选择器：绝对路径拼接 + 模糊过滤（空查询 / 子序列 / 大小写 / 多 token AND）。
+      - name: Test (output file filter)
+        run: npm run test:output-file-filter

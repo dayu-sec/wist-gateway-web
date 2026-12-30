@@ -248,6 +248,19 @@ export function formatAxis(value: number): string {
   return value.toFixed(0);
 }
 
+/**
+ * RFC3339 时刻 → 本地时间 `YYYY-MM-DD HH:mm:ss`。
+ *
+ * 解析不了就原样透出（别把服务端给的时刻吞成空）；空值显示 "—"。
+ */
+export function formatLocalDateTime(value?: string | null): string {
+  if (!value) return "—";
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return value;
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
+}
+
 /** 采样时刻（unix 秒）→ 本地时钟 "HH:MM:SS"。 */
 export function formatClock(seconds?: number | null): string {
   if (seconds === undefined || seconds === null || !Number.isFinite(seconds)) {

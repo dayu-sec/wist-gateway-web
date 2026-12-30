@@ -18,6 +18,7 @@ import {
   type InvestigationTopic,
 } from "../lib/investigationTopics";
 import { buildInvestigationLaunchInput } from "../lib/investigationLaunch";
+import { formatLocalDateTime } from "../lib/format";
 import {
   classifyDetailLine,
   detailLines,
@@ -743,7 +744,9 @@ export function SubsystemAgentInvestigationsPage(
               {latest.detail ? <span className={styles.statusDetail}>{latest.detail}</span> : null}
             </dd>
             <dt>{t("下发时刻", "Requested at")}</dt>
-            <dd>{latest.requestedAt ?? "—"}</dd>
+            <dd title={latest.requestedAt ?? undefined}>
+              {formatLocalDateTime(latest.requestedAt)}
+            </dd>
             <dt>{t("报告", "Report")}</dt>
             <dd>
               {latestHasReport
@@ -812,7 +815,9 @@ export function SubsystemAgentInvestigationsPage(
                     selectedCommandId === item.commandId ? styles.rowSelected : undefined
                   }
                 >
-                  <td>{item.observedAt || "—"}</td>
+                  <td title={item.observedAt || undefined}>
+                    {formatLocalDateTime(item.observedAt)}
+                  </td>
                   <td>{item.topic}</td>
                   {/* 调查 ID 是「数据面那份报告」与「控制面这条命令」的唯一关联键：
                       现场排查时直接拿它 `rg` 报告文件，或贴回这里查。 */}

@@ -1,10 +1,17 @@
 import { adminUnauthorizedMessage } from "./adminApiError";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { ApiError, hasAdminAuth, isRateLimitedError } from "../api";
 import { useDataPlaneOutputs, useDataPlaneOutputTail } from "../hooks";
 import { t } from "../i18n";
 import { filterLogLines } from "../lib/logFilter";
+import { absoluteOutputPath, filterOutputFiles } from "../lib/outputFiles";
 import { CopyButton } from "./CopyButton";
 import { RateLimitNotice } from "./RateLimitNotice";
 import styles from "./SubsystemAgentLogsPage.module.css";
@@ -118,6 +125,11 @@ export function SubsystemAgentLogsPage({}: SubsystemAgentLogsPageProps) {
   // 默认忽略大小写，`caseSensitive` 打开后按原样比较。
   const [filter, setFilter] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
+  // 文件选择器：可输入过滤的 combobox（空查询 = 全部文件）。
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [fileQuery, setFileQuery] = useState("");
+  const [pickerIndex, setPickerIndex] = useState(0);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
 
   const {
     data: outputs,
@@ -181,15 +193,78 @@ export function SubsystemAgentLogsPage({}: SubsystemAgentLogsPageProps) {
   const activeFile = files.find((file) => file.path === activePath) ?? null;
   const activeDir = outputs?.dir ?? "";
   const fullPath = activePath
-    ? `${activeDir.replace(/\/$/, "")}/${activePath}`
+    ? absoluteOutputPath(activeDir, activePath)
     : activeDir;
+  const filteredFiles = useMemo(
+    () => filterOutputFiles(files, fileQuery),
+    [files, fileQuery],
+  );
+  const highlightedIndex =
+    filteredFiles.length === 0
+      ? -1
+      : Math.min(Math.max(pickerIndex, 0), filteredFiles.length - 1);
   const pendingAfter = Math.max(0, tail.size - tail.nextOffset);
   const error = listError ?? tail.error;
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (!pickerRef.current?.contains(event.target as Node)) {
+        setPickerOpen(false);
+        setFileQuery("");
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [pickerOpen]);
 
   function selectFile(path: string) {
     const params = new URLSearchParams(searchParams);
     params.set("file", path);
     setSearchParams(params);
+  }
+
+  function openPicker() {
+    const index = files.findIndex((file) => file.path === activePath);
+    setFileQuery("");
+    setPickerIndex(index >= 0 ? index : 0);
+    setPickerOpen(true);
+  }
+
+  function closePicker() {
+    setPickerOpen(false);
+    setFileQuery("");
+  }
+
+  function chooseFile(path: string) {
+    selectFile(path);
+    closePicker();
+  }
+
+  function handlePickerKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closePicker();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!pickerOpen) {
+        openPicker();
+        return;
+      }
+      const count = filteredFiles.length;
+      if (count === 0) return;
+      const current = Math.min(Math.max(pickerIndex, 0), count - 1);
+      const next = event.key === "ArrowDown" ? (current + 1) % count : (current - 1 + count) % count;
+      setPickerIndex(next);
+      return;
+    }
+    if (event.key === "Enter" && pickerOpen && highlightedIndex >= 0) {
+      event.preventDefault();
+      const target = filteredFiles[highlightedIndex];
+      if (target) chooseFile(target.path);
+    }
   }
 
   function refreshAll() {
@@ -271,19 +346,91 @@ export function SubsystemAgentLogsPage({}: SubsystemAgentLogsPageProps) {
               <label className={styles.tailLabel} htmlFor="log-file-select">
                 {t("文件", "File")}
               </label>
-              <select
-                id="log-file-select"
-                className={styles.fileSelect}
-                value={activePath}
-                title={fullPath}
-                onChange={(event) => selectFile(event.target.value)}
-              >
-                {files.map((file) => (
-                  <option key={file.path} value={file.path}>
-                    {file.path} · {formatBytes(file.size)}
-                  </option>
-                ))}
-              </select>
+              <div className={styles.fileCombobox} ref={pickerRef}>
+                <input
+                  id="log-file-select"
+                  className={styles.fileSelect}
+                  value={pickerOpen ? fileQuery : fullPath}
+                  title={fullPath}
+                  onChange={(event) => {
+                    setFileQuery(event.target.value);
+                    setPickerIndex(0);
+                    if (!pickerOpen) setPickerOpen(true);
+                  }}
+                  onFocus={() => {
+                    if (!pickerOpen) openPicker();
+                  }}
+                  onClick={() => {
+                    if (!pickerOpen) openPicker();
+                  }}
+                  onBlur={(event) => {
+                    // relatedTarget 为空（点滚动条 / 失焦到浏览器 UI）时不关：点外部由 mousedown 监听器关。
+                    const next = event.relatedTarget as Node | null;
+                    if (next && !pickerRef.current?.contains(next)) closePicker();
+                  }}
+                  onKeyDown={handlePickerKeyDown}
+                  placeholder={t("按文件名过滤…", "Filter files…")}
+                  role="combobox"
+                  aria-expanded={pickerOpen}
+                  aria-controls="log-file-options"
+                  aria-autocomplete="list"
+                  aria-activedescendant={
+                    pickerOpen && highlightedIndex >= 0
+                      ? `log-file-option-${highlightedIndex}`
+                      : undefined
+                  }
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                {pickerOpen ? (
+                  <div className={styles.fileMenu}>
+                    {filteredFiles.length === 0 ? (
+                      <div className={styles.fileOptionEmpty} role="status">
+                        {t(
+                          "没有匹配「{query}」的文件",
+                          "No file matches “{query}”",
+                          { query: fileQuery.trim() },
+                        )}
+                      </div>
+                    ) : (
+                      <ul
+                        id="log-file-options"
+                        className={styles.fileOptionList}
+                        role="listbox"
+                      >
+                        {filteredFiles.map((file, index) => {
+                          const filePath = absoluteOutputPath(activeDir, file.path);
+                          const className =
+                            index === highlightedIndex
+                              ? `${styles.fileOption} ${styles.fileOptionActive}`
+                              : styles.fileOption;
+                          return (
+                            <li key={file.path} role="presentation">
+                              <button
+                                type="button"
+                                id={`log-file-option-${index}`}
+                                role="option"
+                                aria-selected={file.path === activePath}
+                                className={className}
+                                title={filePath}
+                                onMouseEnter={() => setPickerIndex(index)}
+                                onClick={() => chooseFile(file.path)}
+                              >
+                                <span className={styles.fileOptionPath}>
+                                  {filePath}
+                                </span>
+                                <span className={styles.fileOptionSize}>
+                                  {formatBytes(file.size)}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
+              </div>
               <CopyButton
                 className={styles.copyButton}
                 text={fullPath}

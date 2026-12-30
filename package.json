@@ -1,7 +1,7 @@
 {
   "name": "wist-gateway-web",
   "private": true,
-  "version": "0.82.7",
+  "version": "0.82.8",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -81,6 +81,7 @@
     "test:agent-logs": "tsx tests/agent-logs-contract.test.ts",
     "test:data-plane-output": "tsx tests/data-plane-output-contract.test.ts",
     "test:log-filter": "tsx tests/log-filter.test.ts",
+    "test:output-file-filter": "tsx tests/output-file-filter.test.ts",
     "test:agent-online": "tsx tests/agent-online.test.ts",
     "test:agent-self-observation": "tsx tests/agent-self-observation.test.ts",
     "test:agent-versions": "tsx tests/agent-versions.test.ts",
