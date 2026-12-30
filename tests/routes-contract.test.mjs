@@ -275,6 +275,7 @@ const NAV_GROUPS = [
       "/collection-grants",
       "/install",
       "/upgrade",
+      "/certificates",
       "/harvest",
       "/approvals",
       "/knowledge",
@@ -316,6 +317,35 @@ for (const { section, routes } of NAV_GROUPS) {
     check(pattern.test(statusBar), `${route} 应归「${section}」组（与侧边栏一致）`);
   }
 }
+
+// ── ⑥b /certificates（客户端证书）：路由 / 导航 / 面包屑 / README 四处一致 ──────
+// 证书页回答「证书什么时候到期 / 更新是否成功」，漏一处入口就等于功能不存在。
+const certificatesPage = read(
+  "src/components/SubsystemAgentCertificatesPage.tsx",
+);
+check(
+  app.includes('path="/certificates"') &&
+    app.includes("<SubsystemAgentCertificatesPage />"),
+  "App.tsx 未把 /certificates 挂到 SubsystemAgentCertificatesPage",
+);
+check(
+  nav.includes('to: "/certificates"'),
+  "侧边栏未指向 /certificates（证书页没有入口）",
+);
+check(
+  statusBar.includes('case "/certificates"'),
+  "面包屑缺少 /certificates 的 case（会显示「未知页面」）",
+);
+check(
+  readme.includes("`/certificates`"),
+  "README 路由表缺少 /certificates",
+);
+check(
+  certificatesPage.includes("useAllRegisteredAgents") &&
+    certificatesPage.includes("credentialExpiresAt") &&
+    certificatesPage.includes("useBatchRefreshAgentCredentials"),
+  "证书页必须显示到期时间，并接入续期入口",
+);
 
 // ── ⑦ 登录页与首页分离 / 退出登录 / 代理模式下隐藏维护授权页 ──────────────────
 // 未经登录（无令牌）不得渲染侧边栏与首页壳；退出必须清令牌并丢弃查询缓存；

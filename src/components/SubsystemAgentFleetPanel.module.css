@@ -18,6 +18,13 @@
   gap: 16px;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .title {
   color: var(--text);
   font-size: 18px;

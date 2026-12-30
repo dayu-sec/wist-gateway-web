@@ -162,6 +162,10 @@ export interface AgentListEntryView {
   version: string;
   status: string;
   health: string;
+  /** 当前客户端证书状态（`active` / `revoked` 等）；旧网关不返回时为空串。 */
+  credentialStatus: string;
+  /** 当前客户端证书到期时间（RFC3339）；旧网关不返回时为空串。 */
+  credentialExpiresAt: string;
 }
 
 export interface AgentOverviewMetrics {
@@ -908,6 +912,19 @@ function normalizeAgentListEntry(
     version: requiredString(payload.version ?? "", `${at}.version`),
     status: requiredString(payload.status ?? "", `${at}.status`),
     health: requiredString(payload.health ?? "", `${at}.health`),
+    // 旧网关没有证书字段 —— 缺省当空串（证书页显示「—」并提示），不是形状错误。
+    credentialStatus:
+      optionalStringField(
+        payload,
+        ["credential_status", "credentialStatus"],
+        `${at}.credentialStatus`,
+      ) ?? "",
+    credentialExpiresAt:
+      optionalStringField(
+        payload,
+        ["credential_expires_at", "credentialExpiresAt"],
+        `${at}.credentialExpiresAt`,
+      ) ?? "",
   };
 }
 
@@ -1433,6 +1450,37 @@ export async function fetchRegisteredAgents(
   return requiredArray(root.agents, "agents.agents").map(
     normalizeAgentListEntry,
   );
+}
+
+/**
+ * 拉取注册表里的**全部** Agent（自动翻页）。
+ *
+ * `fetchRegisteredAgents` 单页封顶 500，超出时静默截断 —— 证书页要看全部机队的
+ * 到期情况，不能只看到前 500 台。循环直到拿满 `total` 或服务端返回空页。
+ */
+export async function fetchAllRegisteredAgents(
+  pageSize = 500,
+): Promise<AgentListEntryView[]> {
+  const all: AgentListEntryView[] = [];
+  const seen = new Set<string>();
+  let offset = 0;
+  for (;;) {
+    const payload = await requestJson<unknown>(
+      `/api/v1/admin/agents?limit=${pageSize}&offset=${offset}`,
+    );
+    const root = requiredRecord(payload, "agents");
+    const items = requiredArray(root.agents, "agents.agents").map((item, index) =>
+      normalizeAgentListEntry(item, index),
+    );
+    const fresh = items.filter((item) => !seen.has(item.agentId));
+    for (const item of fresh) seen.add(item.agentId);
+    all.push(...fresh);
+    const total = typeof root.total === "number" ? root.total : all.length;
+    // 服务端忽略 `offset` 时会反复返回同一页：没有新条目就立即停，避免死循环。
+    if (items.length === 0 || fresh.length === 0 || all.length >= total) break;
+    offset += items.length;
+  }
+  return all;
 }
 
 /** 删除一台离线 Agent 的结果（`DELETE /api/v1/admin/agents/{id}`）。 */
@@ -6866,6 +6914,61 @@ export async function dispatchAgentRefresh(
     { method: "POST", body: JSON.stringify({ what }) },
   );
   return normalizeAgentRefresh(payload);
+}
+
+/** 批量强制续期的回执：每台 agent 对应于一条已入队的 `refresh(credentials)` 命令。 */
+export interface BatchAgentCredentialsRefreshCommand {
+  agentId: string;
+  commandId: string;
+  kind: string;
+}
+
+export interface BatchAgentCredentialsRefreshResult {
+  requested: number;
+  commands: BatchAgentCredentialsRefreshCommand[];
+}
+
+/**
+ * 批量强制续期客户端证书（补链）：`POST /api/v1/admin/agents/credentials:refresh`。
+ *
+ * `agentIds` 必填（后端先去重、全部校验存在性后再逐台排队，任一台不存在整体 404）。
+ * 命令在 agent 下一次状态上报时被认领，agentd 走 forced 续期（不看剩余有效期），
+ * 网关按 `[agent].ca_chain_file` 给新证书拼中间链。
+ */
+export async function batchRefreshAgentCredentials(
+  agentIds: readonly string[],
+): Promise<BatchAgentCredentialsRefreshResult> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/agents/credentials:refresh",
+    { method: "POST", body: JSON.stringify({ agent_ids: agentIds }) },
+  );
+  const record = requiredRecord(payload, "batchCredentialsRefresh");
+  const requested = requiredNumber(
+    record.requested,
+    "batchCredentialsRefresh.requested",
+  );
+  const rows = requiredArray(
+    record.commands,
+    "batchCredentialsRefresh.commands",
+  );
+  const commands: BatchAgentCredentialsRefreshCommand[] = rows.map(
+    (entry, index) => {
+      const at = `batchCredentialsRefresh.commands[${index}]`;
+      const row = requiredRecord(entry, at);
+      return {
+        agentId: requiredString(
+          row.agent_id ?? row.agentId,
+          `${at}.agentId`,
+        ),
+        commandId: requiredString(
+          row.command_id ?? row.commandId,
+          `${at}.commandId`,
+        ),
+        kind: requiredString(row.kind, `${at}.kind`),
+      };
+    },
+  );
+  return { requested, commands };
 }
 
 // ── 命令队列（agentd 要执行的一次性命令：待执行 / 执行中 / 已回执）─────────────

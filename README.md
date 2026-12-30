@@ -115,6 +115,7 @@ React Query 缓存里，不会重新拉。
 |------|------|
 | `/` | Agent 总览 |
 | `/install` | 安装 Agent（Linux / macOS / Windows） |
+| `/certificates` | 客户端证书（每台 Agent 的证书到期时间 + 单台/全部「更新证书」；续签后到期时间变化即成功） |
 | `/link-upstream` | 链接上级（接入上级控制中心） |
 | `/gateway-info` | 节点配置（节点对外地址，只读；接入上级状态） |
 | `/maintenance-grants` | 维护授权（签发/撤销给中心运维的临时授权码 `wmg_…`） |

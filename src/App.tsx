@@ -27,6 +27,7 @@ import { SubsystemAgentResponsePage } from "./components/SubsystemAgentResponseP
 import { SubsystemAuthorizationPage } from "./components/SubsystemAuthorizationPage";
 import { SubsystemAgentLogsPage } from "./components/SubsystemAgentLogsPage";
 import { SubsystemAgentLogSourcesPage } from "./components/SubsystemAgentLogSourcesPage";
+import { SubsystemAgentCertificatesPage } from "./components/SubsystemAgentCertificatesPage";
 import { SubsystemAgentUpgradePage } from "./components/SubsystemAgentUpgradePage";
 import { SubsystemAgentUpgradeCreatePage } from "./components/SubsystemAgentUpgradeCreatePage";
 
@@ -152,6 +153,8 @@ export function App() {
           path="/authorization"
           element={<Navigate to="/collection-grants" replace />}
         />
+        {/* 客户端证书：每台 Agent 的到期时间 + 「更新证书」（续签后到期时间变化即成功）。 */}
+        <Route path="/certificates" element={<SubsystemAgentCertificatesPage />} />
         <Route path="/upgrade" element={<SubsystemAgentUpgradePage />} />
         <Route
           path="/upgrade/new"

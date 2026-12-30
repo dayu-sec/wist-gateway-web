@@ -560,6 +560,30 @@ function IconApproval() {
   );
 }
 
+/** 客户端证书：一张带绶带的证书印章。 */
+function IconCertificate() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <circle
+        cx="8"
+        cy="6.2"
+        r="3.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M6 9.2 5 14l3-1.6L11 14l-1-4.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /**
  * 二级导航（左侧）：按顶部三档分类（`agentd` / `灯塔` / `节点`）分组，只展示当前分类的条目。
  *
@@ -627,6 +651,12 @@ function navItemsBySection(): Record<NavSection, NavItem[]> {
         to: "/upgrade",
         label: t("Agent 升级", "Agent upgrade"),
         icon: <IconUpgrade />,
+      },
+      // 客户端证书：到期时间 + 「更新证书」（验证续期是否成功）。
+      {
+        to: "/certificates",
+        label: t("客户端证书", "Client certificates"),
+        icon: <IconCertificate />,
       },
       // 云资产采集：宿主 harvest worker 拉取采集计划、手动触发与记录。
       {

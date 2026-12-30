@@ -1,5 +1,6 @@
 import {
   ApiError,
+  fetchAllRegisteredAgents,
   fetchRegisteredAgents,
   setAdminApiToken,
 } from "../src/api/admin";
@@ -99,6 +100,38 @@ if (lowered[0]?.hostname !== "macbook-pro-2.local") {
   );
 }
 
+// --- 证书字段：credential_status / credential_expires_at 原样透出（证书页靠它显示到期时间）--
+responder = () =>
+  Response.json(
+    payload([
+      {
+        ...REGISTERED,
+        credential_status: "active",
+        credential_expires_at: "2027-03-01T12:00:00Z",
+      },
+    ]),
+  );
+const withCert = await fetchRegisteredAgents();
+if (
+  withCert[0]?.credentialStatus !== "active" ||
+  withCert[0]?.credentialExpiresAt !== "2027-03-01T12:00:00Z"
+) {
+  throw new Error(
+    `credential fields must be carried through, got ${JSON.stringify(withCert[0])}`,
+  );
+}
+// 旧网关不返回证书字段：缺省当空串（证书页显示「—」），不是形状错误。
+responder = () => Response.json(payload([REGISTERED]));
+const legacyCert = await fetchRegisteredAgents();
+if (
+  legacyCert[0]?.credentialStatus !== "" ||
+  legacyCert[0]?.credentialExpiresAt !== ""
+) {
+  throw new Error(
+    `missing credential fields must default to empty strings, got ${JSON.stringify(legacyCert[0])}`,
+  );
+}
+
 // --- 待命 / 新装机器也算（没有 metrics 字段照样进列表）；离线状态要原样透出 -------
 responder = () =>
   Response.json(
@@ -134,6 +167,70 @@ if (offline?.status !== "offline") {
     "offline status must be carried through so the page can exclude it",
   );
 }
+
+// --- 证书页的「全部」取数：超过一页（500）时自动翻页，不能静默截断 ----------
+recorded = [];
+const fullPage = Array.from({ length: 500 }, (_, index) => ({
+  ...REGISTERED,
+  agent_id: `agent-${index}`,
+}));
+const tailPage = Array.from({ length: 3 }, (_, index) => ({
+  ...REGISTERED,
+  agent_id: `agent-tail-${index}`,
+}));
+let pageCall = 0;
+responder = () => {
+  pageCall += 1;
+  return Response.json({
+    agents: pageCall === 1 ? fullPage : tailPage,
+    total: 503,
+    limit: 500,
+    offset: pageCall === 1 ? 0 : 500,
+  });
+};
+const everyone = await fetchAllRegisteredAgents();
+if (everyone.length !== 503) {
+  throw new Error(
+    `fetchAllRegisteredAgents must page past the 500 cap, got ${everyone.length}`,
+  );
+}
+if (recorded.length !== 2) {
+  throw new Error(`expected two paged requests, got ${recorded.length}`);
+}
+if (
+  recorded[0]?.url !== "/api/v1/admin/agents?limit=500&offset=0" ||
+  recorded[1]?.url !== "/api/v1/admin/agents?limit=500&offset=500"
+) {
+  throw new Error(`unexpected paging urls: ${JSON.stringify(recorded)}`);
+}
+if (!everyone.some((agent) => agent.agentId === "agent-tail-2")) {
+  throw new Error("agents beyond the first page must be included");
+}
+// 服务端忽略 `offset`、反复返回同一页：必须检测到无新条目后停下，且不重复计入。
+recorded = [];
+responder = () =>
+  Response.json({ agents: fullPage, total: 1000, limit: 500, offset: 0 });
+const repeated = await fetchAllRegisteredAgents();
+if (repeated.length !== 500) {
+  throw new Error(
+    `a server ignoring offset must not duplicate agents, got ${repeated.length}`,
+  );
+}
+if (recorded.length !== 2) {
+  throw new Error(
+    `a repeated page must stop after one retry, got ${recorded.length} requests`,
+  );
+}
+// 只返回一页（total = 本页数）时不能多打一次请求。
+recorded = [];
+responder = () =>
+  Response.json(payload([REGISTERED]));
+const singlePage = await fetchAllRegisteredAgents();
+if (singlePage.length !== 1 || recorded.length !== 1) {
+  throw new Error(`single page must stop after one request, got ${recorded.length}`);
+}
+// 恢复默认 responder，后面的用例不依赖 pageCall。
+responder = () => Response.json(payload([REGISTERED]));
 
 // --- 空机队是合法结果（不是错误）-------------------------------------------
 responder = () => Response.json(payload([]));

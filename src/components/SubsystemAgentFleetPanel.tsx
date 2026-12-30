@@ -1,7 +1,7 @@
 import { adminUnauthorizedMessage } from "./adminApiError";
 import { useState } from "react";
 import { ApiError } from "../api";
-import { useDeleteAgent } from "../hooks";
+import { useBatchRefreshAgentCredentials, useDeleteAgent } from "../hooks";
 import { t } from "../i18n";
 import styles from "./SubsystemAgentFleetPanel.module.css";
 import { SubsystemAgentFleetCardGrid } from "./SubsystemAgentFleetCardGrid";
@@ -54,6 +54,43 @@ function deleteErrorMessage(error: unknown): string {
   return t(
     "删除失败：响应不符合当前契约，请检查网关与前端版本。",
     "Delete failed: the response does not match the current contract. Check the gateway and front-end versions.",
+  );
+}
+
+/** 批量更新客户端证书失败时的提示。 */
+function refreshCredentialsErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return adminUnauthorizedMessage(error);
+    if (error.status === 429)
+      return t(
+        "认证失败次数过多，请稍后再试。",
+        "Too many failed authentication attempts. Try again later.",
+      );
+    if (error.status === 404)
+      return error.detail
+        ? t(
+            "没发成：网关找不到列表中的 Agent（可能刚被删掉），刷新后再试。",
+            "Not sent: the gateway cannot find an agent in the list (it may have just been deleted); refresh and retry.",
+          )
+        : t(
+            "没发成（HTTP 404）：网关没有这个批量续期接口 —— 线上的 gateway 很可能是旧构建，升级网关后重试。",
+            "Not sent (HTTP 404): the gateway has no such batch renew endpoint — the running gateway is probably an old build; upgrade and retry.",
+          );
+    return error.detail
+      ? t(
+          "更新失败（HTTP {status}）：{detail}",
+          "Update failed (HTTP {status}): {detail}",
+          { status: error.status, detail: error.detail },
+        )
+      : t(
+          "网关返回 HTTP {status}，请检查网关日志。",
+          "The gateway returned HTTP {status}; check the gateway logs.",
+          { status: error.status },
+        );
+  }
+  return t(
+    "更新失败：响应不符合当前契约，请检查网关与前端版本。",
+    "Update failed: the response does not match the current contract. Check the gateway and front-end versions.",
   );
 }
 
@@ -229,6 +266,37 @@ export function SubsystemAgentFleetPanel({
   const [versionTab, setVersionTab] = useState<string>("");
   const [view, setView] = useState<FleetView>("table");
   const remove = useDeleteAgent();
+  const refreshCredentials = useBatchRefreshAgentCredentials();
+  const [credentialsConfirmOpen, setCredentialsConfirmOpen] = useState(false);
+  const [credentialsSuccess, setCredentialsSuccess] = useState<string | null>(
+    null,
+  );
+  function openCredentialsConfirm() {
+    refreshCredentials.reset();
+    setCredentialsSuccess(null);
+    setCredentialsConfirmOpen(true);
+  }
+  function closeCredentialsConfirm() {
+    if (refreshCredentials.isPending) return;
+    refreshCredentials.reset();
+    setCredentialsConfirmOpen(false);
+  }
+  function confirmRefreshCredentials() {
+    const ids = agents.map((agent) => agent.agentId);
+    if (ids.length === 0) return;
+    refreshCredentials.mutate(ids, {
+      onSuccess: (result) => {
+        setCredentialsSuccess(
+          t(
+            "已为 {count} 台 Agent 排入证书续期命令（下次状态上报时执行）。",
+            "Queued credential renewal for {count} agent(s) (runs on the next status report).",
+            { count: result.requested },
+          ),
+        );
+        setCredentialsConfirmOpen(false);
+      },
+    });
+  }
   // 两次确认：第一次点「删除」把目标放进来（只开框），第二次点「确认删除」才发请求。
   const [deleteTarget, setDeleteTarget] =
     useState<RecentOnlineRegisteredAgent | null>(null);
@@ -312,8 +380,28 @@ export function SubsystemAgentFleetPanel({
             </span>
           ) : null}
         </div>
-        <ViewSwitch value={view} onChange={setView} />
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={openCredentialsConfirm}
+            disabled={agents.length === 0 || refreshCredentials.isPending}
+            title={t(
+              "给当前列表内的 Agent 强制续期客户端证书（补上缺失的中间 CA 链）",
+              "Force-renew client certificates for the listed agents (adds the missing intermediate CA chain)",
+            )}
+          >
+            {t("更新客户端证书", "Update client certificates")}
+          </button>
+          <ViewSwitch value={view} onChange={setView} />
+        </div>
       </div>
+
+      {credentialsSuccess ? (
+        <p className={styles.singleVersion} role="status">
+          {credentialsSuccess}
+        </p>
+      ) : null}
 
       {versionOptions.length > 1 || singleVersion || truncated ? (
         <div className={styles.subHeader}>
@@ -359,6 +447,73 @@ export function SubsystemAgentFleetPanel({
         />
       )}
       </section>
+
+      {credentialsConfirmOpen ? (
+        <div
+          className={styles.backdrop}
+          role="presentation"
+          onClick={closeCredentialsConfirm}
+        >
+          <div
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fleet-credentials-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="fleet-credentials-title" className={styles.dialogTitle}>
+              {t("批量更新客户端证书？", "Update client certificates?")}
+            </h2>
+            <p className={styles.dialogBody}>
+              {t(
+                "将为当前列表内的 ",
+                "This queues credential renewal for the ",
+              )}
+              <strong>{agents.length}</strong>
+              {t(
+                " 台 Agent 排入证书续期命令（强制重新签发，并带上中间 CA 链）。命令在每台下次状态上报时执行，通常十几秒内生效；不会重启服务，也不改变 Agent 身份。",
+                " listed agent(s) (forced re-issue with the intermediate CA chain). Each runs on its next status report, usually within seconds; nothing restarts and the agent identity is unchanged.",
+              )}
+              {truncated ? (
+                <>
+                  {" "}
+                  {t(
+                    "注意：列表被截断（共 ",
+                    "Note: the list is truncated (",
+                  )}
+                  {total}
+                  {t(" 台），只对已加载的这部分生效。", " in total); only the loaded agents are covered.")}
+                </>
+              ) : null}
+            </p>
+            {refreshCredentials.isError ? (
+              <div className={styles.errorBanner} role="alert">
+                {refreshCredentialsErrorMessage(refreshCredentials.error)}
+              </div>
+            ) : null}
+            <div className={styles.dialogActions}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={closeCredentialsConfirm}
+                disabled={refreshCredentials.isPending}
+              >
+                {t("取消", "Cancel")}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={confirmRefreshCredentials}
+                disabled={refreshCredentials.isPending || agents.length === 0}
+              >
+                {refreshCredentials.isPending
+                  ? t("正在排队…", "Queuing…")
+                  : t("确认更新", "Confirm update")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {deleteTarget ? (
         <div

@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import {
   ApiError,
+  batchRefreshAgentCredentials,
   dispatchAgentRefresh,
   isRateLimitedError,
   normalizeAgentRefresh,
@@ -128,6 +129,62 @@ try {
 }
 assert.ok(isRateLimitedError(limited), "429 应被识别为限流");
 assert.equal(limited.retryAfterSeconds, 17, "Retry-After 秒数保留");
+
+// 批量强制续期客户端证书：POST /api/v1/admin/agents/credentials:refresh，报文只有 agent_ids。
+responder = () =>
+  Response.json({
+    requested: 2,
+    commands: [
+      {
+        agent_id: "agent-001",
+        command_id: "cmd_1",
+        kind: "refresh",
+        requested_at: "2026-12-30T00:00:00Z",
+      },
+      {
+        agent_id: "agent-002",
+        command_id: "cmd_2",
+        kind: "refresh",
+        requested_at: "2026-12-30T00:00:00Z",
+      },
+    ],
+  });
+const batch = await batchRefreshAgentCredentials(["agent-001", "agent-002"]);
+assert.equal(
+  last().url,
+  "/api/v1/admin/agents/credentials:refresh",
+  "批量续期路径",
+);
+assert.equal(last().method, "POST", "批量续期用 POST");
+assert.equal(last().authorization, "Bearer token-1", "管理面带 Bearer");
+assert.deepEqual(
+  JSON.parse(last().body),
+  { agent_ids: ["agent-001", "agent-002"] },
+  "报文只有 agent_ids（范围由调用方显式给出）",
+);
+assert.equal(batch.requested, 2, "返回排队条数");
+assert.equal(batch.commands[0].agentId, "agent-001", "回执逐台映射");
+assert.equal(batch.commands[1].commandId, "cmd_2", "command_id 原样带回");
+
+// 批量回执形状漂移（缺 command_id / 缺 requested / commands 不是数组）必须抛错，
+// 不能静默成「已排入 0 台」成功。
+for (const malformed of [
+  { requested: 1, commands: [{ agent_id: "agent-001", kind: "refresh" }] },
+  { commands: [] },
+  { requested: 1, commands: "nope" },
+]) {
+  responder = () => Response.json(malformed);
+  let rejected: unknown;
+  try {
+    await batchRefreshAgentCredentials(["agent-001"]);
+  } catch (error) {
+    rejected = error;
+  }
+  assert.ok(
+    rejected instanceof Error,
+    `批量回执形状漂移必须抛错：${JSON.stringify(malformed)}`,
+  );
+}
 
 console.log(
   "agent refresh contract: OK（路径/方法/报文 / 缺 command_id 抛错 / 400 原因码 / 429 退避）",

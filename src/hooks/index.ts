@@ -12,6 +12,7 @@ import {
   activateKnowledgePackage,
   advanceRolloutPlan,
   approveRolloutPlan,
+  batchRefreshAgentCredentials,
   cancelRolloutPlan,
   retryRolloutPlan,
   classifyAgentPurpose,
@@ -77,6 +78,7 @@ import {
   reconcileKnowledgeLocks,
   type ReconcileKnowledgeLocksCommand,
   fetchPipelineTopology,
+  fetchAllRegisteredAgents,
   fetchRegisteredAgents,
   fetchRolloutPlan,
   fetchRolloutPlans,
@@ -269,6 +271,30 @@ export function useRegisteredAgents() {
   return useQuery({
     queryKey: ["registered-agents"],
     queryFn: () => fetchRegisteredAgents(),
+    enabled,
+    retry: POLLING_QUERY_RETRY,
+    refetchInterval: enabled ? 5_000 : false,
+  });
+}
+
+/**
+ * 注册表里的**全部** Agent（自动翻页，不丢超出一页的机器）。
+ *
+ * 证书页要看整支机队的到期情况；不能沿用 `useRegisteredAgents` 的单页 500 台快照，
+ * 否则机队超过上限时页面会静默少列机器。
+ */
+export function useAllRegisteredAgents() {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = hasAdminAuth();
+  return useQuery({
+    queryKey: ["all-registered-agents"],
+    queryFn: () => fetchAllRegisteredAgents(),
     enabled,
     retry: POLLING_QUERY_RETRY,
     refetchInterval: enabled ? 5_000 : false,
@@ -2116,6 +2142,17 @@ export function useClearAgentMetricsLabels(agentId: string) {
 export function useAgentRefresh(agentId: string) {
   return useMutation({
     mutationFn: (what: RefreshSource[]) => dispatchAgentRefresh(agentId, what),
+  });
+}
+
+/**
+ * 批量强制续期客户端证书（补链）：对选中的 agent 逐台排 `refresh(credentials)` 命令。
+ *
+ * 不轮询回执：命令台账页能看结果；返回值只代表命令已入队（agent 下次上报时认领）。
+ */
+export function useBatchRefreshAgentCredentials() {
+  return useMutation({
+    mutationFn: (agentIds: string[]) => batchRefreshAgentCredentials(agentIds),
   });
 }
 

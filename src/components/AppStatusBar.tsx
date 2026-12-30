@@ -134,6 +134,11 @@ function describeRoute(pathname: string, search: string): RouteMeta {
       };
     case "/upgrade":
       return { section: "agentd", crumbs: [t("Agent 升级", "Agent upgrade")] };
+    case "/certificates":
+      return {
+        section: "agentd",
+        crumbs: [t("客户端证书", "Client certificates")],
+      };
 
     case "/commands":
       return {
