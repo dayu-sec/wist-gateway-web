@@ -2,13 +2,18 @@ import { useState, type FormEvent } from "react";
 import { ApiError } from "../api";
 import type { ResolvedGitHubRelease } from "../api/admin";
 import {
+  useHubSession,
   useRegisterApproverPackage,
   useResolveCosPath,
   useResolveGitHubRelease,
+  useResolveHubRelease,
 } from "../hooks";
 import { t } from "../i18n";
+import { HubSessionConfig } from "./HubSessionConfig";
+import { requestHubSessionConfigOpen } from "../lib/hubSession";
 import { approverPlatforms } from "../lib/approverInstall";
 import {
+  parseHubResolveInput,
   resolveSourceErrorMessage,
   type ResolveSource,
 } from "./agentPackageUi";
@@ -33,6 +38,7 @@ export function ApproverPackageSection() {
   const register = useRegisterApproverPackage();
   const githubResolve = useResolveGitHubRelease();
   const cosResolve = useResolveCosPath();
+  const hubResolve = useResolveHubRelease();
 
   const platforms = approverPlatforms();
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
@@ -46,8 +52,15 @@ export function ApproverPackageSection() {
   /** 解析来源与输入：可选，一键把各平台资产填进对应槽位（与 agentd 录入页同一套）。 */
   const [resolveSource, setResolveSource] = useState<ResolveSource>("github");
   const [sourceInput, setSourceInput] = useState("");
+  // Hub 连接（地址 + 令牌）统一在登录会话里配置，四个录入页共用。
+  const hub = useHubSession();
   const [resolveNote, setResolveNote] = useState<string | null>(null);
-  const resolve = resolveSource === "github" ? githubResolve : cosResolve;
+  const resolve =
+    resolveSource === "github"
+      ? githubResolve
+      : resolveSource === "cos"
+        ? cosResolve
+        : hubResolve;
   /** 本次提交失败的行（`triple：原因`）；一次可能失败多个，所以集中列出来。 */
   const [failures, setFailures] = useState<string[]>([]);
   const [registered, setRegistered] = useState<number | null>(null);
@@ -117,17 +130,54 @@ export function ApproverPackageSection() {
   function handleResolve() {
     const value = sourceInput.trim();
     if (!value) return;
-    resolve.mutate(value, { onSuccess: applyResolved });
+    if (resolveSource === "hub") {
+      const parsed = parseHubResolveInput(value);
+      if (!parsed) {
+        setResolveNote(
+          t(
+            "wist-hub 输入格式不对：填 组件[@版本][#target]，如 wist-approve@v0.58.0-alpha。",
+            "Invalid wist-hub input: use component[@version][#target], e.g. wist-approve@v0.58.0-alpha.",
+          ),
+        );
+        return;
+      }
+      const token = hub.config.token.trim();
+      if (!token) {
+        requestHubSessionConfigOpen();
+        setResolveNote(
+          t(
+            "请先完成 wist-hub 连接配置（地址与访问令牌），保存后再点「解析并填充」。",
+            "Finish the wist-hub connection config (base URL and access token), then click Resolve and fill again.",
+          ),
+        );
+        return;
+      }
+      hubResolve.mutate(
+        {
+          ...parsed,
+          token,
+          baseUrl: hub.config.baseUrl.trim() || undefined,
+        },
+        { onSuccess: applyResolved },
+      );
+      return;
+    }
+    if (resolveSource === "github") {
+      githubResolve.mutate(value, { onSuccess: applyResolved });
+      return;
+    }
+    cosResolve.mutate(value, { onSuccess: applyResolved });
   }
 
   function selectResolveSource(next: ResolveSource) {
     if (next === resolveSource) return;
     setResolveSource(next);
-    // 两种来源的输入不可互换（页面地址 vs 桶/前缀），切换就清掉，别留一个必然失败的值。
-    setSourceInput("");
+    // 各来源的输入不可互换（页面地址 vs 桶/前缀 vs 组件名），切换就清掉/换成默认值。
+    setSourceInput(next === "hub" ? "wist-approve" : "");
     setResolveNote(null);
     githubResolve.reset();
     cosResolve.reset();
+    hubResolve.reset();
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -144,6 +194,14 @@ export function ApproverPackageSection() {
           platform: platform.triple,
           source: draft.source.trim(),
           packageSha256: draft.sha256.trim() ? draft.sha256.trim() : undefined,
+          hubToken:
+            resolveSource === "hub"
+              ? hub.config.token.trim() || undefined
+              : undefined,
+          hubBaseUrl:
+            resolveSource === "hub"
+              ? hub.config.baseUrl.trim() || undefined
+              : undefined,
         });
         ok += 1;
         updateDraft(platform.triple, { source: "", sha256: "" });
@@ -184,7 +242,7 @@ export function ApproverPackageSection() {
           role="tablist"
           aria-label={t("解析来源", "Resolve source")}
         >
-          {(["github", "cos"] as const).map((value) => (
+          {(["github", "cos", "hub"] as const).map((value) => (
             <button
               key={value}
               type="button"
@@ -199,7 +257,9 @@ export function ApproverPackageSection() {
             >
               {value === "github"
                 ? "GitHub Release"
-                : t("COS 路径", "COS path")}
+                : value === "cos"
+                  ? t("COS 路径", "COS path")
+                  : "Wist Hub"}
             </button>
           ))}
         </div>
@@ -214,10 +274,15 @@ export function ApproverPackageSection() {
                   "GitHub Release 地址（可选，一键填充）",
                   "GitHub Release URL (optional, one-click fill)",
                 )
-              : t(
-                  "COS 路径（可选，一键填充）",
-                  "COS path (optional, one-click fill)",
-                )}
+              : resolveSource === "cos"
+                ? t(
+                    "COS 路径（可选，一键填充）",
+                    "COS path (optional, one-click fill)",
+                  )
+                : t(
+                    "wist-hub 组件（可选，一键填充）",
+                    "wist-hub component (optional, one-click fill)",
+                  )}
           </label>
           <div className={shared.resolveControls}>
             <input
@@ -239,10 +304,15 @@ export function ApproverPackageSection() {
               placeholder={
                 resolveSource === "github"
                   ? "https://github.com/dayu-sec/wist-approve/releases/tag/<tag>"
-                  : t(
-                      "桶/组件/版本，如 <桶>/wist-approve/v0.58.0-alpha",
-                      "bucket/component/version, e.g. <bucket>/wist-approve/v0.58.0-alpha",
-                    )
+                  : resolveSource === "cos"
+                    ? t(
+                        "桶/组件/版本，如 <桶>/wist-approve/v0.58.0-alpha",
+                        "bucket/component/version, e.g. <bucket>/wist-approve/v0.58.0-alpha",
+                      )
+                    : t(
+                        "组件[@版本][#target]，如 wist-approve@v0.58.0-alpha",
+                        "component[@version][#target], e.g. wist-approve@v0.58.0-alpha",
+                      )
               }
               autoComplete="off"
               spellCheck={false}
@@ -259,12 +329,18 @@ export function ApproverPackageSection() {
             </button>
           </div>
           <small className={shared.resolveHint}>
-            {t(
-              "填地址后点「解析并填充」：网关读该来源的资产，按 target-triple 自动填到对应平台（摘要一并填上）。填进来的是制品地址；隔离站点仍建议先用栈脚本把包投到 /packages，再填容器内路径。",
-              "Enter the address and click Resolve and fill: the gateway reads that source's assets and fills the matching platform rows by target-triple (digests included). What gets filled is the artifact URL; for air-gapped sites prefer the stack script that places packages under /packages and then use the in-container path.",
-            )}
+            {resolveSource === "hub"
+              ? t(
+                  "填 wist-hub 组件名后点「解析并填充」：网关调用 wist-hub 的组件下载清单（缺版本=最新），按 target-triple 自动填到对应平台（摘要一并填上）。可加 @版本 与 #target。",
+                  "Enter a wist-hub component and click Resolve and fill: the gateway queries wist-hub's component downloads (omitting the version means latest) and fills the matching platform rows by target-triple (digests included). Add @version and #target when needed.",
+                )
+              : t(
+                  "填地址后点「解析并填充」：网关读该来源的资产，按 target-triple 自动填到对应平台（摘要一并填上）。填进来的是制品地址；隔离站点仍建议先用栈脚本把包投到 /packages，再填容器内路径。",
+                  "Enter the address and click Resolve and fill: the gateway reads that source's assets and fills the matching platform rows by target-triple (digests included). What gets filled is the artifact URL; for air-gapped sites prefer the stack script that places packages under /packages and then use the in-container path.",
+                )}
           </small>
         </div>
+        {resolveSource === "hub" ? <HubSessionConfig /> : null}
         {resolve.error ? (
           <div className={shared.errorBanner} role="alert">
             {t("解析失败：{detail}", "Resolve failed: {detail}", {

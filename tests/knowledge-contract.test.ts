@@ -322,6 +322,26 @@ check(
     recordBody2.requested_by === "ops-eng",
   `录入的可选键没有按 snake_case 透出：${recorded[0].body}`,
 );
+check(
+  !("hub_token" in recordBody2) && !("hub_base_url" in recordBody2),
+  "未从 Hub 录入时不应发送 Hub 凭据",
+);
+// wist-hub 来源：地址与令牌随请求发送（不落库），空串不发。
+recorded = [];
+responder = () => json({ ...PKG, active: false });
+await recordKnowledgePackage({
+  source:
+    "https://hub.example/open/v1/download/wist-knowledge/v0.1.1/wist-knowledge-0.1.1.tar.gz?storage=txc-cn",
+  sha256: SHA,
+  hubToken: "  wcr_test_token  ",
+  hubBaseUrl: " https://hub.example:19445 ",
+});
+const hubRecordBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
+check(
+  hubRecordBody.hub_token === "wcr_test_token" &&
+    hubRecordBody.hub_base_url === "https://hub.example:19445",
+  `Hub 录入报文不对：${recorded[0].body}`,
+);
 
 // ── ⑤ 激活 / 回滚：同一条接口，`reason` 区分 ─────────────────────────────────
 responder = () => json({ ...PKG, active: true });

@@ -675,6 +675,7 @@
 }
 
 .field input,
+.field textarea,
 .resolveInput {
   width: 100%;
   min-height: 36px;
@@ -688,7 +689,14 @@
   font-weight: 500;
 }
 
+.field textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
 .field input:focus,
+.field textarea:focus,
 .resolveInput:focus {
   border-color: var(--accent-border);
   box-shadow: var(--ring);

@@ -4,11 +4,12 @@ import { RateLimitNotice } from "./RateLimitNotice";
 import { t } from "../i18n";
 import styles from "./SubsystemAgentPackages.module.css";
 
-/**
- * 一键填充的解析来源：GitHub Release 页面地址 / 腾讯 COS 路径。
- * 两个接口返回**同形**（version + assets），填充逻辑共用一份；只有错误提示按来源细化。
- */
-export type ResolveSource = "github" | "cos";
+export type ResolveSource = "github" | "cos" | "hub";
+
+export {
+  parseHubResolveInput,
+  type ParsedHubResolveInput,
+} from "../lib/hubSource";
 
 /**
  * 安装包两个页面（安装包管理 / 安装包录入）共用的提示与时间格式。
@@ -112,6 +113,12 @@ export function resolveSourceErrorMessage(
         "The gateway has no such endpoint (HTTP 404): the running gateway is most likely an old build. Rebuild and restart the gateway, then retry.",
       );
     if (error.status === 502) {
+      if (source === "hub") {
+        return t(
+          "网关拉取 wist-hub 失败（HTTP 502）：确认组件/版本写对、wist-hub 地址可访问且 [hub] 的 token 有效；网关日志里有具体原因。",
+          "The gateway could not fetch from wist-hub (HTTP 502): check the component/version, that the wist-hub address is reachable and the [hub] token is valid; the gateway log has the reason.",
+        );
+      }
       return source === "cos"
         ? t(
             "网关拉取 COS 失败（HTTP 502）：确认桶 / 组件 / 版本写对、对象是公有读，且上传时带了 sha256 元数据；网关日志里有尝试过的 region 与具体原因。",
@@ -123,6 +130,12 @@ export function resolveSourceErrorMessage(
           );
     }
     if (error.status === 504) {
+      if (source === "hub") {
+        return t(
+          "网关解析超时（HTTP 504）：wist-hub 在超时内没有返回，请检查网关到 Hub 的网络后重试。",
+          "The resolve timed out (HTTP 504): wist-hub did not answer in time. Check the gateway-to-hub network and retry.",
+        );
+      }
       return source === "cos"
         ? t(
             "网关解析超时（HTTP 504）：COS 的 region 探测在 60 秒内没有命中。确认桶 / 组件 / 版本正确；若能确定 region，可在网关环境里设 WIST_GATEWAY_COS_REGION 直接指定，省掉逐个探测。",
@@ -131,6 +144,18 @@ export function resolveSourceErrorMessage(
         : t(
             "网关解析超时（HTTP 504）：远端在超时内没有返回，请检查网关网络后重试。",
             "The resolve timed out (HTTP 504): the remote did not answer in time. Check the gateway's network and retry.",
+          );
+    }
+    if (error.status === 400 && source === "hub") {
+      return error.detail
+        ? t(
+            "解析失败（HTTP 400）：{detail}",
+            "Resolve failed (HTTP 400): {detail}",
+            { detail: error.detail },
+          )
+        : t(
+            "wist-hub 未配置或组件名不合法：请检查网关 [hub] 配置与输入的组件名。",
+            "wist-hub is not configured or the component name is invalid: check the gateway [hub] config and the component input.",
           );
     }
     if (error.status === 400)

@@ -9,6 +9,7 @@ import {
 import {
   ADMIN_AUTH_CHANGED_EVENT,
   ApiError,
+  activateBaselinePackage,
   activateKnowledgePackage,
   advanceRolloutPlan,
   approveRolloutPlan,
@@ -70,6 +71,9 @@ import {
   putKeyServiceGrants,
   requestDatabaseCollection,
 
+  fetchBaselinePackages,
+  fetchBaselines,
+  fetchBaselineTrustAnchor,
   fetchKnowledge,
   fetchLightProbeRecords,
   fetchKnowledgeLocks,
@@ -86,11 +90,14 @@ import {
   grantStandingWorkAll,
   liftAgentRevocation,
   pauseWork,
+  recordBaselinePackage,
+  recordBaselineTrustAnchor,
   recordKnowledgePackage,
   requestAgentFactRefresh,
   runAgentCollectionPreflight,
   resolveCosPath,
   resolveGitHubRelease,
+  resolveHubRelease,
   resumeWork,
   revokeAgent,
   revokeWork,
@@ -110,6 +117,8 @@ import {
   viewGatewayLinkdStatus,
   viewGatewaySelfState,
   viewGatewaySelfStateHistory,
+  type ActivateBaselinePackageCommand,
+  type RecordBaselinePackageCommand,
   type ActivateKnowledgePackageCommand,
   type AgentCommandQueueQuery,
   type AgentFactRefreshCommand,
@@ -150,6 +159,13 @@ import {
 } from "../api";
 import type { WorkReceipt } from "../types";
 import type { CustomLogSourcePayload } from "../lib/customLogSources";
+import {
+  HUB_SESSION_CHANGED_EVENT,
+  clearHubSessionConfig,
+  getHubSessionConfig,
+  setHubSessionConfig,
+  type HubSessionConfig as HubSessionConfigValue,
+} from "../lib/hubSession";
 import { preflightRefetchInterval } from "../components/collectionPreflightState";
 import {
   nextStickyQueryError,
@@ -715,6 +731,48 @@ export function useResolveGitHubRelease() {
 export function useResolveCosPath() {
   return useMutation({
     mutationFn: (cosPath: string) => resolveCosPath(cosPath),
+  });
+}
+
+/**
+ * wist-hub 连接配置（登录会话级）：地址 + 访问令牌，四个录入页共用。
+ *
+ * 存 `sessionStorage`（关闭标签页 / 退出登录失效），不写入网关配置与数据库。
+ */
+export function useHubSession() {
+  const [config, setConfig] = useState<HubSessionConfigValue>(() =>
+    getHubSessionConfig(),
+  );
+  useEffect(() => {
+    const sync = () => setConfig(getHubSessionConfig());
+    window.addEventListener(HUB_SESSION_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(HUB_SESSION_CHANGED_EVENT, sync);
+  }, []);
+  return {
+    config,
+    configured: config.token.trim().length > 0,
+    save: (next: HubSessionConfigValue) => setHubSessionConfig(next),
+    clear: () => clearHubSessionConfig(),
+  };
+}
+
+/** 解析 wist-hub 组件/版本（安装包录入页一键填充用，与 GitHub / COS 解析同形）。 */
+export function useResolveHubRelease() {
+  return useMutation({
+    mutationFn: (input: {
+      component: string;
+      version?: string;
+      target?: string;
+      token?: string;
+      baseUrl?: string;
+    }) =>
+      resolveHubRelease(
+        input.component,
+        input.version,
+        input.target,
+        input.token,
+        input.baseUrl,
+      ),
   });
 }
 
@@ -1942,6 +2000,76 @@ function invalidateKnowledge(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ["knowledge-locks"] });
 }
 
+// ── 端点安全基线（`wist-baseline`）───────────────────────────────────────────
+
+/** 当前生效基线（空载不是错误）。 */
+export function useBaselines() {
+  const enabled = useKnowledgeQueryEnabled();
+  return useQuery({
+    queryKey: ["baselines"],
+    queryFn: fetchBaselines,
+    enabled,
+    retry: knowledgeRetry,
+  });
+}
+
+/** 录入过的基线包（最近优先）。 */
+export function useBaselinePackages() {
+  const enabled = useKnowledgeQueryEnabled();
+  return useQuery({
+    queryKey: ["baseline-packages"],
+    queryFn: fetchBaselinePackages,
+    enabled,
+    retry: knowledgeRetry,
+  });
+}
+
+export function useRecordBaselinePackage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (command: RecordBaselinePackageCommand) =>
+      recordBaselinePackage(command),
+    onSuccess: () => invalidateBaselines(queryClient),
+  });
+}
+
+export function useActivateBaselinePackage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: {
+      packageId: string;
+      command?: ActivateBaselinePackageCommand;
+    }) => activateBaselinePackage(variables.packageId, variables.command),
+    onSuccess: () => invalidateBaselines(queryClient),
+  });
+}
+
+/** 基线验签公钥（信任锚；未录入时 configured=false）。 */
+export function useBaselineTrustAnchor() {
+  const enabled = useKnowledgeQueryEnabled();
+  return useQuery({
+    queryKey: ["baseline-trust-anchor"],
+    queryFn: fetchBaselineTrustAnchor,
+    enabled,
+    retry: knowledgeRetry,
+  });
+}
+
+/** 录入 / 轮换基线验签公钥。 */
+export function useRecordBaselineTrustAnchor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (publicKey: string) => recordBaselineTrustAnchor(publicKey),
+    onSuccess: () => invalidateBaselines(queryClient),
+  });
+}
+
+function invalidateBaselines(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ["baselines"] });
+  void queryClient.invalidateQueries({ queryKey: ["baseline-packages"] });
+  void queryClient.invalidateQueries({ queryKey: ["baseline-trust-anchor"] });
+}
+
 // ── 一次性调查（`investigate`）───────────────────────────────────────────────
 
 /** 报告是**数据面**异步产物：认领后还要等「agent 发帧 → wparse 落盘」，所以要比命令轮询久。 */
@@ -2391,6 +2519,8 @@ export function useRegisterApproverPackage() {
       platform: string;
       source: string;
       packageSha256?: string;
+      hubToken?: string;
+      hubBaseUrl?: string;
     }) => registerApproverPackage(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["approver-packages"] });

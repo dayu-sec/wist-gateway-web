@@ -65,6 +65,11 @@ jobs:
       - name: Test (knowledge contract)
         run: npm run test:knowledge
 
+      # 端点安全基线：录入/激活/信任锚（验签公钥）的路径与报文、可选字段必须为 null
+      # （键不能缺，否则前端严格契约会把已成功的录入显示成「响应不符合当前契约」）。
+      - name: Test (baseline contract)
+        run: npm run test:baseline
+
       # 面名与说明来自知识库（网关随内容目录返回），不是前端硬编码：
       # 归一化、旧网关兼容、缺项回落、双语取词。
       - name: Test (collection family text)
@@ -75,6 +80,16 @@ jobs:
       # 与 GitHub Release 解析同一份口径。
       - name: Test (cos resolve contract)
         run: npm run test:cos-resolve
+
+      # wist-hub 组件解析：POST /api/v1/admin/hub/resolve、component/version/target 报文、
+      # 响应归一化与录入框 `组件[@版本][#target]` 解析。
+      - name: Test (hub resolve contract)
+        run: npm run test:hub-resolve
+
+      # wist-hub 连接（地址 + 令牌）的登录会话级存储：sessionStorage、变更广播、
+      # 退出登录清理（一次登录有效、四个录入页共享）。
+      - name: Test (hub session contract)
+        run: npm run test:hub-session
 
       # 采集面全景的派生：三态（已就绪 / 有单元未就绪 / 未建单元）、
       # 跨平台合计、模板覆盖、筛选计数。

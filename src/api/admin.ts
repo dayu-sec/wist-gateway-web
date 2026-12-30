@@ -51,6 +51,7 @@ import {
   isUnauthorizedError,
   readAdminApiError,
 } from "@dayu-sec/wist-web-core/auth";
+import { clearHubSessionConfig } from "../lib/hubSession";
 
 /**
  * Agent **实际生效**的数据面上送状态（`GET /api/v1/admin/agents/{agent_id}/runtime-status`
@@ -424,6 +425,10 @@ export interface SetAgentInstallPackageCommand {
   /** 多平台：一次提交各平台一份（缺任一都会被网关整体拒绝）。 */
   artifacts: SetAgentInstallPackageArtifact[];
   requestedBy?: string;
+  /** wist-hub 访问令牌（可选，不落库）：解析/取包用 Hub 稳定链接时带上；缺省用网关 [hub] token。 */
+  hubToken?: string;
+  /** wist-hub 基地址（可选，不落库）：缺省用网关 [hub] base_url。 */
+  hubBaseUrl?: string;
 }
 
 /** GitHub Release 里的一个资产（含平台槽位与 sha256）。 */
@@ -574,6 +579,8 @@ export function setAdminApiToken(next: string): void {
 }
 
 export function clearAdminApiToken(): void {
+  // 退出登录 / 令牌失效：登录会话里的 wist-hub 连接一并清掉（“一次登录有效”）。
+  clearHubSessionConfig();
   if (isConsoleProxyMode()) return;
   adminAuth.setAdminApiToken("");
 }
@@ -1824,6 +1831,8 @@ export async function setAgentInstallPackage(
           package_sha256: artifact.packageSha256.trim(),
         })),
         requested_by: command.requestedBy,
+        hub_token: command.hubToken?.trim() || undefined,
+        hub_base_url: command.hubBaseUrl?.trim() || undefined,
       }),
     },
   );
@@ -1883,6 +1892,39 @@ export async function resolveCosPath(
   }>("/api/v1/admin/cos/resolve", {
     method: "POST",
     body: JSON.stringify({ cos_path: cosPath }),
+  });
+  return normalizeResolvedRelease(raw);
+}
+
+/**
+ * 解析 wist-hub 上的组件/版本（缺省查最新）：返回与 GitHub / COS 解析同形的
+ * `{version, assets}`（Hub 返回的下载地址、sha256、平台）。
+ *
+ * 口径与 wist-center 一致：`POST /api/v1/admin/hub/resolve`，请求体 `{component, version?, target?}`。
+ */
+export async function resolveHubRelease(
+  component: string,
+  version?: string,
+  target?: string,
+  token?: string,
+  baseUrl?: string,
+): Promise<ResolvedGitHubRelease> {
+  const trimmedComponent = component.trim();
+  const trimmedVersion = version?.trim();
+  const trimmedTarget = target?.trim();
+  const trimmedToken = token?.trim();
+  const trimmedBaseUrl = baseUrl?.trim();
+  const body: Record<string, unknown> = { component: trimmedComponent };
+  if (trimmedVersion) body.version = trimmedVersion;
+  if (trimmedTarget) body.target = trimmedTarget;
+  if (trimmedToken) body.token = trimmedToken;
+  if (trimmedBaseUrl) body.base_url = trimmedBaseUrl;
+  const raw = await requestJson<{
+    version?: unknown;
+    assets?: Array<Record<string, unknown>>;
+  }>("/api/v1/admin/hub/resolve", {
+    method: "POST",
+    body: JSON.stringify(body),
   });
   return normalizeResolvedRelease(raw);
 }
@@ -5707,6 +5749,10 @@ export interface RecordKnowledgePackageCommand {
   /** 录入成功后是否立即激活。缺省 `false`。 */
   activate?: boolean;
   requestedBy?: string;
+  /** wist-hub 访问令牌（可选，不入库）：随本次请求发送；缺省用 `[hub] token`。 */
+  hubToken?: string;
+  /** wist-hub 基地址（可选覆盖，不入库）：随本次请求发送；缺省用 `[hub] base_url`。 */
+  hubBaseUrl?: string;
 }
 
 /** 切换生效指针。`reason` 缺省 `activate`；回滚就是「把指针指回上一版」。 */
@@ -6156,6 +6202,8 @@ export async function recordKnowledgePackage(
         sha256: command.sha256.trim(),
         activate: command.activate ?? false,
         requested_by: command.requestedBy,
+        hub_token: command.hubToken?.trim() || undefined,
+        hub_base_url: command.hubBaseUrl?.trim() || undefined,
       }),
     },
   );
@@ -6209,6 +6257,499 @@ export async function reconcileKnowledgeLocks(
     },
   );
   return normalizeKnowledgeLocksReconcile(payload);
+}
+
+// ── 端点安全基线（`wist-baseline`）：录入 / 激活 / 回滚 ──────────────────────
+//
+// 与知识库包同一套生命周期（录入 ≠ 生效、内容寻址、留痕可回滚），但 baseline 强制验签，
+// 且内容里包含配置 + 安装/开通 recipe。后端实现：`wist-gateway/src/app/baseline.rs` /
+// `api/baseline_ops.rs`（B2）。
+
+export interface BaselineRequiresView {
+  tool: string;
+  minVersion: string;
+}
+
+export interface BaselineArtifactView {
+  role: string;
+  /** `package`（包内文件）| `vendor`（仅 windows_sysmon installer，官方 URL 锁定）。 */
+  source: string;
+  sha256: string;
+  size: number;
+  /** artifact 内容是否已经在网关内容库（vendor 未拉取时为 false）。 */
+  available: boolean;
+  path: string | null;
+  url: string | null;
+  version: string | null;
+  executable: string | null;
+  executableSha256: string | null;
+}
+
+export interface BaselineEntryView {
+  id: string;
+  platform: string;
+  version: string;
+  recipe: string;
+  requires: BaselineRequiresView | null;
+  artifacts: BaselineArtifactView[];
+}
+
+export interface BaselineActivationView {
+  fromPackage: string | null;
+  toPackage: string;
+  generation: number;
+  reason: string;
+  requestedBy: string;
+  createdAt: string;
+}
+
+export interface BaselineActiveView {
+  packageId: string;
+  packageVersion: string | null;
+  generation: number;
+  activatedBy: string;
+  activatedAt: string;
+}
+
+export interface BaselinesView {
+  configured: boolean;
+  packageId: string | null;
+  packageVersion: string | null;
+  generation: number;
+  active: BaselineActiveView | null;
+  baselines: BaselineEntryView[];
+  activations: BaselineActivationView[];
+  hint: string | null;
+}
+
+/** 基线验签公钥（信任锚）：录入或中心同步，不来自网关配置文件。 */
+export interface BaselineTrustAnchorView {
+  configured: boolean;
+  /** 裸公钥 sha256 前 16 位 hex。 */
+  fingerprint: string | null;
+  publicKey: string | null;
+  /** `admin` | `center` | null */
+  source: string | null;
+  sourceRef: string | null;
+  addedBy: string | null;
+  addedAt: string | null;
+}
+
+export interface BaselinePackageView {
+  packageId: string;
+  source: string;
+  packageSha256: string;
+  packageVersion: string;
+  signedBy: string;
+  cachedPath: string;
+  createdBy: string;
+  createdAt: string;
+  active: boolean;
+  available: boolean;
+  baselines: BaselineEntryView[];
+}
+
+export interface RecordBaselinePackageCommand {
+  source: string;
+  sha256: string;
+  activate?: boolean;
+  requestedBy?: string;
+  /** wist-hub 访问令牌（可选，不入库）：随本次请求发送；缺省用 `[hub] token`。 */
+  hubToken?: string;
+  /** wist-hub 基地址（可选覆盖，不入库）：随本次请求发送；缺省用 `[hub] base_url`。 */
+  hubBaseUrl?: string;
+}
+
+export interface ActivateBaselinePackageCommand {
+  reason?: "activate" | "rollback";
+  requestedBy?: string;
+}
+
+function normalizeBaselineArtifact(
+  payload: unknown,
+  at: string,
+): BaselineArtifactView {
+  const record = requiredRecord(payload, at);
+  return {
+    role: requiredString(presentField(record, ["role"], `${at}.role`), `${at}.role`),
+    source: requiredString(
+      presentField(record, ["source"], `${at}.source`),
+      `${at}.source`,
+    ),
+    sha256: requiredString(
+      presentField(record, ["sha256"], `${at}.sha256`),
+      `${at}.sha256`,
+    ),
+    size: requiredNumber(
+      presentField(record, ["size"], `${at}.size`),
+      `${at}.size`,
+    ),
+    available: requiredBoolean(
+      presentField(record, ["available"], `${at}.available`),
+      `${at}.available`,
+    ),
+    path: nullableStringField(record, ["path"], `${at}.path`),
+    url: nullableStringField(record, ["url"], `${at}.url`),
+    version: nullableStringField(record, ["version"], `${at}.version`),
+    executable: nullableStringField(record, ["executable"], `${at}.executable`),
+    executableSha256: nullableStringField(
+      record,
+      ["executable_sha256", "executableSha256"],
+      `${at}.executableSha256`,
+    ),
+  };
+}
+
+function normalizeBaselineEntry(payload: unknown, at: string): BaselineEntryView {
+  const record = requiredRecord(payload, at);
+  const requiresRecord = nullableRecordField(record, ["requires"], `${at}.requires`);
+  const artifacts = requiredArray(
+    presentField(record, ["artifacts"], `${at}.artifacts`),
+    `${at}.artifacts`,
+  ).map((artifact, index) =>
+    normalizeBaselineArtifact(artifact, `${at}.artifacts[${index}]`),
+  );
+  return {
+    id: requiredString(presentField(record, ["id"], `${at}.id`), `${at}.id`),
+    platform: requiredString(
+      presentField(record, ["platform"], `${at}.platform`),
+      `${at}.platform`,
+    ),
+    version: requiredString(
+      presentField(record, ["version"], `${at}.version`),
+      `${at}.version`,
+    ),
+    recipe: requiredString(
+      presentField(record, ["recipe"], `${at}.recipe`),
+      `${at}.recipe`,
+    ),
+    requires: requiresRecord
+      ? {
+          tool: requiredString(
+            presentField(requiresRecord, ["tool"], `${at}.requires.tool`),
+            `${at}.requires.tool`,
+          ),
+          minVersion: requiredString(
+            presentField(
+              requiresRecord,
+              ["min_version", "minVersion"],
+              `${at}.requires.minVersion`,
+            ),
+            `${at}.requires.minVersion`,
+          ),
+        }
+      : null,
+    artifacts,
+  };
+}
+
+function normalizeBaselineActivation(
+  payload: unknown,
+  index: number,
+): BaselineActivationView {
+  const at = `baselines.activations[${index}]`;
+  const record = requiredRecord(payload, at);
+  return {
+    fromPackage: nullableStringField(
+      record,
+      ["from_package", "fromPackage"],
+      `${at}.fromPackage`,
+    ),
+    toPackage: requiredString(
+      presentField(record, ["to_package", "toPackage"], `${at}.toPackage`),
+      `${at}.toPackage`,
+    ),
+    generation: requiredNumber(
+      presentField(record, ["generation"], `${at}.generation`),
+      `${at}.generation`,
+    ),
+    reason: requiredString(
+      presentField(record, ["reason"], `${at}.reason`),
+      `${at}.reason`,
+    ),
+    requestedBy: requiredString(
+      presentField(record, ["requested_by", "requestedBy"], `${at}.requestedBy`),
+      `${at}.requestedBy`,
+    ),
+    createdAt: requiredString(
+      presentField(record, ["created_at", "createdAt"], `${at}.createdAt`),
+      `${at}.createdAt`,
+    ),
+  };
+}
+
+export function normalizeBaselines(payload: unknown): BaselinesView {
+  const record = requiredRecord(payload, "baselines");
+  const active = nullableRecordField(record, ["active"], "baselines.active");
+  return {
+    configured: requiredBoolean(
+      presentField(record, ["configured"], "baselines.configured"),
+      "baselines.configured",
+    ),
+    packageId: nullableStringField(
+      record,
+      ["package_id", "packageId"],
+      "baselines.packageId",
+    ),
+    packageVersion: nullableStringField(
+      record,
+      ["package_version", "packageVersion"],
+      "baselines.packageVersion",
+    ),
+    generation: requiredNumber(
+      presentField(record, ["generation"], "baselines.generation"),
+      "baselines.generation",
+    ),
+    active: active
+      ? {
+          packageId: requiredString(
+            presentField(
+              active,
+              ["package_id", "packageId"],
+              "baselines.active.packageId",
+            ),
+            "baselines.active.packageId",
+          ),
+          packageVersion: nullableStringField(
+            active,
+            ["package_version", "packageVersion"],
+            "baselines.active.packageVersion",
+          ),
+          generation: requiredNumber(
+            presentField(active, ["generation"], "baselines.active.generation"),
+            "baselines.active.generation",
+          ),
+          activatedBy: requiredString(
+            presentField(
+              active,
+              ["activated_by", "activatedBy"],
+              "baselines.active.activatedBy",
+            ),
+            "baselines.active.activatedBy",
+          ),
+          activatedAt: requiredString(
+            presentField(
+              active,
+              ["activated_at", "activatedAt"],
+              "baselines.active.activatedAt",
+            ),
+            "baselines.active.activatedAt",
+          ),
+        }
+      : null,
+    baselines: requiredArray(
+      presentField(record, ["baselines"], "baselines.baselines"),
+      "baselines.baselines",
+    ).map((entry, index) =>
+      normalizeBaselineEntry(entry, `baselines.baselines[${index}]`),
+    ),
+    activations: requiredArray(
+      presentField(record, ["activations"], "baselines.activations"),
+      "baselines.activations",
+    ).map(normalizeBaselineActivation),
+    hint: nullableStringField(record, ["hint"], "baselines.hint"),
+  };
+}
+
+export function normalizeBaselinePackage(
+  payload: unknown,
+): BaselinePackageView {
+  const record = requiredRecord(payload, "baselinePackage");
+  return {
+    packageId: requiredString(
+      presentField(
+        record,
+        ["package_id", "packageId"],
+        "baselinePackage.packageId",
+      ),
+      "baselinePackage.packageId",
+    ),
+    source: requiredString(
+      presentField(record, ["source"], "baselinePackage.source"),
+      "baselinePackage.source",
+    ),
+    packageSha256: requiredString(
+      presentField(
+        record,
+        ["package_sha256", "packageSha256"],
+        "baselinePackage.packageSha256",
+      ),
+      "baselinePackage.packageSha256",
+    ),
+    packageVersion: requiredString(
+      presentField(
+        record,
+        ["package_version", "packageVersion"],
+        "baselinePackage.packageVersion",
+      ),
+      "baselinePackage.packageVersion",
+    ),
+    signedBy: requiredString(
+      presentField(
+        record,
+        ["signed_by", "signedBy"],
+        "baselinePackage.signedBy",
+      ),
+      "baselinePackage.signedBy",
+    ),
+    cachedPath: requiredString(
+      presentField(
+        record,
+        ["cached_path", "cachedPath"],
+        "baselinePackage.cachedPath",
+      ),
+      "baselinePackage.cachedPath",
+    ),
+    createdBy: requiredString(
+      presentField(
+        record,
+        ["created_by", "createdBy"],
+        "baselinePackage.createdBy",
+      ),
+      "baselinePackage.createdBy",
+    ),
+    createdAt: requiredString(
+      presentField(
+        record,
+        ["created_at", "createdAt"],
+        "baselinePackage.createdAt",
+      ),
+      "baselinePackage.createdAt",
+    ),
+    active: requiredBoolean(
+      presentField(record, ["active"], "baselinePackage.active"),
+      "baselinePackage.active",
+    ),
+    available: requiredBoolean(
+      presentField(record, ["available"], "baselinePackage.available"),
+      "baselinePackage.available",
+    ),
+    baselines: requiredArray(
+      presentField(record, ["baselines"], "baselinePackage.baselines"),
+      "baselinePackage.baselines",
+    ).map((entry, index) =>
+      normalizeBaselineEntry(entry, `baselinePackage.baselines[${index}]`),
+    ),
+  };
+}
+
+/** 当前生效的基线（未激活时 `configured: false` + `hint`，不是 503）。 */
+export async function fetchBaselines(): Promise<BaselinesView> {
+  const payload = await requestJson<unknown>("/api/v1/admin/baselines");
+  return normalizeBaselines(payload);
+}
+
+export function normalizeBaselineTrustAnchor(
+  payload: unknown,
+): BaselineTrustAnchorView {
+  const record = requiredRecord(payload, "baselineTrustAnchor");
+  return {
+    configured: requiredBoolean(
+      presentField(record, ["configured"], "baselineTrustAnchor.configured"),
+      "baselineTrustAnchor.configured",
+    ),
+    fingerprint: nullableStringField(
+      record,
+      ["fingerprint"],
+      "baselineTrustAnchor.fingerprint",
+    ),
+    publicKey: nullableStringField(
+      record,
+      ["public_key", "publicKey"],
+      "baselineTrustAnchor.publicKey",
+    ),
+    source: nullableStringField(
+      record,
+      ["source"],
+      "baselineTrustAnchor.source",
+    ),
+    sourceRef: nullableStringField(
+      record,
+      ["source_ref", "sourceRef"],
+      "baselineTrustAnchor.sourceRef",
+    ),
+    addedBy: nullableStringField(
+      record,
+      ["added_by", "addedBy"],
+      "baselineTrustAnchor.addedBy",
+    ),
+    addedAt: nullableStringField(
+      record,
+      ["added_at", "addedAt"],
+      "baselineTrustAnchor.addedAt",
+    ),
+  };
+}
+
+/** 当前基线验签公钥（未录入时 `configured: false`）。 */
+export async function fetchBaselineTrustAnchor(): Promise<BaselineTrustAnchorView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/baselines/trust-anchor",
+  );
+  return normalizeBaselineTrustAnchor(payload);
+}
+
+/** 录入 / 轮换基线验签公钥（Ed25519 SPKI PEM）。 */
+export async function recordBaselineTrustAnchor(
+  publicKey: string,
+): Promise<BaselineTrustAnchorView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/baselines/trust-anchor",
+    {
+      method: "POST",
+      body: JSON.stringify({ public_key: publicKey }),
+    },
+  );
+  return normalizeBaselineTrustAnchor(payload);
+}
+
+/** 录入过的基线包（最近优先）。接口回的是裸数组。 */
+export async function fetchBaselinePackages(): Promise<
+  BaselinePackageView[]
+> {
+  const payload = await requestJson<unknown>("/api/v1/admin/baselines/packages");
+  return requiredArray(payload, "baselinePackages").map(
+    normalizeBaselinePackage,
+  );
+}
+
+/** 录入一个基线包（不激活，除非 `activate: true`）。网关强制验签。 */
+export async function recordBaselinePackage(
+  command: RecordBaselinePackageCommand,
+): Promise<BaselinePackageView> {
+  const payload = await requestJson<unknown>(
+    "/api/v1/admin/baselines/packages",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        source: command.source,
+        sha256: command.sha256.trim(),
+        activate: command.activate ?? false,
+        requested_by: command.requestedBy,
+        hub_token: command.hubToken?.trim() || undefined,
+        hub_base_url: command.hubBaseUrl?.trim() || undefined,
+      }),
+    },
+  );
+  return normalizeBaselinePackage(payload);
+}
+
+/** 切基线生效指针（激活 / 回滚）。 */
+export async function activateBaselinePackage(
+  packageId: string,
+  command: ActivateBaselinePackageCommand = {},
+): Promise<BaselinePackageView> {
+  const payload = await requestJson<unknown>(
+    `/api/v1/admin/baselines/packages/${encodeURIComponent(packageId)}/activate`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        reason: command.reason,
+        requested_by: command.requestedBy,
+      }),
+    },
+  );
+  return normalizeBaselinePackage(payload);
 }
 
 // ── 一次性调查（`investigate`）───────────────────────────────────────────────
@@ -8014,6 +8555,10 @@ export async function registerApproverPackage(input: {
   source: string;
   /** 可选：网关拿它核对拉下来的字节，不符即拒。 */
   packageSha256?: string;
+  /** wist-hub 访问令牌（可选，不入库）：随本次请求发送；缺省用 `[hub] token`。 */
+  hubToken?: string;
+  /** wist-hub 基地址（可选覆盖，不入库）：随本次请求发送；缺省用 `[hub] base_url`。 */
+  hubBaseUrl?: string;
 }): Promise<ApproverPackageView> {
   const payload = await requestJson<unknown>(
     "/api/v1/admin/approver/install-package",
@@ -8025,6 +8570,8 @@ export async function registerApproverPackage(input: {
         ...(input.packageSha256?.trim()
           ? { package_sha256: input.packageSha256.trim() }
           : {}),
+        hub_token: input.hubToken?.trim() || undefined,
+        hub_base_url: input.hubBaseUrl?.trim() || undefined,
       }),
     },
   );

@@ -7,14 +7,19 @@ import {
 import {
   useActivateKnowledgePackage,
   useContentCatalog,
+  useHubSession,
   useKnowledge,
   useKnowledgePackages,
   useRecordKnowledgePackage,
   useResolveCosPath,
   useResolveGitHubRelease,
+  useResolveHubRelease,
 } from "../hooks";
+import { HubSessionConfig } from "./HubSessionConfig";
+import { requestHubSessionConfigOpen } from "../lib/hubSession";
 import { ContentFamilyOverview } from "./ContentFamilyOverview";
 import { SubsystemKafkaAccessPage } from "./SubsystemKafkaAccessPage";
+import { SubsystemBaselinePanel } from "./SubsystemBaselinePanel";
 import { CopyButton } from "./CopyButton";
 import { CompatibilityBadge, CompatibilityDetail } from "./Compatibility";
 import { RateLimitNotice } from "./RateLimitNotice";
@@ -35,6 +40,7 @@ import {
   rollbackTarget,
 } from "./knowledgeContent";
 import {
+  parseHubResolveInput,
   resolveSourceErrorMessage,
   type ResolveSource,
 } from "./agentPackageUi";
@@ -79,23 +85,29 @@ export function SubsystemKnowledgePage() {
   const activate = useActivateKnowledgePackage();
   const githubResolve = useResolveGitHubRelease();
   const cosResolve = useResolveCosPath();
+  const hubResolve = useResolveHubRelease();
 
   // 两个 tab 答的是两个问题：「哪一版内容在生效」与「这一版里有哪些面」。
   // tab 落在 URL 上（`?view=families`）：可直接分享 / 收藏到全景页，刷新也不会跳回去。
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab: "packages" | "families" | "record" | "guide" =
+  const tab: "packages" | "families" | "record" | "baseline" | "guide" =
     searchParams.get("view") === "families"
       ? "families"
       : searchParams.get("view") === "record"
         ? "record"
-        : searchParams.get("view") === "guide"
-          ? "guide"
-          : "packages";
-  function selectTab(next: "packages" | "families" | "record" | "guide") {
+        : searchParams.get("view") === "baseline"
+          ? "baseline"
+          : searchParams.get("view") === "guide"
+            ? "guide"
+            : "packages";
+  function selectTab(
+    next: "packages" | "families" | "record" | "baseline" | "guide",
+  ) {
     const params = new URLSearchParams(searchParams);
     // 默认视图不写进 URL：`/knowledge` 就是「知识包」，链接保持短。
     if (next === "families") params.set("view", "families");
     else if (next === "record") params.set("view", "record");
+    else if (next === "baseline") params.set("view", "baseline");
     else if (next === "guide") params.set("view", "guide");
     else params.delete("view");
     // 离开采集指南时清掉面/厂商参数，避免下次进入恢复旧面或把无关参数留在 URL 上。
@@ -114,8 +126,15 @@ export function SubsystemKnowledgePage() {
   // 一键填充（GitHub Release / COS 路径）：知识库包是单制品，解析后直接填来源与摘要。
   const [resolveSource, setResolveSource] = useState<ResolveSource>("github");
   const [resolveInput, setResolveInput] = useState("");
+  // Hub 连接（地址 + 令牌）统一在登录会话里配置，四个录入页共用。
+  const hub = useHubSession();
   const [resolveNote, setResolveNote] = useState<string | null>(null);
-  const resolve = resolveSource === "github" ? githubResolve : cosResolve;
+  const resolve =
+    resolveSource === "github"
+      ? githubResolve
+      : resolveSource === "cos"
+        ? cosResolve
+        : hubResolve;
   const [pending, setPending] = useState<PendingAction | null>(null);
 
   const current = knowledge.data ?? null;
@@ -168,17 +187,54 @@ export function SubsystemKnowledgePage() {
   function handleResolve() {
     const value = resolveInput.trim();
     if (!value) return;
-    resolve.mutate(value, { onSuccess: applyResolved });
+    if (resolveSource === "hub") {
+      const parsed = parseHubResolveInput(value);
+      if (!parsed) {
+        setResolveNote(
+          t(
+            "wist-hub 输入格式不对：填 组件[@版本][#target]，如 wist-knowledge@v0.1.1。",
+            "Invalid wist-hub input: use component[@version][#target], e.g. wist-knowledge@v0.1.1.",
+          ),
+        );
+        return;
+      }
+      const token = hub.config.token.trim();
+      if (!token) {
+        requestHubSessionConfigOpen();
+        setResolveNote(
+          t(
+            "请先完成 wist-hub 连接配置（地址与访问令牌），保存后再点「解析并填充」。",
+            "Finish the wist-hub connection config (base URL and access token), then click Resolve and fill again.",
+          ),
+        );
+        return;
+      }
+      hubResolve.mutate(
+        {
+          ...parsed,
+          token,
+          baseUrl: hub.config.baseUrl.trim() || undefined,
+        },
+        { onSuccess: applyResolved },
+      );
+      return;
+    }
+    if (resolveSource === "github") {
+      githubResolve.mutate(value, { onSuccess: applyResolved });
+      return;
+    }
+    cosResolve.mutate(value, { onSuccess: applyResolved });
   }
 
   function selectResolveSource(next: ResolveSource) {
     if (next === resolveSource) return;
     setResolveSource(next);
-    // 两种来源的输入不可互换（页面地址 vs 桶/前缀），切换就清掉。
-    setResolveInput("");
+    // 各来源的输入不可互换（页面地址 vs 桶/前缀 vs 组件名），切换就清掉/换成默认值。
+    setResolveInput(next === "hub" ? "wist-knowledge" : "");
     setResolveNote(null);
     githubResolve.reset();
     cosResolve.reset();
+    hubResolve.reset();
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -197,6 +253,14 @@ export function SubsystemKnowledgePage() {
         source: source.trim(),
         sha256: digest,
         activate: activateNow,
+        hubToken:
+          resolveSource === "hub"
+            ? hub.config.token.trim() || undefined
+            : undefined,
+        hubBaseUrl:
+          resolveSource === "hub"
+            ? hub.config.baseUrl.trim() || undefined
+            : undefined,
       },
       {
         onSuccess: () => {
@@ -251,6 +315,7 @@ export function SubsystemKnowledgePage() {
         {/* 出厂初始内容 / 空载时，把「下一步该干什么」摆在最上面：
             这两种状态下面包/采集面 tab 都是只读的，不给 CTA 就只能是“看完不知道怎么办”。 */}
         {tab !== "guide" &&
+        tab !== "baseline" &&
         current &&
         (sourceKind === "initial" || !current.configured) ? (
           <div className={styles.updateGuide} role="status">
@@ -327,6 +392,15 @@ export function SubsystemKnowledgePage() {
           >
             {t("录入知识库", "Record knowledge")}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "baseline"}
+            className={`${styles.tab} ${tab === "baseline" ? styles.tabActive : ""}`}
+            onClick={() => selectTab("baseline")}
+          >
+            {t("录入基线库", "Record baseline")}
+          </button>
         </div>
 
         {tab === "families" ? (
@@ -335,6 +409,8 @@ export function SubsystemKnowledgePage() {
             loading={catalog.isLoading}
             error={catalog.isError ? catalog.error : null}
           />
+        ) : tab === "baseline" ? (
+          <SubsystemBaselinePanel />
         ) : tab === "guide" ? (
           <SubsystemKafkaAccessPage embedded />
         ) : (
@@ -757,7 +833,7 @@ export function SubsystemKnowledgePage() {
                     role="tablist"
                     aria-label={t("解析来源", "Resolve source")}
                   >
-                    {(["github", "cos"] as const).map((value) => (
+                    {(["github", "cos", "hub"] as const).map((value) => (
                       <button
                         key={value}
                         type="button"
@@ -772,7 +848,9 @@ export function SubsystemKnowledgePage() {
                       >
                         {value === "github"
                           ? "GitHub Release"
-                          : t("COS 路径", "COS path")}
+                          : value === "cos"
+                            ? t("COS 路径", "COS path")
+                            : "Wist Hub"}
                       </button>
                     ))}
                   </div>
@@ -787,10 +865,15 @@ export function SubsystemKnowledgePage() {
                             "GitHub Release 地址（可选，一键填充）",
                             "GitHub Release URL (optional, one-click fill)",
                           )
-                        : t(
-                            "COS 路径（可选，一键填充）",
-                            "COS path (optional, one-click fill)",
-                          )}
+                        : resolveSource === "cos"
+                          ? t(
+                              "COS 路径（可选，一键填充）",
+                              "COS path (optional, one-click fill)",
+                            )
+                          : t(
+                              "wist-hub 组件（可选，一键填充）",
+                              "wist-hub component (optional, one-click fill)",
+                            )}
                     </label>
                     <div className={styles.resolveControls}>
                       <input
@@ -812,10 +895,15 @@ export function SubsystemKnowledgePage() {
                         placeholder={
                           resolveSource === "github"
                             ? "https://github.com/dayu-sec/wist-knowledge/releases/tag/<tag>"
-                            : t(
-                                "桶/组件/版本，如 github-1347593047/wist-knowledge/v0.1.1",
-                                "bucket/component/version, e.g. github-1347593047/wist-knowledge/v0.1.1",
-                              )
+                            : resolveSource === "cos"
+                              ? t(
+                                  "桶/组件/版本，如 github-1347593047/wist-knowledge/v0.1.1",
+                                  "bucket/component/version, e.g. github-1347593047/wist-knowledge/v0.1.1",
+                                )
+                              : t(
+                                  "组件[@版本][#target]，如 wist-knowledge@v0.1.1",
+                                  "component[@version][#target], e.g. wist-knowledge@v0.1.1",
+                                )
                         }
                         autoComplete="off"
                         spellCheck={false}
@@ -837,12 +925,18 @@ export function SubsystemKnowledgePage() {
                             "填 release 页面地址后点「解析并填充」：网关拉该 release 的制品，取其中的 .tar.gz 地址与摘要填到下面。",
                             "Enter the release page URL and click Resolve and fill: the gateway fetches the release's assets and fills in the .tar.gz URL and its digest below.",
                           )
-                        : t(
-                            "填 COS 路径后点「解析并填充」：网关按命名约定找到该前缀下的 .tar.gz，并读回对象元数据里的 sha256；未指定 region 时会逐个探测，可能要十几秒。",
-                            "Enter a COS path and click Resolve and fill: the gateway finds the .tar.gz under that prefix and reads its sha256 from object metadata; without a region it probes them in order, which can take a while.",
-                          )}
+                        : resolveSource === "cos"
+                          ? t(
+                              "填 COS 路径后点「解析并填充」：网关按命名约定找到该前缀下的 .tar.gz，并读回对象元数据里的 sha256；未指定 region 时会逐个探测，可能要十几秒。",
+                              "Enter a COS path and click Resolve and fill: the gateway finds the .tar.gz under that prefix and reads its sha256 from object metadata; without a region it probes them in order, which can take a while.",
+                            )
+                          : t(
+                              "填 wist-hub 组件名后点「解析并填充」：网关调用 wist-hub 的组件下载清单（缺版本=最新），取其中的 .tar.gz 地址与摘要填到下面。可加 @版本 与 #target。",
+                              "Enter a wist-hub component and click Resolve and fill: the gateway queries wist-hub's component downloads (omitting the version means latest) and fills in the .tar.gz URL and its digest below. Add @version and #target when needed.",
+                            )}
                     </small>
                   </div>
+                  {resolveSource === "hub" ? <HubSessionConfig /> : null}
                   {resolve.error ? (
                     <div className={styles.errorBanner} role="alert">
                       {t("解析失败：{detail}", "Resolve failed: {detail}", {

@@ -135,6 +135,29 @@ function packageRow(
   });
   const body = JSON.parse(lastCall().body) as Record<string, unknown>;
   assert(body.package_sha256 === digest, "digest is trimmed before sending");
+  assert(
+    !("hub_token" in body) && !("hub_base_url" in body),
+    "non-hub registration must not send hub credentials",
+  );
+}
+
+// ── 登记：wist-hub 来源（地址与令牌只随本次请求发送）──────────────────────
+{
+  recorded = [];
+  responder = () => Response.json(packageRow("x86_64-unknown-linux-musl", true));
+  await registerApproverPackage({
+    platform: "x86_64-unknown-linux-musl",
+    source:
+      "https://hub.example/open/v1/download/wist-approve/v0.58.0-alpha/wist-approve-v0.58.0-alpha-x86_64-unknown-linux-musl.tar.gz?storage=txc-cn",
+    hubToken: "  wcr_test_token  ",
+    hubBaseUrl: " https://hub.example:19445 ",
+  });
+  const body = JSON.parse(lastCall().body) as Record<string, unknown>;
+  assert(body.hub_token === "wcr_test_token", "hub_token is trimmed");
+  assert(
+    body.hub_base_url === "https://hub.example:19445",
+    "hub_base_url is trimmed",
+  );
 }
 
 // ── 撤销：路径编码 + removed 解析 ───────────────────────────────────────────
