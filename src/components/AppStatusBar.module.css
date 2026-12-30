@@ -147,99 +147,6 @@
   box-shadow: var(--ring);
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.pillLive {
-  border-color: var(--ok-border);
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-
-.pillIdle {
-  border-color: var(--border-strong);
-  background: var(--unknown-soft);
-  color: var(--text-3);
-}
-
-/* 轮询卡住（超过 30 秒没更新）：不能再绿着宣称「自动刷新 5s」。 */
-.pillStale {
-  border-color: var(--warn-border);
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.dot,
-.dotSyncing {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: currentColor;
-  flex: 0 0 auto;
-}
-
-.dotSyncing {
-  animation: pulse 1s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.35;
-    transform: scale(0.7);
-  }
-}
-
-.stamp {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  color: var(--text-4);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.stampValue {
-  color: var(--text-2);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.refresh:hover:not(:disabled) {
-  border-color: var(--accent-border);
-  background: var(--surface-3);
-  color: var(--text);
-}
-
 @media (max-width: 860px) {
   .bar {
     padding: 0 16px;
@@ -248,38 +155,39 @@
   .crumbs {
     display: none;
   }
-
-  .stamp {
-    display: none;
-  }
 }
 
-/* 精简后：同步状态与最近同步同处一个胶囊，中间用一条细分隔线。 */
-.pillDivider {
-  width: 1px;
-  height: 12px;
-  margin: 0 2px;
+/* 部署模式标识：与语言 / 主题按钮同高，只展示不可点。 */
+.modeBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.modeBadgePlatform {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.modeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
   background: currentColor;
-  opacity: 0.35;
+  flex: 0 0 auto;
 }
 
-/* 新鲜度（`刚刚` / `12 秒前`）：与模式同处一胶囊但**不抢话** —— 等宽数字避免跳动，
-   字重与透明度都退一档，让「自动刷新 5s」先被读到。 */
-.pillFreshness {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  opacity: 0.85;
-}
-
-/* 刷新收成图标按钮：能力不变（title/aria-label 仍叫「刷新」），只占一个方块的宽度。 */
-.refreshIconOnly {
-  width: 26px;
-  padding: 0;
-  justify-content: center;
-}
-
-/* 图标方按钮（主题开关等）：与语言/状态胶囊同高，方形，靠 tooltip 说明。 */
+/* 图标方按钮（主题开关等）：与语言按钮同高，方形，靠 tooltip 说明。 */
 .iconButton {
   display: inline-flex;
   align-items: center;

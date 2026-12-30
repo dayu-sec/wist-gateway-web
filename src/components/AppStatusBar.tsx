@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, matchPath, useLocation } from "react-router-dom";
 import {
   ADMIN_AUTH_CHANGED_EVENT,
@@ -7,12 +7,13 @@ import {
   hasAdminAuth,
 } from "../api";
 import { isConsoleProxyMode, consoleSections } from "../consoleMode";
-import { dateLocale, setAppLocale, t, useLocale } from "../i18n";
+import { setAppLocale, t, useLocale } from "../i18n";
 import {
   navSectionEntry,
   navSectionLabel,
   type NavSection,
 } from "../lib/navigation";
+import { useBackendVersion } from "../hooks";
 import { toggleAppTheme, useAppTheme } from "../theme";
 
 import styles from "./AppStatusBar.module.css";
@@ -222,31 +223,11 @@ function describeRoute(pathname: string, search: string): RouteMeta {
 }
 
 /**
- * 全局状态条：跨页面常驻，回答三个运维最常问的问题
- * —— 我在哪儿、数据是不是在自动刷新、上一次成功同步是什么时候。
+ * 全局状态条：跨页面常驻，回答「我在哪儿」，并提供语言 / 主题 / 维护授权 / 退出入口。
  */
-/**
- * 「多久以前同步的」：粗粒度、像一句话（`刚刚` / `12 秒前` / `2 分钟前` / `1 小时前`）。
- *
- * 用相对时间而不是绝对时钟：状态胶囊要回答的是「数据新不新」，不是「现在几点」。判据是**渲染期**
- * 调用的，所以 `t()` 跟着语言走（函数定义在模块级，取值在渲染期）。
- */
-function freshnessLabel(ageMs: number | null): string | null {
-  if (ageMs === null) return null;
-  const seconds = Math.max(0, Math.round(ageMs / 1000));
-  if (seconds < 10) return t("刚刚", "just now");
-  if (seconds < 60) return t("{n} 秒前", "{n}s ago", { n: seconds });
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return t("{n} 分钟前", "{n}m ago", { n: minutes });
-  const hours = Math.round(minutes / 60);
-  return t("{n} 小时前", "{n}h ago", { n: hours });
-}
-
 export function AppStatusBar() {
   const { pathname, search } = useLocation();
   const queryClient = useQueryClient();
-  const fetching = useIsFetching();
-  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [hasToken, setHasToken] = useState(() => hasAdminAuth());
   const handleLogout = () => {
     clearAdminApiToken();
@@ -256,35 +237,15 @@ export function AppStatusBar() {
   const locale = useLocale();
   // 主题：图标画的是「点下去会切到的那种」（当前深色显示太阳、浅色显示月亮），与语言开关同一套约定。
   const theme = useAppTheme();
-  // 最近同步的具体时刻（tooltip / aria-label 用，跟界面语言走）。
-  const lastSyncedText = lastSyncedAt
-    ? new Intl.DateTimeFormat(dateLocale(), {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      }).format(new Date(lastSyncedAt))
-    : null;
-
-  // 「多久以前同步的」用**相对时间**读起来才像一句话。绝对时钟（23:16:47）摆在状态胶囊里既像钟表、
-  // 又要先解释那是什么时刻 —— 改成「刚刚 / 12 秒前 / 2 分钟前」，短、且自带含义。
-  // 刻度 5 秒（与轮询同频）：粗粒度的标签不需要每秒重算，也避免整条状态条每秒重渲染。
-  const [nowTick, setNowTick] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowTick(Date.now()), 5_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const syncedAgoMs = lastSyncedAt === null ? null : nowTick - lastSyncedAt;
-
-  useEffect(() => {
-    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event?.type === "updated" && event.query.state.dataUpdatedAt) {
-        setLastSyncedAt(event.query.state.dataUpdatedAt);
-      }
-    });
-    return unsubscribe;
-  }, [queryClient]);
+  // 部署模式：公开版本端点返回 `platform` / `self`；老网关没有该字段时不显示。
+  const { data: backendVersion } = useBackendVersion();
+  const deploymentMode = backendVersion?.deploymentMode;
+  const deploymentModeLabel =
+    deploymentMode === "platform"
+      ? t("平台模式", "Platform mode")
+      : deploymentMode === "self"
+        ? t("自建模式", "Self-hosted mode")
+        : null;
 
   useEffect(() => {
     const onAuthChanged = () => {
@@ -300,11 +261,6 @@ export function AppStatusBar() {
 
   const route = describeRoute(pathname, search);
   const allowedSections = consoleSections();
-  const syncing = fetching > 0;
-  // 自动刷新是 5 秒一次：明显超过这个间隔还没更新，说明轮询卡住了（或页面被挂起），
-  // 这时候「自动刷新 5s」这句话就是**假的** —— 胶囊转成琥珀色并照实说「N 分钟前」。
-  const syncStale =
-    hasToken && !syncing && syncedAgoMs !== null && syncedAgoMs > 30_000;
 
   return (
     <div className={styles.bar}>
@@ -451,72 +407,29 @@ export function AppStatusBar() {
           )}
         </button>
 
-        {/* 同步状态与「多久以前同步的」**合成一个胶囊**：这俩说的本来就是一件事（数据新不新鲜）。
-            相对时间在前、绝对时刻进 tooltip；轮询卡住时转琥珀色照实说，不继续宣称「自动刷新 5s」。 */}
-        <span
-          className={
-            !hasToken
-              ? `${styles.pill} ${styles.pillIdle}`
-              : syncStale
-                ? `${styles.pill} ${styles.pillStale}`
-                : `${styles.pill} ${styles.pillLive}`
-          }
-          title={
-            hasToken
-              ? t(
-                  "每 5 秒自动拉取一次 Agent 与指标数据；最近同步 {at}",
-                  "Agent and metric data is fetched automatically every 5 seconds; last synced {at}",
-                  { at: lastSyncedText ?? "—" },
-                )
-              : isConsoleProxyMode()
+        {deploymentModeLabel ? (
+          <span
+            className={
+              deploymentMode === "platform"
+                ? `${styles.modeBadge} ${styles.modeBadgePlatform}`
+                : styles.modeBadge
+            }
+            title={
+              deploymentMode === "platform"
                 ? t(
-                    "未检测到中心登录会话，数据不会自动拉取",
-                    "No center session found — data is not fetched automatically",
+                    "网关部署模式：平台模式（由运营平台管理）",
+                    "Gateway deployment mode: platform (managed by the operations platform)",
                   )
                 : t(
-                    "未登录，数据不会自动拉取",
-                    "Not signed in — data is not fetched automatically",
+                    "网关部署模式：自建模式（由客户管理）",
+                    "Gateway deployment mode: self-hosted (managed by the customer)",
                   )
-          }
-        >
-          <span
-            className={syncing ? styles.dotSyncing : styles.dot}
-            aria-hidden="true"
-          />
-          {hasToken
-            ? syncing
-              ? t("同步中", "Syncing")
-              : t("自动刷新 5s", "Auto-refresh 5s")
-            : t("未授权", "Not granted")}
-          {hasToken && freshnessLabel(syncedAgoMs) ? (
-            <>
-              <span className={styles.pillDivider} aria-hidden="true" />
-              <span className={styles.pillFreshness}>
-                {freshnessLabel(syncedAgoMs)}
-              </span>
-            </>
-          ) : null}
-        </span>
-
-        <button
-          type="button"
-          className={`${styles.refresh} ${styles.refreshIconOnly}`}
-          onClick={() => void queryClient.invalidateQueries()}
-          disabled={!hasToken}
-          title={t("刷新", "Refresh")}
-          aria-label={t("刷新", "Refresh")}
-        >
-          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-            <path
-              d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 1.5V5H10"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
+            }
+          >
+            <span className={styles.modeDot} aria-hidden="true" />
+            {deploymentModeLabel}
+          </span>
+        ) : null}
 
         {/* 维护授权（客户签发有时效的维护码）：放在右上，直连管理员模式才显示。 */}
         {hasToken && !isConsoleProxyMode() ? (

@@ -1816,10 +1816,14 @@ export async function setAgentInstallPolicy(
  *
  * `stack_version` 是**可省字段**：老网关不返回它（全栈版本未知，显示 `—`）；一旦存在就必须是
  * 非空字符串 —— 同样不编造。
+ *
+ * `deployment_mode` 同样是可省字段：`platform`（平台模式）| `self`（自建模式）。老网关不返回它，
+ * 前端就不显示模式标识，而不是猜一个默认值。
  */
 export interface BackendVersionInfo {
   version: string;
   stackVersion?: string;
+  deploymentMode?: string;
 }
 
 export function normalizeBackendVersion(payload: unknown): BackendVersionInfo {
@@ -1833,9 +1837,18 @@ export function normalizeBackendVersion(payload: unknown): BackendVersionInfo {
     // 契约里「返回了就一定是非空字符串」——空串是一种漂移，展示成 `—` 会掩盖问题。
     throw new Error("Invalid API response: missing stack_version");
   }
+  const deploymentMode = optionalStringField(
+    record,
+    ["deployment_mode"],
+    "deployment_mode",
+  );
+  if (deploymentMode !== null && deploymentMode.trim() === "") {
+    throw new Error("Invalid API response: missing deployment_mode");
+  }
   return {
     version: requiredString(record.version, "version"),
     stackVersion: stackVersion ?? undefined,
+    deploymentMode: deploymentMode ?? undefined,
   };
 }
 
