@@ -54,7 +54,16 @@ function describeRoute(pathname: string, search: string): RouteMeta {
       section: "agentd",
       crumbs: [
         t("授权", "Authorization"),
-        t("采集目录", "Log directories"),
+        t("日志采集", "Log collection"),
+      ],
+    };
+  }
+  if (matchPath("/agents/:agentId/metric-sources", pathname)) {
+    return {
+      section: "agentd",
+      crumbs: [
+        t("授权", "Authorization"),
+        t("指标采集", "Metric collection"),
       ],
     };
   }

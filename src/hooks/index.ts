@@ -23,6 +23,7 @@ import {
   createRolloutPlan,
   deleteAgent,
   deleteCustomLogSource,
+  deleteFileMetricSource,
   dispatchAgentRefresh,
   fetchAgentAdvertiseUrl,
   fetchAgentCollectionPreflight,
@@ -40,8 +41,10 @@ import {
   fetchAgentInvestigations,
   fetchAgentMetricsLabels,
   fetchCustomLogSources,
+  fetchFileMetricSources,
   createCustomLogSource,
   putCustomLogSource,
+  putFileMetricSource,
   launchAgentInvestigation,
   resetAgentInvestigationGrant,
   setAgentInvestigationGrant,
@@ -152,6 +155,7 @@ import {
 } from "../api";
 import type { WorkReceipt } from "../types";
 import type { CustomLogSourcePayload } from "../lib/customLogSources";
+import type { FileMetricSourcePayload } from "../lib/fileMetricSources";
 import { preflightRefetchInterval } from "../components/collectionPreflightState";
 import {
   nextStickyQueryError,
@@ -2512,6 +2516,69 @@ export function useDeleteCustomLogSource(agentId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: ["custom-log-sources", agentId],
+      });
+    },
+  });
+}
+
+/**
+ * 一台机器的指标文件来源（通用 `FileMetrics` / `ApplicationMetrics` 工作）。
+ *
+ * 与自定义采集目录同一口径：不轮询，写入/删除成功后让缓存失效重取；
+ * 401 / 404 不重试（token 无效、Agent 不存在 / 网关还没有这个接口都是确定性错误）。
+ */
+export function useFileMetricSources(agentId: string) {
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChanged = () => setAuthVersion((version) => version + 1);
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
+  const enabled = hasAdminAuth() && Boolean(agentId);
+  return useQuery({
+    queryKey: ["file-metric-sources", agentId],
+    queryFn: () => fetchFileMetricSources(agentId),
+    enabled,
+    retry: (failureCount, error) => {
+      if (
+        error instanceof ApiError &&
+        (error.status === 401 || error.status === 404)
+      ) {
+        return false;
+      }
+      return failureCount < 3;
+    },
+  });
+}
+
+/** 新增/覆盖一条指标文件来源；成功后失效整张表（work_status 是整机属性）。 */
+export function useUpsertFileMetricSource(agentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sourceId,
+      payload,
+    }: {
+      sourceId: string;
+      payload: FileMetricSourcePayload;
+    }) => putFileMetricSource(agentId, sourceId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["file-metric-sources", agentId],
+      });
+    },
+  });
+}
+
+/** 删一条（最后一条删完，`ApplicationMetrics` 工作转 `revoked`）。 */
+export function useDeleteFileMetricSource(agentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sourceId: string) => deleteFileMetricSource(agentId, sourceId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["file-metric-sources", agentId],
       });
     },
   });

@@ -13,13 +13,13 @@ import {
  * 「采集面」分组的契约。
  *
  * 分组是**前端**维护的展示口径（知识库 `[[families]]` 没有分类字段），所以这里要钉两件事：
- *   1. 19 个面一个不多一个不少地被分到组里 —— 漏一个，那一面在页面上会掉进「其他」；
+ *   1. 20 个面一个不多一个不少地被分到组里 —— 漏一个，那一面在页面上会掉进「其他」；
  *   2. 词表里新加的面（网关不发版就能生效）不能被吞掉 —— 必须落进「其他」看得见。
  *
  * Usage: npm run test:family-groups
  */
 
-/** 与 `wist-knowledge/catalog.toml` 的 `[[families]]` 一一对应（19 个）。 */
+/** 与 `wist-knowledge/catalog.toml` 的 `[[families]]` 一一对应（20 个）。 */
 const CATALOG_FAMILIES = [
   "LoginSession",
   "PrivilegeExecution",
@@ -28,6 +28,7 @@ const CATALOG_FAMILIES = [
   "CrashPanic",
   "RebootPower",
   "ApplicationLog",
+  "ApplicationMetrics",
   "HostMetrics",
   "DatabaseMetrics",
   "MessageQueueMetrics",
@@ -65,7 +66,7 @@ for (const group of FAMILY_GROUPS) {
 assert.deepEqual(
   [...owner.keys()].sort(),
   [...CATALOG_FAMILIES].sort(),
-  "分组必须覆盖词表里的 19 个面（多了是词表已删/改名，少了会掉进「其他」）",
+  "分组必须覆盖词表里的 20 个面（多了是词表已删/改名，少了会掉进「其他」）",
 );
 
 // ── 未知面：进「其他」并排在最后，不能丢 ────────────────────────────────────
@@ -169,7 +170,7 @@ assert.equal(
 );
 
 console.log(
-  "family groups: OK（19 面全覆盖 / 未知落「其他」/ 顺序与守恒 / 系统-服务两个 tab）",
+  "family groups: OK（20 面全覆盖 / 未知落「其他」/ 顺序与守恒 / 系统-服务两个 tab）",
 );
 
 // ── 两个页面必须共用同一个大类 tab 控件 ──────────────────────────────────────

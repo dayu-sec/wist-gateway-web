@@ -18,6 +18,7 @@ export type AgentFeatureKey =
   | "link"
   | "work"
   | "log-sources"
+  | "metric-sources"
   | "key-services"
   | "labels"
   | "investigations"
@@ -36,7 +37,8 @@ function features(): { key: AgentFeatureKey; label: string }[] {
     { key: "work", label: t("授权", "Authorization") },
     // 采集目录紧跟授权后面：它是「这台机器额外采什么」的配置面，
     // 与工作清单（平台派了什么）是同一件事的两个人手。
-    { key: "log-sources", label: t("采集目录", "Log directories") },
+    { key: "log-sources", label: t("日志采集", "Log collection") },
+    { key: "metric-sources", label: t("指标采集", "Metric collection") },
     { key: "labels", label: t("指标标签", "Metric labels") },
     { key: "investigations", label: t("调查", "Investigation") },
     // 处置在最后：调查是"看"，处置是"动"，顺序上跟在调查之后。

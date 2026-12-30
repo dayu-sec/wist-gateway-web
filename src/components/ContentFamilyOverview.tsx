@@ -131,10 +131,15 @@ function UnitDetails({ row }: { row: FamilyOverviewRow }) {
     return (
       <p className={styles.detailEmpty}>
         {row.state === "host"
-          ? t(
-              "这一面没有知识库单元：采集目录由每台机器在「采集目录」页配置，网关按主机物化成 application-log-<source_id> 单元。授权后下一拍下发到 agent。",
-              "This family has no catalog units: each host's directories are configured on its “Log directories” page, and the gateway materializes an application-log-<source_id> unit per host. Once authorized, it is dispatched on the next poll.",
-            )
+          ? row.family.id === "ApplicationMetrics"
+            ? t(
+                "这一面没有知识库单元：指标来源由每台机器在「指标采集」页配置，网关按主机物化成 file-metrics-<source_id> 单元。写入即授权，下一拍下发到 agent。",
+                "This family has no catalog units: each host's metric sources are configured on its “Metric collection” page, and the gateway materializes a file-metrics-<source_id> unit per host. Saving is authorization; it is dispatched on the next poll.",
+              )
+            : t(
+                "这一面没有知识库单元：采集目录由每台机器在「日志采集」页配置，网关按主机物化成 application-log-<source_id> 单元。写入即授权，下一拍下发到 agent。",
+                "This family has no catalog units: each host's directories are configured on its “Log collection” page, and the gateway materializes an application-log-<source_id> unit per host. Saving is authorization; it is dispatched on the next poll.",
+              )
           : t(
               "这个词表项还没有采集单元 —— 面已定义，内容还没配；配置单元并激活后，这里会列出具体采什么。",
               "This family has no collection units yet — it is defined, but no content has been configured. Once units exist and are activated, they will be listed here.",

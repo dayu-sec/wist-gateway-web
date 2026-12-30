@@ -15,6 +15,7 @@
     "test:collection-grants": "tsx tests/collection-grant-state.test.ts",
     "test:collection-guide": "tsx tests/collection-guide-contract.test.ts",
     "test:custom-log-sources": "tsx tests/custom-log-sources-contract.test.ts",
+    "test:file-metric-sources": "tsx tests/file-metric-sources-contract.test.ts",
     "test:install-command": "tsx tests/install-command.test.ts",
     "test:install-code": "tsx tests/install-code-contract.test.ts",
     "test:version": "tsx tests/version-contract.test.ts",

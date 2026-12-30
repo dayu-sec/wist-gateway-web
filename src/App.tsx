@@ -27,6 +27,7 @@ import { SubsystemAgentResponsePage } from "./components/SubsystemAgentResponseP
 import { SubsystemAuthorizationPage } from "./components/SubsystemAuthorizationPage";
 import { SubsystemAgentLogsPage } from "./components/SubsystemAgentLogsPage";
 import { SubsystemAgentLogSourcesPage } from "./components/SubsystemAgentLogSourcesPage";
+import { SubsystemAgentMetricSourcesPage } from "./components/SubsystemAgentMetricSourcesPage";
 import { SubsystemAgentCertificatesPage } from "./components/SubsystemAgentCertificatesPage";
 import { SubsystemAgentUpgradePage } from "./components/SubsystemAgentUpgradePage";
 import { SubsystemAgentUpgradeCreatePage } from "./components/SubsystemAgentUpgradeCreatePage";
@@ -195,6 +196,11 @@ export function App() {
         <Route
           path="/agents/:agentId/log-sources"
           element={<SubsystemAgentLogSourcesPage />}
+        />
+        {/* 指标文件来源（通用 FileMetrics / ApplicationMetrics 工作）：文件路径 + 字段映射，配置即下发。 */}
+        <Route
+          path="/agents/:agentId/metric-sources"
+          element={<SubsystemAgentMetricSourcesPage />}
         />
         {/* 单台主机的关键服务（从 DSNAP 识别出的服务实例；可就地批准/忽略）。 */}
         <Route

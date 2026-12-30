@@ -270,24 +270,30 @@ assert(
   "没有 readiness → 全部按未建单元",
 );
 
-// 按主机配置的面（`ApplicationLog`）：没有知识库单元，但不能算「未建单元」——
-// 它只是一个**另一种来源**的面（配置在网关侧、按主机生效）。
+// 按主机配置的面（`ApplicationLog` / `ApplicationMetrics`）：没有知识库单元，
+// 但不能算「未建单元」——它们只是**另一种来源**的面（配置在网关侧、按主机生效）。
 const hostRows = buildFamilyOverview({
   catalogVersion: 6,
   supersededBy: null,
-  families: [{ ...family("ApplicationLog", ["linux", "macos"]), hostConfigured: true }],
+  families: [
+    { ...family("ApplicationLog", ["linux", "macos"]), hostConfigured: true },
+    { ...family("ApplicationMetrics", ["linux", "macos"]), hostConfigured: true },
+  ],
   units: [],
   templates: [],
   readiness: [],
 });
-assert(hostRows.length === 1, "一条面 → 一行");
-assert(hostRows[0].state === "host", `按主机配置的面要单独一个状态，得到 ${hostRows[0].state}`);
-const hostCounts = familyFilterCounts(hostRows);
-assert(hostCounts.host === 1, "host 筛选要能数到它");
-assert(hostCounts.unconfigured === 0, "不能把它当「仅定义」");
-assert(hostCounts.all === 1, "「全部」要包含它（它能被授权）");
+assert(hostRows.length === 2, "两条面 → 两行");
 assert(
-  filterFamilyOverview(hostRows, "host").length === 1 &&
+  hostRows.every((row) => row.state === "host"),
+  `按主机配置的面要单独一个状态，得到 ${hostRows.map((row) => row.state).join(",")}`,
+);
+const hostCounts = familyFilterCounts(hostRows);
+assert(hostCounts.host === 2, "host 筛选要能数到它们");
+assert(hostCounts.unconfigured === 0, "不能把它们当「仅定义」");
+assert(hostCounts.all === 2, "「全部」要包含它们（它们能被授权）");
+assert(
+  filterFamilyOverview(hostRows, "host").length === 2 &&
     filterFamilyOverview(hostRows, "unconfigured").length === 0,
   "筛选口径要分开",
 );

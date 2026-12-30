@@ -2053,6 +2053,16 @@ const hostCatalog = normalizeContentCatalog({
       summary_zh: "",
       summary_en: "",
     },
+    {
+      id: "ApplicationMetrics",
+      platforms: ["linux", "macos"],
+      host_configured: true,
+      semantics_version: 1,
+      name_zh: "应用指标",
+      name_en: "Application metrics",
+      summary_zh: "",
+      summary_en: "",
+    },
   ],
   templates: [
     {
@@ -2086,18 +2096,24 @@ assert(
   hostGrantable.some((entry) => entry.family === "ApplicationLog"),
   `按主机配置的面要进可派清单，得到 ${hostGrantable.map((entry) => entry.family).join(",")}`,
 );
-const hostEntry = hostGrantable.find((entry) => entry.family === "ApplicationLog");
-assert(hostEntry?.hostConfigured === true, "要标明它按主机配置（页面据此换文案）");
 assert(
-  hostEntry?.activeUnits === 0 && hostEntry?.totalUnits === 0,
-  "这类面没有知识库单元，不能用单元数表示",
+  hostGrantable.some((entry) => entry.family === "ApplicationMetrics"),
+  "应用指标也是按主机配置的面，应在可派清单里",
 );
-assert(
-  blockedFamilies(hostCatalog, "MacDev").every(
-    (entry) => entry.family !== "ApplicationLog",
-  ),
-  "按主机配置的面不是「采集未就绪」，不该出现在阻塞清单里",
-);
+for (const family of ["ApplicationLog", "ApplicationMetrics"]) {
+  const hostEntry = hostGrantable.find((entry) => entry.family === family);
+  assert(hostEntry?.hostConfigured === true, `${family} 要标明按主机配置（页面据此换文案）`);
+  assert(
+    hostEntry?.activeUnits === 0 && hostEntry?.totalUnits === 0,
+    "这类面没有知识库单元，不能用单元数表示",
+  );
+  assert(
+    blockedFamilies(hostCatalog, "MacDev").every(
+      (entry) => entry.family !== family,
+    ),
+    "按主机配置的面不是「采集未就绪」，不该出现在阻塞清单里",
+  );
+}
 
 // --- 10. 「本机没有这个路径」不是采集失败 -------------------------------
 // 采集目录是跳发行版的：Ubuntu 上没有 `/var/log/secure` / `/var/log/sudo.log` 这些 RHEL 路径。

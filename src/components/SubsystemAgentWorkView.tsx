@@ -1360,10 +1360,15 @@ function GrantCandidateCard({
             <span className={styles.workMetaMain}>
               {entry.hostConfigured ? (
                 <span className={styles.muted}>
-                  {t(
-                    "采集目录与可选后缀在「采集目录」页配置；未配置时网关会拒绝授权。",
-                    "Directories and optional suffixes are configured on the “Log directories” page; the gateway refuses the grant when none is configured.",
-                  )}
+                  {entry.family === "ApplicationMetrics"
+                    ? t(
+                        "指标来源在「指标采集」页配置；未配置时网关会拒绝授权。",
+                        "Metric sources are configured on the “Metric collection” page; the gateway refuses the grant when none is configured.",
+                      )
+                    : t(
+                        "采集目录与可选后缀在「日志采集」页配置；未配置时网关会拒绝授权。",
+                        "Directories and optional suffixes are configured on the “Log collection” page; the gateway refuses the grant when none is configured.",
+                      )}
                 </span>
               ) : (
                 <>

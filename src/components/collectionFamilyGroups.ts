@@ -1,7 +1,7 @@
 // 「采集面」的展示分组。
 //
 // 为什么分组在**前端**维护：知识库 `catalog.toml` 的 `[[families]]` 里没有分类字段
-// （19 个面是扁平闭集），分类属于「怎么给人看」，不是协议事实 —— 加进协议会多一份
+// （20 个面是扁平闭集），分类属于「怎么给人看」，不是协议事实 —— 加进协议会多一份
 // 要跨仓同步的闭集。代价是这里要跟词表对齐，所以用测试钉住（`tests/family-groups.test.ts`）。
 //
 // 分组口径：**按被采对象**（主机 / 安全 / 网络 / 数据与应用 / 计算），
@@ -72,6 +72,7 @@ export const FAMILY_GROUPS: readonly FamilyGroup[] = [
       "MessageQueueMetrics",
       "StorageHealth",
       "ApplicationLog",
+      "ApplicationMetrics",
     ],
   },
   {

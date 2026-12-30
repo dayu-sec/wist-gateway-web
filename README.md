@@ -146,6 +146,7 @@ React Query 缓存里，不会重新拉。
 | `/agents/:agentId/link` | 工作状态（agentd 工作与任务 + 数据面上送状态 + 身份与证书 + agentd 自报） |
 | `/agents/:agentId/work` | 授权（在采什么 / 授权 / 暂停 / 撤回；含调查、处置子 tab） |
 | `/agents/:agentId/log-sources` | 自定义采集目录（目录 + 可选后缀，配置即授权） |
+| `/agents/:agentId/metric-sources` | 指标采集（文件路径 + 采集周期 + label 白名单，配置即授权 `ApplicationMetrics`） |
 | `/agents/:agentId/investigations` | 一次性调查（下发只读取证 + 看 wparse 落盘的报告） |
 | `/agents/:agentId/response` | 处置（单机处置动作下发与记录） |
 | `/collection-guide`、`/kafka-access` | 已并入 `/knowledge?view=guide`，保留重定向 |

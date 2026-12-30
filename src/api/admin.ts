@@ -8322,6 +8322,134 @@ export async function deleteCustomLogSource(
   };
 }
 
+// ── 指标文件来源（通用 `FileMetrics`）────────────────────────────────────
+//
+// 后端 `file_metric_sources.rs`：`GET / PUT / DELETE
+// /api/v1/admin/agents/{agent_id}/file-metric-sources[/{source_id}]`。
+// 写入/删除会同步物化 `ApplicationMetrics` 常驻工作；返回体始终是整张表 + work_status。
+
+/** 一条指标文件来源（`FileMetricSourceView`）。 */
+export interface FileMetricSourceView {
+  sourceId: string;
+  path: string;
+  interval: string;
+  format: string;
+  nameField: string;
+  valueField: string;
+  timestampField: string | null;
+  labelFields: string[];
+  startupPosition: string;
+}
+
+/** 一台机器的全部指标文件来源 + roots + 工作状态（`FileMetricSourceList`）。 */
+export interface FileMetricSourcesView {
+  agentId: string;
+  allowedSourceRoots: string[];
+  /** `ApplicationMetrics` 工作状态：`none` / `active` / `revoked`。 */
+  workStatus: string;
+  sources: FileMetricSourceView[];
+}
+
+function normalizeFileMetricSource(value: unknown): FileMetricSourceView {
+  const record = requiredRecord(value, "fileMetricSource");
+  const timestamp = record.timestamp_field ?? record.timestampField;
+  return {
+    sourceId: requiredString(record.source_id ?? record.sourceId, "fileMetricSource.source_id"),
+    path: requiredString(record.path, "fileMetricSource.path"),
+    interval: requiredString(record.interval, "fileMetricSource.interval"),
+    format:
+      typeof record.format === "string" ? record.format : "jsonl",
+    nameField:
+      typeof (record.name_field ?? record.nameField) === "string"
+        ? ((record.name_field ?? record.nameField) as string)
+        : "__name__",
+    valueField:
+      typeof (record.value_field ?? record.valueField) === "string"
+        ? ((record.value_field ?? record.valueField) as string)
+        : "values",
+    timestampField: typeof timestamp === "string" ? timestamp : null,
+    labelFields: optionalStringArray(
+      record,
+      ["label_fields", "labelFields"],
+      "fileMetricSource.labelFields",
+    ),
+    startupPosition:
+      typeof (record.startup_position ?? record.startupPosition) === "string"
+        ? ((record.startup_position ?? record.startupPosition) as string)
+        : "tail",
+  };
+}
+
+export function normalizeFileMetricSources(
+  payload: unknown,
+): FileMetricSourcesView {
+  const record = requiredRecord(payload, "fileMetricSources");
+  return {
+    agentId: requiredString(record.agent_id ?? record.agentId, "fileMetricSources.agent_id"),
+    allowedSourceRoots: optionalStringArray(
+      record,
+      ["allowed_source_roots", "allowedSourceRoots"],
+      "fileMetricSources.allowedSourceRoots",
+    ),
+    workStatus:
+      typeof (record.work_status ?? record.workStatus) === "string"
+        ? ((record.work_status ?? record.workStatus) as string)
+        : "none",
+    sources: requiredArray(record.sources, "fileMetricSources.sources").map(
+      normalizeFileMetricSource,
+    ),
+  };
+}
+
+function fileMetricSourcesPath(agentId: string, sourceId?: string): string {
+  const base = `/api/v1/admin/agents/${encodeURIComponent(agentId)}/file-metric-sources`;
+  return sourceId === undefined
+    ? base
+    : `${base}/${encodeURIComponent(sourceId)}`;
+}
+
+/** 读这台机器的指标文件来源 + 允许的 roots + 工作状态。 */
+export async function fetchFileMetricSources(
+  agentId: string,
+): Promise<FileMetricSourcesView> {
+  const payload = await requestJson<unknown>(fileMetricSourcesPath(agentId));
+  return normalizeFileMetricSources(payload);
+}
+
+/** 新增/覆盖一条来源（`source_id` 在路径上；返回同步后的整张表）。 */
+export async function putFileMetricSource(
+  agentId: string,
+  sourceId: string,
+  body: {
+    path: string;
+    interval: string;
+    format: string;
+    name_field: string;
+    value_field: string;
+    timestamp_field: string | null;
+    label_fields: string[];
+    startup_position: string;
+  },
+): Promise<FileMetricSourcesView> {
+  const payload = await requestJson<unknown>(
+    fileMetricSourcesPath(agentId, sourceId),
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+  return normalizeFileMetricSources(payload);
+}
+
+/** 删一条（最后一条删完，`ApplicationMetrics` 工作转 `revoked`）。 */
+export async function deleteFileMetricSource(
+  agentId: string,
+  sourceId: string,
+): Promise<FileMetricSourcesView> {
+  const payload = await requestJson<unknown>(
+    fileMetricSourcesPath(agentId, sourceId),
+    { method: "DELETE" },
+  );
+  return normalizeFileMetricSources(payload);
+}
+
 // ── 关键服务（实例 / 候选 / 预授权策略）─────────────────────────────────────
 //
 // 后端契约见 `wist-gateway` 的 `api/key_services.rs`。线上字段是 snake_case；
