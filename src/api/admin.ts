@@ -6378,6 +6378,7 @@ export interface BaselineStatusesView {
 }
 
 export interface BaselineStatusQuery {
+  agentId?: string;
   baselineId?: string;
   state?: string;
 }
@@ -6853,6 +6854,8 @@ export async function fetchBaselineStatuses(
   query: BaselineStatusQuery = {},
 ): Promise<BaselineStatusesView> {
   const params = new URLSearchParams();
+  const agentId = query.agentId?.trim();
+  if (agentId) params.set("agent_id", agentId);
   const baselineId = query.baselineId?.trim();
   if (baselineId) params.set("baseline_id", baselineId);
   const state = query.state?.trim();

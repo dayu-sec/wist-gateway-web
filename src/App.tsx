@@ -20,6 +20,7 @@ import { SubsystemAgentHostMetricsPage } from "./components/SubsystemAgentHostMe
 import { SubsystemAgentMetricsLabelsPage } from "./components/SubsystemAgentMetricsLabelsPage";
 import { SubsystemAgentHostPage } from "./components/SubsystemAgentHostPage";
 import { SubsystemPipelinePage } from "./components/SubsystemPipelinePage";
+import { SubsystemAgentBaselinePage } from "./components/SubsystemAgentBaselinePage";
 import { SubsystemAgentWorkPage } from "./components/SubsystemAgentWorkPage";
 import { SubsystemAgentLinkPage } from "./components/SubsystemAgentLinkPage";
 import { SubsystemAgentInvestigationsPage } from "./components/SubsystemAgentInvestigationsPage";
@@ -175,6 +176,10 @@ export function App() {
         <Route
           path="/agents/:agentId/link"
           element={<SubsystemAgentLinkPage />}
+        />
+        <Route
+          path="/agents/:agentId/baseline"
+          element={<SubsystemAgentBaselinePage />}
         />
         <Route
           path="/agents/:agentId/labels"

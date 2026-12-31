@@ -427,6 +427,14 @@ check(
   recorded[0].url === "/api/v1/admin/baselines/status",
   "无过滤条件时不应带查询串",
 );
+recorded = [];
+responder = () => Response.json(statusPayload());
+await fetchBaselineStatuses({ agentId: " agent-node-a " });
+check(
+  recorded[0].url ===
+    "/api/v1/admin/baselines/status?agent_id=agent-node-a",
+  `单机页按 agent_id 过滤的参数不对：${recorded[0].url}`,
+);
 const missingStatuses = statusPayload() as Record<string, unknown>;
 delete missingStatuses.statuses;
 check(

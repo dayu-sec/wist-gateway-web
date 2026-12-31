@@ -1,0 +1,27 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 100%;
+  gap: 16px;
+  padding-bottom: 56px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: calc(100% - var(--page-pad-x) * 2);
+  max-width: calc(var(--content-max) - var(--page-pad-x) * 2);
+  margin: 0 auto;
+}
+
+.errorBanner {
+  padding: 10px 13px;
+  border: 1px solid var(--crit-border);
+  border-radius: var(--radius);
+  background: var(--crit-soft);
+  color: var(--crit);
+  font-size: 13px;
+  font-weight: 600;
+}

@@ -2016,12 +2016,13 @@ export function useBaselines() {
 
 /** Agent 上报的基线状态（管理面视图；15 秒自动刷新）。 */
 export function useBaselineStatuses(
-  query: { baselineId?: string; state?: string } = {},
+  query: { agentId?: string; baselineId?: string; state?: string } = {},
 ) {
   const enabled = useKnowledgeQueryEnabled();
   return useQuery({
     queryKey: [
       "baseline-statuses",
+      query.agentId?.trim() ?? "",
       query.baselineId?.trim() ?? "",
       query.state?.trim() ?? "",
     ],

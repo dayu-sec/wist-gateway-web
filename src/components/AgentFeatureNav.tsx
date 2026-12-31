@@ -19,6 +19,7 @@ export type AgentFeatureKey =
   | "work"
   | "log-sources"
   | "key-services"
+  | "baseline"
   | "labels"
   | "investigations"
   | "response";
@@ -33,6 +34,8 @@ function features(): { key: AgentFeatureKey; label: string }[] {
     // 关键服务紧跟主机指标：它回答「这台机器在跑什么」，是主机画像的第一层，
     // 也是「该采什么」的上游事实。
     { key: "key-services", label: t("关键服务", "Key services") },
+    // 基线紧跟在主机画像之后：它回答「这台机器应该收敛到什么安全终态」。
+    { key: "baseline", label: t("基线", "Baseline") },
     { key: "work", label: t("授权", "Authorization") },
     // 采集目录紧跟授权后面：它是「这台机器额外采什么」的配置面，
     // 与工作清单（平台派了什么）是同一件事的两个人手。
