@@ -6349,6 +6349,39 @@ export interface BaselinePackageView {
   baselines: BaselineEntryView[];
 }
 
+export interface BaselineStepView {
+  result: string;
+  reason: string | null;
+  detail: string | null;
+}
+
+export interface BaselineStatusView {
+  agentId: string;
+  baselineId: string;
+  version: string;
+  state: string;
+  reason: string | null;
+  steps: Record<string, BaselineStepView>;
+  observed: Record<string, unknown>;
+  toolVersion: string | null;
+  appliedAt: string | null;
+  observedAt: string | null;
+  backupRef: string | null;
+  updatedAt: string;
+  stale: boolean;
+}
+
+export interface BaselineStatusesView {
+  statuses: BaselineStatusView[];
+  staleAfterSeconds: number;
+  returnedAt: string;
+}
+
+export interface BaselineStatusQuery {
+  baselineId?: string;
+  state?: string;
+}
+
 export interface RecordBaselinePackageCommand {
   source: string;
   sha256: string;
@@ -6363,6 +6396,118 @@ export interface RecordBaselinePackageCommand {
 export interface ActivateBaselinePackageCommand {
   reason?: "activate" | "rollback";
   requestedBy?: string;
+}
+
+function optionalNullableStringField(
+  record: Record<string, unknown>,
+  key: string,
+  fieldName: string,
+): string | null {
+  if (!(key in record)) return null;
+  const value = record[key];
+  if (value === null || value === undefined) return null;
+  return requiredString(value, fieldName);
+}
+
+function normalizeBaselineStatus(
+  payload: unknown,
+  index: number,
+): BaselineStatusView {
+  const at = `baselineStatuses.statuses[${index}]`;
+  const record = requiredRecord(payload, at);
+  const stepsRecord = requiredRecord(
+    presentField(record, ["steps"], `${at}.steps`),
+    `${at}.steps`,
+  );
+  const steps: Record<string, BaselineStepView> = {};
+  for (const [name, rawStep] of Object.entries(stepsRecord)) {
+    const stepAt = `${at}.steps.${name}`;
+    const step = requiredRecord(rawStep, stepAt);
+    steps[name] = {
+      result: requiredString(
+        presentField(step, ["result"], `${stepAt}.result`),
+        `${stepAt}.result`,
+      ),
+      reason: optionalNullableStringField(step, "reason", `${stepAt}.reason`),
+      detail: optionalNullableStringField(step, "detail", `${stepAt}.detail`),
+    };
+  }
+  return {
+    agentId: requiredString(
+      presentField(record, ["agent_id", "agentId"], `${at}.agentId`),
+      `${at}.agentId`,
+    ),
+    baselineId: requiredString(
+      presentField(record, ["baseline_id", "baselineId"], `${at}.baselineId`),
+      `${at}.baselineId`,
+    ),
+    version: requiredString(
+      presentField(record, ["version"], `${at}.version`),
+      `${at}.version`,
+    ),
+    state: requiredString(
+      presentField(record, ["state"], `${at}.state`),
+      `${at}.state`,
+    ),
+    reason: nullableStringField(record, ["reason"], `${at}.reason`),
+    steps,
+    observed: requiredRecord(
+      presentField(record, ["observed"], `${at}.observed`),
+      `${at}.observed`,
+    ),
+    toolVersion: nullableStringField(
+      record,
+      ["tool_version", "toolVersion"],
+      `${at}.toolVersion`,
+    ),
+    appliedAt: nullableStringField(
+      record,
+      ["applied_at", "appliedAt"],
+      `${at}.appliedAt`,
+    ),
+    observedAt: nullableStringField(
+      record,
+      ["observed_at", "observedAt"],
+      `${at}.observedAt`,
+    ),
+    backupRef: nullableStringField(
+      record,
+      ["backup_ref", "backupRef"],
+      `${at}.backupRef`,
+    ),
+    updatedAt: requiredString(
+      presentField(record, ["updated_at", "updatedAt"], `${at}.updatedAt`),
+      `${at}.updatedAt`,
+    ),
+    stale: requiredBoolean(
+      presentField(record, ["stale"], `${at}.stale`),
+      `${at}.stale`,
+    ),
+  };
+}
+
+export function normalizeBaselineStatuses(
+  payload: unknown,
+): BaselineStatusesView {
+  const record = requiredRecord(payload, "baselineStatuses");
+  return {
+    statuses: requiredArray(
+      presentField(record, ["statuses"], "baselineStatuses.statuses"),
+      "baselineStatuses.statuses",
+    ).map(normalizeBaselineStatus),
+    staleAfterSeconds: requiredNumber(
+      presentField(
+        record,
+        ["stale_after_seconds", "staleAfterSeconds"],
+        "baselineStatuses.staleAfterSeconds",
+      ),
+      "baselineStatuses.staleAfterSeconds",
+    ),
+    returnedAt: requiredString(
+      presentField(record, ["returned_at", "returnedAt"], "baselineStatuses.returnedAt"),
+      "baselineStatuses.returnedAt",
+    ),
+  };
 }
 
 function normalizeBaselineArtifact(
@@ -6701,6 +6846,22 @@ export async function recordBaselineTrustAnchor(
     },
   );
   return normalizeBaselineTrustAnchor(payload);
+}
+
+/** Agent 上报的基线最新状态（可按 baseline_id / state 过滤）。 */
+export async function fetchBaselineStatuses(
+  query: BaselineStatusQuery = {},
+): Promise<BaselineStatusesView> {
+  const params = new URLSearchParams();
+  const baselineId = query.baselineId?.trim();
+  if (baselineId) params.set("baseline_id", baselineId);
+  const state = query.state?.trim();
+  if (state) params.set("state", state);
+  const suffix = params.toString() ? `?${params.toString()}` : "";
+  const payload = await requestJson<unknown>(
+    `/api/v1/admin/baselines/status${suffix}`,
+  );
+  return normalizeBaselineStatuses(payload);
 }
 
 /** 录入过的基线包（最近优先）。接口回的是裸数组。 */

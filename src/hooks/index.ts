@@ -73,6 +73,7 @@ import {
 
   fetchBaselinePackages,
   fetchBaselines,
+  fetchBaselineStatuses,
   fetchBaselineTrustAnchor,
   fetchKnowledge,
   fetchLightProbeRecords,
@@ -2010,6 +2011,24 @@ export function useBaselines() {
     queryFn: fetchBaselines,
     enabled,
     retry: knowledgeRetry,
+  });
+}
+
+/** Agent 上报的基线状态（管理面视图；15 秒自动刷新）。 */
+export function useBaselineStatuses(
+  query: { baselineId?: string; state?: string } = {},
+) {
+  const enabled = useKnowledgeQueryEnabled();
+  return useQuery({
+    queryKey: [
+      "baseline-statuses",
+      query.baselineId?.trim() ?? "",
+      query.state?.trim() ?? "",
+    ],
+    queryFn: () => fetchBaselineStatuses(query),
+    enabled,
+    retry: knowledgeRetry,
+    refetchInterval: enabled ? 15_000 : false,
   });
 }
 

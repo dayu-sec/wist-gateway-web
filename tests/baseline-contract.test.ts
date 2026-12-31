@@ -2,9 +2,11 @@ import {
   activateBaselinePackage,
   fetchBaselinePackages,
   fetchBaselines,
+  fetchBaselineStatuses,
   fetchBaselineTrustAnchor,
   normalizeBaselinePackage,
   normalizeBaselines,
+  normalizeBaselineStatuses,
   recordBaselinePackage,
   recordBaselineTrustAnchor,
   setAdminApiToken,
@@ -363,7 +365,76 @@ check(
   "未录入公钥时应返回 configured=false 且字段为 null",
 );
 
-// ── ⑥ 形状漂移必须显式失败（锁定本次回归）────────────────────────────────
+// ── ⑥ Agent 基线状态：`GET /api/v1/admin/baselines/status` ───────────────
+function statusPayload() {
+  return {
+    statuses: [
+      {
+        agent_id: "agent-node-a",
+        baseline_id: "linux.audit",
+        version: "2026.12.1",
+        state: "drifted",
+        reason: null,
+        steps: {
+          install: { result: "skipped", reason: null, detail: "auditd already installed" },
+          configure: { result: "ok", reason: null, detail: null },
+          enable: { result: "failed", reason: "rules_load_failed", detail: "augenrules failed" },
+        },
+        observed: { managed_sha256: SHA, service: "inactive", enabled: "0" },
+        tool_version: "3.1.1",
+        applied_at: "2026-12-30T00:00:00Z",
+        observed_at: "2026-12-30T00:00:05Z",
+        backup_ref: null,
+        updated_at: "2026-12-30T00:00:06Z",
+        stale: false,
+      },
+    ],
+    stale_after_seconds: 900,
+    returned_at: "2026-12-30T00:00:07Z",
+  };
+}
+
+responder = () => Response.json(statusPayload());
+recorded = [];
+const statusView = await fetchBaselineStatuses({
+  baselineId: " linux.audit ",
+  state: "drifted",
+});
+check(
+  recorded[0].url ===
+    "/api/v1/admin/baselines/status?baseline_id=linux.audit&state=drifted" &&
+    recorded[0].method === "GET",
+  `Agent 基线状态路径/过滤参数不对：${recorded[0].url}`,
+);
+check(
+  statusView.statuses.length === 1 &&
+    statusView.statuses[0]?.agentId === "agent-node-a" &&
+    statusView.statuses[0]?.baselineId === "linux.audit" &&
+    statusView.statuses[0]?.state === "drifted" &&
+    statusView.statuses[0]?.reason === null &&
+    statusView.statuses[0]?.steps.enable?.result === "failed" &&
+    statusView.statuses[0]?.steps.enable?.reason === "rules_load_failed" &&
+    statusView.statuses[0]?.steps.configure?.detail === null &&
+    statusView.statuses[0]?.observed.service === "inactive" &&
+    statusView.statuses[0]?.stale === false &&
+    statusView.staleAfterSeconds === 900,
+  "Agent 基线状态字段没有按契约归一化",
+);
+recorded = [];
+responder = () => Response.json(statusPayload());
+await fetchBaselineStatuses();
+check(
+  recorded[0].url === "/api/v1/admin/baselines/status",
+  "无过滤条件时不应带查询串",
+);
+const missingStatuses = statusPayload() as Record<string, unknown>;
+delete missingStatuses.statuses;
+check(
+  throws(() => normalizeBaselineStatuses(missingStatuses)),
+  "状态视图缺 statuses 必须报错，不得静默成空列表",
+);
+
+// ── ⑦ 形状漂移必须显式失败（锁定本次回归）────────────────────────────────
 const missingPath = packagePayload();
 delete (missingPath.baselines[0].artifacts[0] as Record<string, unknown>).path;
 check(

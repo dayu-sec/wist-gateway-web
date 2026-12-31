@@ -4,6 +4,7 @@ import {
   useActivateBaselinePackage,
   useBaselinePackages,
   useBaselines,
+  useBaselineStatuses,
   useBaselineTrustAnchor,
   useHubSession,
   useRecordBaselinePackage,
@@ -29,8 +30,104 @@ import {
   resolveSourceErrorMessage,
   type ResolveSource,
 } from "./agentPackageUi";
-import type { BaselineEntryView, BaselinePackageView } from "../api";
+import type {
+  BaselineEntryView,
+  BaselinePackageView,
+  BaselineStepView,
+} from "../api";
 import styles from "./SubsystemKnowledgePage.module.css";
+
+const BASELINE_STATE_OPTIONS = [
+  "in_sync",
+  "drifted",
+  "not_managed",
+  "not_installed",
+  "install_failed",
+  "install_partial",
+  "apply_failed",
+  "rollback_failed",
+  "pending_reboot",
+  "permission_denied",
+  "dependency_unsatisfied",
+  "unsupported_install",
+  "not_applicable",
+  "unavailable",
+] as const;
+
+function baselineStateLabel(state: string): string {
+  switch (state) {
+    case "in_sync":
+      return t("已同步", "In sync");
+    case "drifted":
+      return t("漂移", "Drifted");
+    case "not_managed":
+      return t("未受管", "Not managed");
+    case "not_installed":
+      return t("未安装", "Not installed");
+    case "install_failed":
+      return t("安装失败", "Install failed");
+    case "install_partial":
+      return t("安装不完整", "Install partial");
+    case "apply_failed":
+      return t("应用失败", "Apply failed");
+    case "rollback_failed":
+      return t("回滚失败", "Rollback failed");
+    case "pending_reboot":
+      return t("待重启", "Pending reboot");
+    case "permission_denied":
+      return t("权限不足", "Permission denied");
+    case "dependency_unsatisfied":
+      return t("依赖不满足", "Dependency unsatisfied");
+    case "unsupported_install":
+      return t("不支持安装", "Unsupported install");
+    case "not_applicable":
+      return t("不适用", "Not applicable");
+    case "unavailable":
+      return t("不可用", "Unavailable");
+    default:
+      return state;
+  }
+}
+
+function baselineStateBadgeClass(state: string): string {
+  const ok = state === "in_sync";
+  const bad =
+    state === "drifted" ||
+    state.endsWith("_failed") ||
+    state === "permission_denied" ||
+    state === "dependency_unsatisfied" ||
+    state === "unsupported_install" ||
+    state === "unavailable";
+  return ok
+    ? `${styles.badge} ${styles.badgeActive}`
+    : bad
+      ? `${styles.badge} ${styles.badgeGone}`
+      : `${styles.badge} ${styles.badgeStored}`;
+}
+
+function baselineStepSummary(steps: Record<string, BaselineStepView>): string {
+  const entries = Object.entries(steps);
+  if (entries.length === 0) return "—";
+  return entries
+    .map(
+      ([name, step]) =>
+        `${name}=${step.result}${step.reason ? `(${step.reason})` : ""}`,
+    )
+    .join(" · ");
+}
+
+function observedSummary(observed: Record<string, unknown>): string {
+  const entries = Object.entries(observed);
+  if (entries.length === 0) return "—";
+  const joined = entries
+    .map(([key, value]) => {
+      const text = typeof value === "string" ? value : JSON.stringify(value);
+      const short = text.length > 24 ? `${text.slice(0, 21)}…` : text;
+      return `${key}=${short}`;
+    })
+    .join(" · ");
+  return joined.length > 120 ? `${joined.slice(0, 117)}…` : joined;
+}
 
 interface PendingBaselineAction {
   kind: "activate" | "rollback";
@@ -81,6 +178,17 @@ export function SubsystemBaselinePanel() {
   const githubResolve = useResolveGitHubRelease();
   const cosResolve = useResolveCosPath();
   const hubResolve = useResolveHubRelease();
+  const [statusBaselineFilter, setStatusBaselineFilter] = useState("");
+  const [statusStateFilter, setStatusStateFilter] = useState("");
+  const statuses = useBaselineStatuses({
+    baselineId: statusBaselineFilter,
+    state: statusStateFilter,
+  });
+  const statusRows = statuses.data?.statuses ?? [];
+  const staleAfterMinutes = Math.max(
+    1,
+    Math.round((statuses.data?.staleAfterSeconds ?? 900) / 60),
+  );
 
   const [anchorPem, setAnchorPem] = useState("");
   const [anchorFormError, setAnchorFormError] = useState<string | null>(null);
@@ -1066,6 +1174,160 @@ export function SubsystemBaselinePanel() {
                           ? t("当前生效", "Active")
                           : t("设为生效", "Set active")}
                       </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </section>
+
+      {/* ⑤ Agent 基线状态：agentd 上报的最新状态 / 分步结果 / 漂移与失败 */}
+      <section className={styles.card} aria-labelledby="baseline-agent-status">
+        <header className={styles.cardHead}>
+          <h2 id="baseline-agent-status">
+            {t("Agent 基线状态", "Agent baseline status")}
+          </h2>
+          <p>
+            {t(
+              "agentd 上报的最新状态、分步结果与观测值；可按基线或状态过滤。",
+              "Latest status, step results and observations reported by agentd; filter by baseline or state.",
+            )}
+          </p>
+        </header>
+
+        <div className={styles.form}>
+          <div className={styles.recordFields}>
+            <label className={styles.field}>
+              <span>{t("按基线过滤", "Filter by baseline")}</span>
+              <input
+                type="text"
+                value={statusBaselineFilter}
+                onChange={(event) => setStatusBaselineFilter(event.target.value)}
+                placeholder="windows.sysmon / linux.audit"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+            <label className={styles.field}>
+              <span>{t("按状态过滤", "Filter by state")}</span>
+              <select
+                className={styles.resolveInput}
+                value={statusStateFilter}
+                onChange={(event) => setStatusStateFilter(event.target.value)}
+              >
+                <option value="">{t("全部状态", "All states")}</option>
+                {BASELINE_STATE_OPTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {baselineStateLabel(value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <span className={styles.actionHint}>
+            {t(
+              "每 15 秒自动刷新；超过 {minutes} 分钟未更新会标记为陈旧。",
+              "Refreshes every 15 seconds; rows not updated for over {minutes} minutes are marked stale.",
+              { minutes: staleAfterMinutes },
+            )}
+          </span>
+        </div>
+
+        {statuses.isLoading || statuses.isError ? (
+          <div className={styles.noticeBlock}>
+            {statuses.isLoading ? (
+              <div className={styles.notice} role="status">
+                {t("正在读取 Agent 基线状态…", "Loading agent baseline status…")}
+              </div>
+            ) : null}
+            {statuses.isError ? (
+              isRateLimitedError(statuses.error) ? (
+                <RateLimitNotice error={statuses.error} />
+              ) : (
+                <div className={styles.noticeDanger} role="alert">
+                  {knowledgeLoadErrorMessage(statuses.error)}
+                </div>
+              )
+            ) : null}
+          </div>
+        ) : null}
+
+        {!statuses.isLoading && !statuses.isError && statusRows.length === 0 ? (
+          <div className={styles.empty}>
+            <strong>
+              {t(
+                "尚无 Agent 上报基线状态",
+                "No agent has reported baseline status yet",
+              )}
+            </strong>
+            <span>
+              {t(
+                "激活基线后，agentd 会轮询并上报分步结果；当前过滤条件下没有记录。",
+                "After a baseline is active, agentd polls and reports step results; there are no records under the current filters.",
+              )}
+            </span>
+          </div>
+        ) : null}
+
+        {statusRows.length > 0 ? (
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>{t("Agent", "Agent")}</th>
+                  <th>{t("基线 / 版本", "Baseline / version")}</th>
+                  <th>{t("状态", "State")}</th>
+                  <th>{t("分步结果", "Steps")}</th>
+                  <th>{t("观测值", "Observed")}</th>
+                  <th>{t("更新时间", "Updated")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {statusRows.map((row) => (
+                  <tr key={`${row.agentId}:${row.baselineId}`}>
+                    <td>
+                      <span className={styles.versionLabel}>{row.agentId}</span>
+                    </td>
+                    <td>
+                      <div className={styles.tdVersion}>
+                        <span className={styles.versionLabel}>
+                          {row.baselineId}
+                        </span>
+                        <span className={styles.versionMeta}>
+                          {row.version || "—"}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className={baselineStateBadgeClass(row.state)}>
+                        {baselineStateLabel(row.state)}
+                      </span>
+                      {row.reason ? (
+                        <span className={styles.versionMeta}>
+                          {" "}
+                          {row.reason}
+                        </span>
+                      ) : null}
+                      {row.stale ? (
+                        <span className={`${styles.badge} ${styles.badgeGone}`}>
+                          {" "}
+                          {t("陈旧", "Stale")}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className={styles.tdMuted}>
+                      {baselineStepSummary(row.steps)}
+                    </td>
+                    <td
+                      className={styles.tdMuted}
+                      title={JSON.stringify(row.observed, null, 2)}
+                    >
+                      {observedSummary(row.observed)}
+                    </td>
+                    <td className={styles.tdMuted}>
+                      {timestampText(row.updatedAt)}
                     </td>
                   </tr>
                 ))}
