@@ -12,7 +12,10 @@ import {
 } from "../hooks";
 import { dateLocale, t } from "../i18n";
 import { RateLimitNotice } from "./RateLimitNotice";
-import { summarizeFactRefreshRequest } from "./discoverySnapshotRefresh";
+import {
+  factRefreshTargetIds,
+  summarizeFactRefreshRequest,
+} from "./discoverySnapshotRefresh";
 import {
   SNAPSHOT_INTERVAL_PRESETS,
   formatSnapshotInterval,
@@ -75,6 +78,12 @@ function apiErrorMessage(error: unknown, fallback: string): string {
       );
     }
     if (error.status === 404) {
+      if (error.code === "agent_not_found") {
+        return t(
+          "Agent 未注册或已删除（agent_not_found）：这条可能只是历史设置行，已跳过触发。",
+          "Agent is not registered or was deleted (agent_not_found): this row may be a stale settings row; the refresh was skipped.",
+        );
+      }
       return t(
         "网关没有这个接口（HTTP 404）：正在运行的 gateway 很可能是旧构建，请重新构建并重启网关后重试。",
         "The gateway has no such endpoint (HTTP 404): the running gateway is probably an old build — rebuild and restart the gateway, then retry.",
@@ -124,10 +133,11 @@ export function SubsystemDiscoverySnapshotSection() {
     text: string;
   } | null>(null);
   const agents = view?.agents ?? [];
+  const refreshTargets = factRefreshTargetIds(agents);
   const refreshPending = requestFactRefresh.isPending;
 
   function triggerFactRefresh() {
-    const agentIds = agents.map((row) => row.agentId);
+    const agentIds = refreshTargets;
     if (agentIds.length === 0 || refreshPending) return;
     setRefreshNotice(null);
     requestFactRefresh.mutate(agentIds, {
@@ -217,17 +227,17 @@ export function SubsystemDiscoverySnapshotSection() {
               type="button"
               className={styles.primaryButton}
               onClick={triggerFactRefresh}
-              disabled={agents.length === 0 || refreshPending}
+              disabled={refreshTargets.length === 0 || refreshPending}
               title={t(
-                "向列表里的全部 Agent 下发 refresh_facts：强制重采并立即上送一帧发现快照。",
-                "Queues refresh_facts for every listed Agent: force re-collect and send a discovery snapshot immediately.",
+                "向仍在注册表里的 Agent 下发 refresh_facts：强制重采并立即上送一帧发现快照（未注册的历史设置行会跳过）。",
+                "Queues refresh_facts for registered Agents: force re-collect and send a discovery snapshot immediately (stale unregistered settings rows are skipped).",
               )}
             >
               {refreshPending
                 ? t("正在触发…", "Triggering…")
-                : agents.length > 0
+                : refreshTargets.length > 0
                   ? t("立即触发（{n} 台）", "Trigger now ({n} hosts)", {
-                      n: agents.length,
+                      n: refreshTargets.length,
                     })
                   : t("立即触发", "Trigger now")}
             </button>
@@ -769,6 +779,14 @@ function AgentSnapshotPanel({ view }: { view: DiscoverySnapshotView }) {
                     >
                       <td className={styles.agentCell}>
                         <span className={styles.agentId}>{row.agentId}</span>
+                        {!row.registered ? (
+                          <span className={styles.valueMeta}>
+                            {t(
+                              "未注册（仅历史设置行）",
+                              "Not registered (stale settings row)",
+                            )}
+                          </span>
+                        ) : null}
                       </td>
                       <td>
                         {row.overrideSetting ? (

@@ -2007,6 +2007,11 @@ export interface DiscoverySnapshotApplied {
 /** 表里的一台机器：单机覆盖（可为空）+ 实际生效值（可为空）。 */
 export interface DiscoverySnapshotAgentRow {
   agentId: string;
+  /**
+   * 是否仍在网关 `agents` 注册表里。`false` = 只剩设置行的历史 agent_id，
+   * 不能下发 `refresh_facts`（会 404 `agent_not_found`）。
+   */
+  registered: boolean;
   /** `null` = 没有单机覆盖，继承全局（全局也没有则用本机配置）。 */
   overrideSetting: DiscoverySnapshotSetting | null;
   /** `null` = 这台还没回传过生效值（旧 agentd / 未入网 / 还没拉取）。 */
@@ -2087,6 +2092,11 @@ function normalizeDiscoverySnapshotAgentRow(
   const applied = presentField(record, ["applied"], `${at}.applied`);
   return {
     agentId: requiredString(record.agent_id ?? record.agentId, `${at}.agentId`),
+    // 旧网关没有这个字段：缺省按 true（仍尝试触发，404 文案会说明未注册）。
+    registered:
+      record.registered === undefined
+        ? true
+        : requiredBoolean(record.registered, `${at}.registered`),
     overrideSetting:
       overrideSetting === null
         ? null

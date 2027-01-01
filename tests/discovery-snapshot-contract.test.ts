@@ -14,7 +14,10 @@ import {
   snapshotDraftState,
   snapshotPresetOf,
 } from "../src/components/discoverySnapshotForm";
-import { summarizeFactRefreshRequest } from "../src/components/discoverySnapshotRefresh";
+import {
+  factRefreshTargetIds,
+  summarizeFactRefreshRequest,
+} from "../src/components/discoverySnapshotRefresh";
 
 // 契约测试：管理面「原文快照上送（DSNAP）」读写。
 //
@@ -504,6 +507,34 @@ const empty = summarizeFactRefreshRequest([]);
 assert(
   empty.total === 0 && empty.queued === 0 && empty.failed.length === 0,
   "空批次不能产生负数或假失败",
+);
+
+// 旧网关没有 registered 字段：缺省 true（保留原有触发行为）；显式 false 要跳过。
+const legacyView = normalizeDiscoverySnapshot({
+  global: null,
+  agents: [
+    { agent_id: "legacy-a", override_setting: null, applied: null },
+    {
+      agent_id: "ghost",
+      registered: false,
+      override_setting: null,
+      applied: null,
+    },
+  ],
+  min_interval_seconds: 60,
+  generated_at: "2026-10-26T05:00:00+00:00",
+});
+assert(
+  legacyView.agents[0].registered === true,
+  "缺省 registered 按 true 兼容旧网关",
+);
+assert(
+  legacyView.agents[1].registered === false,
+  "显式 registered=false 要解析出来",
+);
+assert(
+  factRefreshTargetIds(legacyView.agents).join(",") === "legacy-a",
+  "批量触发只选仍在注册表里的 Agent",
 );
 
 console.log("discovery snapshot contract test passed");

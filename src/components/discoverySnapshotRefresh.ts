@@ -12,6 +12,18 @@ export interface FactRefreshRequestEntry {
   error?: unknown;
 }
 
+export interface FactRefreshTargetRow {
+  agentId: string;
+  registered: boolean;
+}
+
+/** 只触发仍在网关注册表里的 Agent；历史设置行（registered=false）跳过。 */
+export function factRefreshTargetIds(
+  rows: readonly FactRefreshTargetRow[],
+): string[] {
+  return rows.filter((row) => row.registered).map((row) => row.agentId);
+}
+
 export interface FactRefreshRequestFailed {
   agentId: string;
   error: unknown;
