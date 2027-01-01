@@ -136,6 +136,23 @@ export function snapshotDivergence(
   );
 }
 
+/**
+ * 这一行是否该标「待应用」（按机器生效情况表里唯一的判定入口）。
+ *
+ * 未注册的 Agent 不算：网关视图会一并列出「`agents` 表里已经没了、但设置行/生效行还在」
+ * 的历史 agent_id（方便清掉删不掉的旧覆盖），这些行没有活着的 agentd 去轮询，
+ * `applied.source` 永远是最后一次上报的 `local_config`，永远不会收敛 —— 把它们算成分叉
+ * 只会长期误报「还没跟上配置」，而我们又没法让它们生效。
+ */
+export function snapshotRowDivergence(
+  registered: boolean,
+  expected: DiscoverySnapshotSetting | null,
+  applied: DiscoverySnapshotApplied | null,
+): boolean {
+  if (!registered) return false;
+  return snapshotDivergence(expected, applied);
+}
+
 /** `applied.source` 的人读文案；认不出的来源原样显示，不编一个。 */
 export function snapshotSourceLabel(source: string): string {
   if (source === "control_plane") return t("控制面下发", "Control plane");

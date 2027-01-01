@@ -19,12 +19,12 @@ import {
 import {
   SNAPSHOT_INTERVAL_PRESETS,
   formatSnapshotInterval,
-  snapshotDivergence,
   snapshotDraftFrom,
   snapshotDraftInterval,
   snapshotDraftState,
   snapshotExpectedSetting,
   snapshotPresetOf,
+  snapshotRowDivergence,
   snapshotSourceLabel,
   type SnapshotDraft,
 } from "./discoverySnapshotForm";
@@ -566,9 +566,11 @@ function AgentSnapshotPanel({ view }: { view: DiscoverySnapshotView }) {
     draft: SnapshotDraft;
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // 只用于提示条计数：逐行是否分叉仍由渲染时的 snapshotDivergence 判定。
+  // 只用于提示条计数：逐行是否分叉仍由渲染时的 snapshotRowDivergence 判定。
+  // 未注册的历史行不算（它们没有 agentd 会去拉取，永远不会收敛）。
   const divergentRows = view.agents.filter((row) =>
-    snapshotDivergence(
+    snapshotRowDivergence(
+      row.registered,
       snapshotExpectedSetting(view.global, row.overrideSetting),
       row.applied,
     ),
@@ -736,7 +738,11 @@ function AgentSnapshotPanel({ view }: { view: DiscoverySnapshotView }) {
                   view.global,
                   row.overrideSetting,
                 );
-                const divergent = snapshotDivergence(expected, row.applied);
+                const divergent = snapshotRowDivergence(
+                  row.registered,
+                  expected,
+                  row.applied,
+                );
                 const base = snapshotDraftFrom(
                   row.overrideSetting ?? view.global,
                 );
@@ -832,6 +838,13 @@ function AgentSnapshotPanel({ view }: { view: DiscoverySnapshotView }) {
                                   "配置要求：{summary}",
                                   "Configured: {summary}",
                                   { summary: settingSummary(expected) },
+                                )}
+                              </span>
+                            ) : !row.registered ? (
+                              <span className={styles.valueMeta}>
+                                {t(
+                                  "未注册，控制面不再下发（这是最后一次上报值）",
+                                  "Not registered — control plane no longer pushes (last reported value)",
                                 )}
                               </span>
                             ) : null}

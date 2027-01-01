@@ -13,6 +13,7 @@ import {
   snapshotDraftFrom,
   snapshotDraftState,
   snapshotPresetOf,
+  snapshotRowDivergence,
 } from "../src/components/discoverySnapshotForm";
 import {
   factRefreshTargetIds,
@@ -410,6 +411,30 @@ assert(
 assert(
   snapshotDivergence(null, applied()) === false,
   "控制面没有任何设置时没有可比对象，不能报分叉",
+);
+
+// 未注册（仅历史设置行）：`agents` 表里已经没了 → 没有 agentd 会去拉取，applied 永远停在
+// 最后一次上报的 local_config。这种行不能报「待应用」、也不能计进「还没跟上配置」。
+assert(
+  snapshotRowDivergence(
+    false,
+    expected,
+    applied({ source: "local_config" }),
+  ) === false,
+  "未注册行（仅历史设置行）不能报分叉/待应用",
+);
+assert(
+  snapshotRowDivergence(false, expected, null) === false,
+  "未注册行且没回传时也不能报分叉",
+);
+assert(
+  snapshotRowDivergence(true, expected, applied({ source: "local_config" })) ===
+    true,
+  "已注册但还在用本机配置，仍必须报分叉",
+);
+assert(
+  snapshotRowDivergence(true, expected, applied()) === false,
+  "已注册且一致时不报分叉",
 );
 
 // ── ⑨ 周期预设 / 表单判定 ──────────────────────────────────────────────────
