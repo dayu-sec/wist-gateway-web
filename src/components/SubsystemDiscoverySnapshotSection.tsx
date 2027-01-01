@@ -6,11 +6,13 @@ import {
   useClearAgentDiscoverySnapshot,
   useClearDiscoverySnapshotGlobal,
   useDiscoverySnapshot,
+  useRequestAgentFactRefresh,
   useSetAgentDiscoverySnapshot,
   useSetDiscoverySnapshotGlobal,
 } from "../hooks";
 import { dateLocale, t } from "../i18n";
 import { RateLimitNotice } from "./RateLimitNotice";
+import { summarizeFactRefreshRequest } from "./discoverySnapshotRefresh";
 import {
   SNAPSHOT_INTERVAL_PRESETS,
   formatSnapshotInterval,
@@ -116,31 +118,121 @@ function saveErrorMessage(error: unknown): string {
 export function SubsystemDiscoverySnapshotSection() {
   const snapshot = useDiscoverySnapshot();
   const view = snapshot.data;
+  const requestFactRefresh = useRequestAgentFactRefresh();
+  const [refreshNotice, setRefreshNotice] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const agents = view?.agents ?? [];
+  const refreshPending = requestFactRefresh.isPending;
+
+  function triggerFactRefresh() {
+    const agentIds = agents.map((row) => row.agentId);
+    if (agentIds.length === 0 || refreshPending) return;
+    setRefreshNotice(null);
+    requestFactRefresh.mutate(agentIds, {
+      onSuccess: (results) => {
+        const summary = summarizeFactRefreshRequest(results);
+        if (summary.failed.length === 0) {
+          setRefreshNotice({
+            tone: "ok",
+            text: t(
+              "已向 {n} 台 Agent 下发重采命令（refresh_facts）：下一个心跳认领后重采，并立即上送一帧发现快照。",
+              "Queued refresh_facts for {n} host(s): each host claims it on the next heartbeat, re-collects, and sends a discovery snapshot immediately.",
+              { n: summary.queued },
+            ),
+          });
+          return;
+        }
+        const reasons = summary.failed
+          .slice(0, 3)
+          .map((entry) =>
+            t("{agent}: {reason}", "{agent}: {reason}", {
+              agent: entry.agentId,
+              reason: apiErrorMessage(
+                entry.error,
+                t("发起失败", "Request failed"),
+              ),
+            }),
+          )
+          .join(t("；", "; "));
+        const more =
+          summary.failed.length > 3
+            ? t(" 等 {n} 台", " and {n} more", {
+                n: summary.failed.length - 3,
+              })
+            : "";
+        setRefreshNotice({
+          tone: "error",
+          text: t(
+            "已向 {ok} 台下发；{fail} 台发起失败：{reasons}{more}",
+            "Queued for {ok} host(s); {fail} failed: {reasons}{more}",
+            {
+              ok: summary.queued,
+              fail: summary.failed.length,
+              reasons,
+              more,
+            },
+          ),
+        });
+      },
+      onError: (error) => {
+        setRefreshNotice({
+          tone: "error",
+          text: apiErrorMessage(
+            error,
+            t("发起重采失败。", "Failed to request a refresh."),
+          ),
+        });
+      },
+    });
+  }
 
   return (
-    <section
-      className={styles.card}
-      aria-labelledby="discovery-snapshot-card"
-    >
+    <section className={styles.card} aria-labelledby="discovery-snapshot-card">
       <header className={styles.cardHead}>
-        <div className={styles.cardTitleRow}>
-          <h2 id="discovery-snapshot-card">
-            {t("发现快照", "Discovery snapshot")}
-          </h2>
-          <span className={styles.cardChip}>{t("可改", "Editable")}</span>
+        <div className={styles.cardHeadRow}>
+          <div className={styles.cardHeadCopy}>
+            <div className={styles.cardTitleRow}>
+              <h2 id="discovery-snapshot-card">
+                {t("发现快照", "Discovery snapshot")}
+              </h2>
+              <span className={styles.cardChip}>{t("可改", "Editable")}</span>
+            </div>
+            <p className={styles.cardNote}>
+              {t(
+                "资产清单（进程 / 端口 / 容器）只写在发现快照里，快照送到中心资产目录（atlas）。这里控制它的上送周期。",
+                "The asset inventory (processes / ports / containers) only exists in discovery snapshots, which are sent to the central asset catalog (atlas). This controls how often they are sent.",
+              )}
+            </p>
+            <p className={styles.priorityNote}>
+              {t(
+                "优先级：单机覆盖 > 全局设置 > Agent 本机配置。两层都没设置时，机器按自己的 toml 跑。",
+                "Priority: per-agent override > global setting > the agent's own config. When neither layer is set, each host keeps running on its own toml.",
+              )}
+            </p>
+          </div>
+          <div className={styles.cardHeadActions}>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={triggerFactRefresh}
+              disabled={agents.length === 0 || refreshPending}
+              title={t(
+                "向列表里的全部 Agent 下发 refresh_facts：强制重采并立即上送一帧发现快照。",
+                "Queues refresh_facts for every listed Agent: force re-collect and send a discovery snapshot immediately.",
+              )}
+            >
+              {refreshPending
+                ? t("正在触发…", "Triggering…")
+                : agents.length > 0
+                  ? t("立即触发（{n} 台）", "Trigger now ({n} hosts)", {
+                      n: agents.length,
+                    })
+                  : t("立即触发", "Trigger now")}
+            </button>
+          </div>
         </div>
-        <p className={styles.cardNote}>
-          {t(
-            "资产清单（进程 / 端口 / 容器）只写在发现快照里，快照送到中心资产目录（atlas）。这里控制它的上送周期。",
-            "The asset inventory (processes / ports / containers) only exists in discovery snapshots, which are sent to the central asset catalog (atlas). This controls how often they are sent.",
-          )}
-        </p>
-        <p className={styles.priorityNote}>
-          {t(
-            "优先级：单机覆盖 > 全局设置 > Agent 本机配置。两层都没设置时，机器按自己的 toml 跑。",
-            "Priority: per-agent override > global setting > the agent's own config. When neither layer is set, each host keeps running on its own toml.",
-          )}
-        </p>
       </header>
 
       {snapshot.isLoading ? (
@@ -165,6 +257,18 @@ export function SubsystemDiscoverySnapshotSection() {
 
       {view ? (
         <div className={styles.body}>
+          {refreshNotice ? (
+            <div
+              className={
+                refreshNotice.tone === "ok"
+                  ? styles.formNotice
+                  : styles.errorBanner
+              }
+              role={refreshNotice.tone === "ok" ? "status" : "alert"}
+            >
+              {refreshNotice.text}
+            </div>
+          ) : null}
           <GlobalSnapshotPanel view={view} />
           <AgentSnapshotPanel view={view} />
         </div>

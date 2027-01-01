@@ -14,6 +14,7 @@ import {
   snapshotDraftState,
   snapshotPresetOf,
 } from "../src/components/discoverySnapshotForm";
+import { summarizeFactRefreshRequest } from "../src/components/discoverySnapshotRefresh";
 
 // 契约测试：管理面「原文快照上送（DSNAP）」读写。
 //
@@ -146,9 +147,7 @@ assert(
 // ── ② 全局未设置：global 是 null，agents 仍要能列出来 ─────────────────────────
 const unsetGlobal = normalizeDiscoverySnapshot({
   global: null,
-  agents: [
-    { agent_id: "agent-host-3", override_setting: null, applied: null },
-  ],
+  agents: [{ agent_id: "agent-host-3", override_setting: null, applied: null }],
   min_interval_seconds: 60,
   generated_at: "2026-10-26T06:03:00+00:00",
 });
@@ -168,7 +167,10 @@ assert(
   globalWrite.url === "/api/v1/admin/discovery/snapshot",
   `POST 全局路径不对：${globalWrite.url}`,
 );
-assert(globalWrite.method === "POST", `POST 全局必须用 POST，实际 ${globalWrite.method}`);
+assert(
+  globalWrite.method === "POST",
+  `POST 全局必须用 POST，实际 ${globalWrite.method}`,
+);
 const globalBody = JSON.parse(globalWrite.body) as Record<string, unknown>;
 assert(
   globalBody.enabled === true &&
@@ -192,10 +194,7 @@ assert(
 recorded = [];
 await setDiscoverySnapshotGlobal({ enabled: false, intervalSeconds: 60 });
 const minimalBody = JSON.parse(recorded[0].body) as Record<string, unknown>;
-assert(
-  !("requested_by" in minimalBody),
-  "省略 requestedBy 时不能发送空键",
-);
+assert(!("requested_by" in minimalBody), "省略 requestedBy 时不能发送空键");
 
 // ── ④ POST 单机：agent_id 进路径（并做 URL 编码）─────────────────────────────
 recorded = [];
@@ -307,7 +306,10 @@ const driftCases: Array<[string, Record<string, unknown>]> = [
       agents: [{ agent_id: "a", override_setting: null }],
     },
   ],
-  ["缺少 min_interval_seconds", { ...validPayload, min_interval_seconds: undefined }],
+  [
+    "缺少 min_interval_seconds",
+    { ...validPayload, min_interval_seconds: undefined },
+  ],
   ["缺少 generated_at", { ...validPayload, generated_at: undefined }],
   [
     "interval_seconds 是字符串",
@@ -419,7 +421,12 @@ assert(!untouched.dirty, "没改动不该算 dirty");
 assert(!untouched.canSubmit, "没改动必须不能提交");
 assert(untouched.validationError === null, "合法值不该报校验错");
 
-const changed = snapshotDraftState(base, { ...base, interval: "300" }, 60, false);
+const changed = snapshotDraftState(
+  base,
+  { ...base, interval: "300" },
+  60,
+  false,
+);
 assert(changed.dirty && changed.canSubmit, "改了合法周期应可提交");
 
 const tooShort = snapshotDraftState(
@@ -455,7 +462,13 @@ assert(
 
 // 全局从未设置过时，草稿等于初值也必须可保存 —— 否则无法落一条
 // 「全局关闭 + 默认周期」的设置（它恰好等于空表单的初值）。
-const createGlobal = snapshotDraftState(unsetDraft, unsetDraft, 60, false, false);
+const createGlobal = snapshotDraftState(
+  unsetDraft,
+  unsetDraft,
+  60,
+  false,
+  false,
+);
 assert(
   createGlobal.dirty && createGlobal.canSubmit,
   "服务端没有全局值时，应当允许直接保存表单里的值",
@@ -463,5 +476,34 @@ assert(
 // 服务端已有值时仍然要求真改动（避免空写一次 updated_at）。
 const noopSave = snapshotDraftState(unsetDraft, unsetDraft, 60, false, true);
 assert(!noopSave.canSubmit, "服务端已有相同值时不能空写");
+
+// ── 批量触发 refresh_facts 的结果汇总 ──────────────────────────────────────
+const allOk = summarizeFactRefreshRequest([
+  { agentId: "agent-a", ok: true },
+  { agentId: "agent-b", ok: true },
+]);
+assert(
+  allOk.total === 2 && allOk.queued === 2 && allOk.failed.length === 0,
+  "全部成功时应全部计入 queued",
+);
+const mixedError = new Error("boom");
+const mixed = summarizeFactRefreshRequest([
+  { agentId: "agent-a", ok: true },
+  { agentId: "agent-b", ok: false, error: mixedError },
+  { agentId: "agent-c", ok: true },
+]);
+assert(
+  mixed.total === 3 && mixed.queued === 2 && mixed.failed.length === 1,
+  "部分失败要分开计数",
+);
+assert(
+  mixed.failed[0].agentId === "agent-b" && mixed.failed[0].error === mixedError,
+  "失败项要保留 agent 与原始错误",
+);
+const empty = summarizeFactRefreshRequest([]);
+assert(
+  empty.total === 0 && empty.queued === 0 && empty.failed.length === 0,
+  "空批次不能产生负数或假失败",
+);
 
 console.log("discovery snapshot contract test passed");

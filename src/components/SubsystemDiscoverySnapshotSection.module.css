@@ -19,6 +19,24 @@
   background: var(--surface-2);
 }
 
+.cardHeadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.cardHeadCopy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.cardHeadActions {
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+
 .cardTitleRow {
   display: flex;
   flex-wrap: wrap;
