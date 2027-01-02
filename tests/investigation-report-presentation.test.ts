@@ -29,7 +29,7 @@ function assert(condition: unknown, message: string): void {
 const modern = [
   "结论：全部 3 个目标均超时，且 agentd 自身验证端口也被挡：更像主机级入向路径不通（防火墙/安全组/路由），而不是单个服务未启动。",
   "观测：灯塔 internal-DAYU01（kind=internal, mode=existing_listener）probe_id=prb_1",
-  "目标：3 个 → 可达 0 / 超时 3 / 拒绝 0 / 其它 0；观测源 IP 10.158.0.10（出口归属 direct_interface）；路径绑定 timeout（验证端口 8443）；窗口 t0 .. t1",
+  "目标：3 个 → 可访问 0 / 超时 3 / 拒绝 0 / 其它 0；观测源 IP 10.158.0.10（出口归属 direct_interface）；路径绑定 timeout（验证端口 8443）；窗口 t0 .. t1",
   "本机侧判断：超时目标 22,2379,2380 均在本次本机 LISTEN 快照中（快照时服务在监听，非端口未监听）",
   "声明：网络暴露等级 L2（dev，网关声明）；威胁等级 low",
 ].join("\n");
@@ -82,7 +82,7 @@ const legacyRows = [22, 2379, 2380].map((port) => ({
 const headline = legacyReachabilityHeadline({
   id: "exposure.reachability",
   status: "ok",
-  title: "外部可达性实测已记录",
+  title: "外部可访问性实测已记录",
   detail: legacy,
   rows: legacyRows,
 });
@@ -94,7 +94,7 @@ assert(
   legacyReachabilityHeadline({
     id: "exposure.reachability",
     status: "ok",
-    title: "外部可达性实测：3 个目标均超时",
+    title: "外部可访问性实测：3 个目标均超时",
     detail: modern,
     rows: legacyRows,
   }) === null,
@@ -139,7 +139,7 @@ assert(findingStatusLabel("ok", false) === "已记录", "证据型 ok 不是正�
 assert(findingStatusLabel("ok", true) === "正常", "判定型 ok 是正常");
 assert(findingStatusLabel("unknown", false) === "未知", "unknown 不原样显示");
 assert(evidenceOutcomeLabel("timeout") === "超时", "timeout 要翻译");
-assert(evidenceOutcomeLabel("reachable") === "可达", "reachable 要翻译");
+assert(evidenceOutcomeLabel("reachable") === "可访问", "reachable 要翻译");
 assert(evidenceOutcomeLabel("tcp / uid 0") === null, "普通值不能被当成枚举");
 
 // ④ 证据备注：机器串拆成字段，普通说明保持原样。
@@ -215,7 +215,7 @@ assert(
 );
 assert(parseEvidenceNote("a=1; bad key=2") === null, "非法 key 不能硬拆");
 
-// ④b 外部地址可达性（v3）note token 的中文标签与值翻译。
+// ④b 外部地址可访问性（v3）note token 的中文标签与值翻译。
 const externalNote = parseEvidenceNote(
   "external_ip=203.0.113.10; external_port=443; external_kind=eip; external_sharing=shared; local_port=8443; terminated_at_host=confirmed; local_inbound=syn_from_198.51.100.7:51000; port_source=scan_fresh; scan_state=partial; scanned_at=2026-12-28T07:00:00Z; scan_expires_at=2026-12-28T08:00:00Z; latency_ms=3",
 );

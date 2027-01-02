@@ -314,7 +314,7 @@ function noteValueLabel(key: string, value: string): string {
         case "verified_path":
           return t("验证端口挑战成功", "Binding challenge verified");
         case "reachable_but_unauthenticated":
-          return t("可达但非 agentd", "Reachable, not agentd");
+          return t("可访问但非 agentd", "Reachable, not agentd");
         case "egress_only":
           return t("仅出站观测", "Egress observation only");
         default:
@@ -340,7 +340,7 @@ function noteValueLabel(key: string, value: string): string {
         case "unauthenticated":
           return t("未认证", "Unauthenticated");
         case "unreachable":
-          return t("不可达", "Unreachable");
+          return t("不可访问", "Unreachable");
         default:
           return value;
       }
@@ -429,14 +429,14 @@ export function legacyReachabilityHeadline(
   }
   if (reachable === total) {
     return t(
-      "本次回连的 {total} 个目标全部可达。",
+      "本次回连的 {total} 个目标全部可访问。",
       "All {total} targets were reachable from the lighthouse.",
       { total: String(total) },
     );
   }
   if (reachable > 0) {
     return t(
-      "{total} 个目标中 {reachable} 个可达、{rest} 个未建立连接。",
+      "{total} 个目标中 {reachable} 个可访问、{rest} 个未建立连接。",
       "{reachable} of {total} targets were reachable; {rest} did not connect.",
       {
         total: String(total),
@@ -464,7 +464,7 @@ export function legacyReachabilityHeadline(
     }
     if (bindingVerified) {
       return t(
-        "全部 {total} 个目标均超时，但验证端口可达 agentd：更像逐端口过滤。",
+        "全部 {total} 个目标均超时，但验证端口可访问 agentd：更像逐端口过滤。",
         "All {total} targets timed out, but the binding port reached agentd: per-port filtering is more likely.",
         { total: String(total) },
       );
@@ -475,7 +475,7 @@ export function legacyReachabilityHeadline(
   }
   if (refused > 0) {
     return t(
-      "{total} 个目标均未建立可达连接：超时 {timeout} 个、拒绝 {refused} 个。",
+      "{total} 个目标均未建立可访问连接：超时 {timeout} 个、拒绝 {refused} 个。",
       "None of the {total} targets connected: {timeout} timed out, {refused} refused.",
       {
         total: String(total),
@@ -485,23 +485,23 @@ export function legacyReachabilityHeadline(
     );
   }
   return t(
-    "{total} 个目标均未建立可达连接。",
+    "{total} 个目标均未建立可访问连接。",
     "None of the {total} targets connected.",
     { total: String(total) },
   );
 }
 
-/** 可达性结果的展示文案；不是闭集里的值（如 `tcp / uid 0`）返回 null。 */
+/** 可访问性结果的展示文案；不是闭集里的值（如 `tcp / uid 0`）返回 null。 */
 export function evidenceOutcomeLabel(value: string): string | null {
   switch (value.trim()) {
     case "reachable":
-      return t("可达", "Reachable");
+      return t("可访问", "Reachable");
     case "timeout":
       return t("超时", "Timed out");
     case "refused":
       return t("拒绝", "Refused");
     case "unreachable":
-      return t("不可达", "Unreachable");
+      return t("不可访问", "Unreachable");
     case "unknown":
       return t("未知", "Unknown");
     default:

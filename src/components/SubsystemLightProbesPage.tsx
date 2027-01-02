@@ -59,13 +59,13 @@ function statusTone(status: string): "pending" | "active" | "done" | "unknown" {
 function outcomeLabel(outcome: string): string {
   switch (outcome) {
     case "reachable":
-      return t("可达", "Reachable");
+      return t("可访问", "Reachable");
     case "refused":
       return t("拒绝连接", "Refused");
     case "timeout":
       return t("超时", "Timeout");
     case "unreachable":
-      return t("不可达", "Unreachable");
+      return t("不可访问", "Unreachable");
     default:
       return t("未知", "Unknown");
   }
@@ -119,7 +119,7 @@ function loadErrorMessage(error: unknown): string {
     }
     if (error.code === "light_probe_records_upstream_failed") {
       return t(
-        "灯塔控制面不可达或返回错误：确认 wist-light-ctrl 容器在运行，且两边 admin_token 是同一份 SEC_ADMIN_TOKEN。",
+        "灯塔控制面不可访问或返回错误：确认 wist-light-ctrl 容器在运行，且两边 admin_token 是同一份 SEC_ADMIN_TOKEN。",
         "The lighthouse control plane is unreachable or returned an error: check that the wist-light-ctrl container is running and that both sides use the same SEC_ADMIN_TOKEN.",
       );
     }

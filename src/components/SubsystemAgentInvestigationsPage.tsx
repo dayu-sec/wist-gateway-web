@@ -377,7 +377,7 @@ function FindingDetail({ finding }: { finding: ReportFinding }) {
   );
 }
 
-/** 证据值列：可达性闭集（reachable / timeout / …）显示中文，原始码放 title。 */
+/** 证据值列：可访问性闭集（reachable / timeout / …）显示中文，原始码放 title。 */
 function EvidenceValue({ value }: { value: string }) {
   const label = evidenceOutcomeLabel(value);
   if (label === null) return <>{value}</>;
