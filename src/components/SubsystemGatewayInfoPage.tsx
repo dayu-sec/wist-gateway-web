@@ -12,6 +12,7 @@ import {
 } from "../api";
 import {
   useAgentAdvertiseUrl,
+  useAgentUplink,
   useClearExposureSettings,
   useExposureSettings,
   useGatewayLinkdStatus,
@@ -24,6 +25,26 @@ import { CopyButton } from "./CopyButton";
 import { RateLimitNotice } from "./RateLimitNotice";
 import { linkdSummary } from "./linkdStatus";
 import styles from "./SubsystemGatewayInfoPage.module.css";
+
+/** 关于「未设置」：不是「用默认值」，而是压根没有上送目标。
+ * 文案在函数里取词 —— 模块顶层求值一次的话，切语言不会变。 */
+function uplinkUnsetHint(): string {
+  return t(
+    "未设置时没有上送目标：即使派了活、即使打开了开关，Agent 也只能待命（不向数据面上送）。",
+    "With no address set there is no reporting target: even with work assigned and the switch on, agents can only stand by (nothing is reported to the data plane).",
+  );
+}
+
+/** 从接入地址 URL 里取主机名（没有 scheme 就直接当主机）；取不出时返回空串。 */
+function hostOfUrl(value: string): string {
+  const raw = value.trim();
+  if (!raw) return "";
+  try {
+    return new URL(raw.includes("://") ? raw : `https://${raw}`).hostname;
+  } catch {
+    return "";
+  }
+}
 
 /** 读取当前设置失败时的提示。 */
 function loadErrorMessage(error: unknown): string {
@@ -134,15 +155,15 @@ const EXPOSURE_LEVEL_TABS: ReadonlyArray<{
 /**
  * 「节点配置」页（路由 `/gateway-info`）。
  *
- * 只回答两件事：
  * ① 当前配置（只读）—— 接入地址由部署配置 `server.public_base_url` 决定，管理面没有录入入口；
+ *    上送地址（数据面入口 `host:port`）由部署配置派生
+ *    （`[server] agent_uplink_port`，栈变量 `AGENT_UPLINK_PORT`），**不入库、管理面不可写**
+ *    —— 配置在就能自动重建；接口人必须在页面上直接看得到（不能只留在接口或栈配置里）；
  * ② 接入上级（只读状态）—— 宿主侧常驻 gwlinkd 由心跳环回推状态，纯观测。
- *
- * 数据面上送目标 / 开关（以及发现快照）不属于本页：发现快照有独立页 `/discovery-snapshot`，
- * 上送设置在节点配置页没有正确语义，已从本页移除。
  */
 export function SubsystemGatewayInfoPage() {
   const advertise = useAgentAdvertiseUrl();
+  const uplink = useAgentUplink();
   // 宿主侧常驻 gwlinkd 的心跳（由它环回推来）—— 只读观测，与「链接上级」页同一口径。
   const linkdQuery = useGatewayLinkdStatus();
   const linkdView = linkdQuery.data;
@@ -153,6 +174,22 @@ export function SubsystemGatewayInfoPage() {
   // 只读区给「当前生效地址」：设置过就是设置值，没设置就是部署配置里的那个值。
   const effectiveAdvertiseUrl =
     (advertise.data?.url ?? "") || (advertise.data?.fallbackUrl ?? "");
+
+  // 还没取到时（读取中 / 读失败）**不下结论**：`undefined` 不等于「未设置」。
+  // 下面的行一律给 `—`，否则页面会先闪一句假状态。
+  const uplinkKnown = Boolean(uplink.data);
+  const currentUplinkAddress =
+    uplink.data && uplink.data.host
+      ? `${uplink.data.host}:${uplink.data.port}`
+      : "";
+  const uplinkMissingTarget = Boolean(uplink.data && !uplink.data.host);
+  // 上送主机多半就是接入地址的主机（同一台网关、不同端口），这一行别把同一个主机名再写一遍；
+  // 只有管理面把上送目标指到了别的主机时才显示完整 `host:port`。
+  const advertiseHost = hostOfUrl(effectiveAdvertiseUrl);
+  const uplinkSameHost =
+    Boolean(uplink.data?.host) &&
+    advertiseHost !== "" &&
+    uplink.data?.host === advertiseHost;
 
   // 暴露面网络暴露等级：管理面覆盖 > 部署配置 > 未配置。
   const exposureQuery = useExposureSettings();
@@ -203,6 +240,12 @@ export function SubsystemGatewayInfoPage() {
               </h2>
               <span className={styles.cardChip}>{t("只读", "Read-only")}</span>
             </div>
+            <p className={styles.cardNote}>
+              {t(
+                "上送地址由部署配置决定（不入库）：改栈变量 AGENT_UPLINK_PORT（→ [server] agent_uplink_port），重启网关后生效 —— 已在网的 Agent 下一个上报周期（≤30s）自动切换，不需要重装。是否上送看该 Agent 有没有生效工作。",
+                "The reporting address comes from the deployment config (not stored in the database): change the stack variable AGENT_UPLINK_PORT (→ [server] agent_uplink_port) and restart the gateway — enrolled agents switch on their next reporting cycle (≤30s); no reinstall needed. Whether an agent reports is decided by its effective work.",
+              )}
+            </p>
           </header>
 
           <dl className={styles.configList}>
@@ -233,14 +276,64 @@ export function SubsystemGatewayInfoPage() {
                   : "—"}
               </dd>
             </div>
+
+            <div className={styles.configRow}>
+              <dt>{t("上送地址", "Reporting address")}</dt>
+              <dd className={styles.configValue}>
+                {!uplinkKnown ? (
+                  <span className={styles.configValueEmpty}>—</span>
+                ) : currentUplinkAddress ? (
+                  <>
+                    <span className={styles.configValueText}>
+                      {uplinkSameHost
+                        ? t("端口 {port}（主机同接入地址）", "port {port} (same host as enrollment)", {
+                            port: uplink.data?.port ?? "",
+                          })
+                        : currentUplinkAddress}
+                    </span>
+                    <CopyButton
+                      text={currentUplinkAddress}
+                      label={t("复制", "Copy")}
+                      className={styles.inlineCopyButton}
+                    />
+                  </>
+                ) : (
+                  <span className={styles.configValueWarn}>
+                    {t(
+                      "未设置（还没有上送目标）",
+                      "Not set (no reporting target yet)",
+                    )}
+                  </span>
+                )}
+              </dd>
+              <dd className={styles.configMeta}>
+                {uplink.data
+                  ? modifiedText(uplink.data.updatedAt, uplink.data.updatedBy)
+                  : "—"}
+              </dd>
+            </div>
           </dl>
 
-          {advertise.isLoading || advertise.isError ? (
+          {advertise.isLoading ||
+          advertise.isError ||
+          uplink.isLoading ||
+          uplink.isError ||
+          uplinkMissingTarget ? (
             <div className={styles.notices}>
-              <LoadNotice
-                loading={advertise.isLoading}
-                error={advertise.isError ? advertise.error : null}
-              />
+              {advertise.isLoading || uplink.isLoading ? (
+                <LoadNotice loading error={null} />
+              ) : null}
+              {advertise.isError || uplink.isError ? (
+                <LoadNotice
+                  loading={false}
+                  error={advertise.isError ? advertise.error : uplink.error}
+                />
+              ) : null}
+              {!uplink.isError && uplinkMissingTarget ? (
+                <div className={styles.noticeWarn} role="status">
+                  {uplinkUnsetHint()}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </section>

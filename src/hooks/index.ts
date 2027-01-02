@@ -103,7 +103,6 @@ import {
   setAgentDiscoverySnapshot,
   setAgentInstallPackage,
   setAgentMetricsLabels,
-  setAgentUplink,
   updateCollectionSettings,
   updateExposureSettings,
   updateLightSettings,
@@ -149,7 +148,6 @@ import {
   type RefreshSource,
   type SetAgentAdvertiseUrlCommand,
   type SetAgentInstallPackageCommand,
-  type SetAgentUplinkCommand,
   type SetDiscoverySnapshotCommand,
   type SetGatewayLinkRequestCommand,
 } from "../api";
@@ -749,8 +747,8 @@ export function useResolveCosPath() {
 }
 
 /**
- * 当前生效的数据面上送目标（管理面设置值，没设过则是部署配置派生的值）。
- * 同样不轮询：值只在管理面变更时变化，保存成功后由 useSetAgentUplink 失效重取。
+ * 当前生效的数据面上送目标（由部署配置派生，只读）。
+ * 不轮询：配置在网关启动时读出；改配置重启网关后刷新页面即可看到新值。
  */
 export function useAgentUplink() {
   const [, setAuthVersion] = useState(0);
@@ -765,25 +763,6 @@ export function useAgentUplink() {
     queryKey: ["agent-uplink"],
     queryFn: fetchAgentUplink,
     enabled,
-  });
-}
-
-/**
- * 保存数据面上送目标与开关（覆盖派生值）；成功后刷新当前生效值。
- *
- * **失败也要刷新**：失败不等于没生效 —— 服务端可能已经写了、只是响应没回来，
- * 或者响应不合当前契约而解析报错。不刷的话，页面上方那张只读卡会一直显示旧值
- * （且“已保存”的提示与它并排），人就会以为没改成 —— 而开关是个影响全队的动作，
- * 它的真实值必须以服务端为准。
- */
-export function useSetAgentUplink() {
-  const queryClient = useQueryClient();
-  const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: ["agent-uplink"] });
-  return useMutation({
-    mutationFn: (command: SetAgentUplinkCommand) => setAgentUplink(command),
-    onSuccess: refresh,
-    onError: refresh,
   });
 }
 
@@ -816,7 +795,7 @@ function invalidateDiscoverySnapshot(queryClient: QueryClient): void {
 }
 
 /**
- * 保存全局设置。**失败也刷新**：理由同 `useSetAgentUplink` —— 服务端可能已经写了、
+ * 保存全局设置。**失败也刷新**：理由同 `useSetDiscoverySnapshotGlobal` —— 服务端可能已经写了、
  * 只是响应不合契约，页面必须以服务端为准，不能把「写失败」误当成「没写」。
  */
 export function useSetDiscoverySnapshotGlobal() {

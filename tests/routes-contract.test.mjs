@@ -67,25 +67,40 @@ check(
   "面包屑缺少 /gateway-info 的 case（会显示「未知页面」）",
 );
 
-// ── ③ 节点配置页：只保留接入地址（只读）与接入上级状态；上送设置已移除 ───────
+// ── ③ 节点配置页：接入地址（只读）+ 上送地址（只读，由部署配置决定）+ 接入上级 ──
 //
-// 数据面上送目标 / 开关与节点本身无关，且实际语义不正确，已从本页撤掉。
+// 上送地址/端口是 agent 实际连通的数据面入口，接口人必须在页面上直接看得到；
+// 但它是**部署配置**（`[server] agent_uplink_port`）派生的，
+// 不入库、管理面不可写 —— 配置在就能自动重建。
 check(
-  !infoPage.includes("useSetAgentUplink"),
-  "节点配置页不应再引用上送设置的写接口 hook（该区块已移除）",
+  !infoPage.includes("useSetAgentUplink") &&
+    !infoPage.includes("setAgentUplink") &&
+    !infoPage.includes("<form"),
+  "节点配置页不应提供上送设置的写入口（它由部署配置决定，不入库）",
 );
 check(
   !infoPage.includes("useSetAgentAdvertiseUrl"),
   "节点配置页引用了对外地址的写接口 hook（那一项只读，由部署配置决定）",
 );
 check(
-  !infoPage.includes("gateway-info-uplink") &&
-    !infoPage.includes("修改上送设置"),
-  "节点配置页不应再包含「修改上送设置」卡片",
+  infoPage.includes("上送地址"),
+  "节点配置页必须展示上送地址（只读）",
 );
 check(
-  !infoPage.includes("上送地址") && !infoPage.includes("上送开关"),
-  "节点配置页不应再展示上送地址 / 上送开关",
+  infoPage.includes("useAgentUplink"),
+  "节点配置页必须读取上送目标（GET /admin/agent/uplink）才能显示当前地址",
+);
+check(
+  !infoPage.includes("修改上送设置") && !infoPage.includes("gateway-info-uplink"),
+  "节点配置页不应再包含「修改上送设置」表单卡片（上送目标改为配置派生、只读）",
+);
+check(
+  !infoPage.includes("上送开关") && !infoPage.includes("AGENT_UPLINK_ENABLED"),
+  "节点配置页不应展示上送开关（部署级开关已取消）",
+);
+check(
+  infoPage.includes("AGENT_UPLINK_PORT"),
+  "节点配置页应告诉接口人上送目标改哪里（栈变量 AGENT_UPLINK_PORT）",
 );
 
 // ── ④ 页面名与组件名一起归位（别再出现旧页名）────────────────────────────────
