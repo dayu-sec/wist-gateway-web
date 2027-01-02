@@ -312,6 +312,20 @@ export function knowledgeLoadErrorMessage(error: unknown): string {
       { status: error.status },
     );
   }
+  // 兜底：非 `ApiError` 的失败。这里其实覆盖三种完全不同的原因 ——
+  //   1. 响应体不是 JSON（代理/网关返回了 HTML、空 body 或被截断）→ `SyntaxError`；
+  //   2. 请求本身没发出去或被掐断 → `TypeError`；
+  //   3. 响应是 JSON 但 normalizer 判它不合契约 → `Invalid API response: missing …`。
+  // 只用一句「版本不符」会把三者糊成同一个谜面，而现场常常没有 shell 权限去 curl 响应体；
+  // 把底层 `message` 一并透出，页面自己就能说出是哪种（缺哪个字段 / 根本不是 JSON）。
+  const reason = error instanceof Error ? error.message.trim() : "";
+  if (reason) {
+    return t(
+      "读取失败：响应不符合当前契约（{reason}），请检查网关与前端版本。",
+      "Load failed: the response does not match the current contract ({reason}). Check the gateway and web versions.",
+      { reason },
+    );
+  }
   return t(
     "读取失败：响应不符合当前契约，请检查网关与前端版本。",
     "Load failed: the response does not match the current contract. Check the gateway and web versions.",

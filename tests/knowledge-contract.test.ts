@@ -588,6 +588,26 @@ check(
   ).includes("旧构建"),
   "404 要提示网关很可能是旧构建",
 );
+// 兜底分支（非 ApiError）：必须把底层 message 透出来。否则「响应不符合当前契约」会把
+// 「响应不是 JSON」「连接被掉」「normalizer 缺字段」糊成同一句——现场没有 shell 权限
+// curl 响应体时，页面就是唯一的线索。
+const missingField = knowledgeLoadErrorMessage(
+  new Error("Invalid API response: missing agentWork.standing[0].effectiveFrom"),
+);
+check(
+  missingField.includes("missing agentWork.standing[0].effectiveFrom"),
+  `字段不符的兑底文案要带具体缺的字段：${missingField}`,
+);
+const notJson = knowledgeLoadErrorMessage(new SyntaxError("Unexpected token '<'"));
+check(
+  notJson.includes("Unexpected token '<'"),
+  `非 JSON 响应的兑底文案要带解析错误：${notJson}`,
+);
+const emptyReason = knowledgeLoadErrorMessage(new Error("   "));
+check(
+  emptyReason === "读取失败：响应不符合当前契约，请检查网关与前端版本。",
+  `没有 message 的异常仍保持原句，不拼空括号：${emptyReason}`,
+);
 
 const signed = knowledgeActionErrorMessage(
   new ApiError(422, "/api/v1/admin/knowledge/packages", {

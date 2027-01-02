@@ -143,18 +143,6 @@
   font-weight: 600;
 }
 
-.switchState {
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-/* 开关打开是全队生效的状态：用 ok 色标出来，别让它混在灰字里。 */
-.switchOn {
-  color: var(--ok);
-}
-
 .configMeta {
   color: var(--text-3);
   font-size: 12px;
@@ -394,26 +382,6 @@
   line-height: 1.55;
 }
 
-/* 开关：全队动作，所以给足一行自己的空间，不与目标字段挤在一排。 */
-.checkRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.checkRow input {
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
 .formActions {
   display: flex;
   flex-wrap: wrap;
@@ -448,34 +416,12 @@
   cursor: not-allowed;
 }
 
-.formHint {
-  padding: 9px 12px;
-  border: 1px solid var(--warn-border);
-  border-radius: var(--radius-sm);
-  background: var(--warn-soft);
-  color: var(--warn);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.55;
-}
-
 .errorBanner {
   padding: 10px 12px;
   border: 1px solid var(--crit-border);
   border-radius: var(--radius-sm);
   background: var(--crit-soft);
   color: var(--crit);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.55;
-}
-
-.formNotice {
-  padding: 10px 12px;
-  border: 1px solid var(--ok-border);
-  border-radius: var(--radius-sm);
-  background: var(--ok-soft);
-  color: var(--ok);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.55;

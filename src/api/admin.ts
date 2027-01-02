@@ -444,55 +444,34 @@ export interface ResolvedGitHubRelease {
 }
 
 /**
- * Agent 的数据面上送目标（生效值）。
+ * Agent 的数据面上送目标（生效值，只读）。
  *
  * Agent 通过 TCP 把采集到的日志与指标上送到数据面的 `host:port`。
  * 它现在是**运行期**的目标：网关在 `uplink:poll` 上现算上送授权（是否启用 + 目标），
- * 所以改一次对**已在网**的 Agent 下一个 poll（≤30s）就生效，不需要重装。
+ * 所以改配置重启网关后，**已在网**的 Agent 下一个 poll（≤30s）就换目标，不需要重装。
  *
- * 目标有两级来源（见网关的 `effective_agent_uplink`）：
- * ① 管理面设过 → 用它（用于“数据面不在网关本机”的部署）；
- * ② 没设过 → 按部署配置派生：与网关对外地址同域 + 数据面端口（一台机器、一个域名）。
- *   此时 `updatedAt` 为 null —— 页面据此显示「来自部署配置」。
+ * 目标由**部署配置派生**（不入库，配置在就能自动重建）：
+ * ① 主机：与网关对外接入地址同域；
+ * ② 端口：`[server] agent_uplink_port`（栈变量 `AGENT_UPLINK_PORT`，缺省 9000）。
+ * 此时 `updatedAt` 恒为 null —— 页面据此显示「来自部署配置」。
  *
- * 是否启用由两道**并集**决定（见网关 `build_agent_uplink_grant`）：
- * ① 该 Agent 有生效工作（派工即启用、撤回即待命）；
- * ② 部署级 `enabled` 开关打开 —— 它回答「这套网关现在收不收数据面数据」，与「这台干什么活」
- *    正交。新装的机器没有活，光靠 ① 会永远待命（注册成功却什么也干不了）。
- * 还有目标（两种来源都算）才能真启用；否则 Agent 待命
- * （不采集日志、也不向数据面上送；但事实摘要仍上报，见待命语义）。
+ * 是否上送由**有没有生效工作**决定（见网关 `build_agent_uplink_grant`）：
+ * 有目标且有生效工作（永久 / 一次性）才启用，否则 Agent 待命
+ * （不采集日志、也不向数据面上送；但事实摘要仍上报）。
+ * 已无部署级「上送启用」开关：`enabled` / `enabledConfigured` 仍保留在契约里但恒为 `false`。
  *
- * `updatedAt` 为 null = 不是管理面录入的值（`host` 可能是派生值）；
  * `host` 为空串才是真的没有目标（连派生都派不出）。
  */
 export interface AgentUplink {
   settingId: string;
   host: string;
   port: number;
-  /** 部署级启用开关的生效值（见上面的 ②）。 */
+  /** 恒为 `false`：已无部署级开关，是否上送看该 Agent 有没有生效工作。 */
   enabled: boolean;
-  /**
-   * `enabled` 是不是管理面**录入**的（而不是派生的默认 `false`）。
-   *
-   * 为什么与 `enabled` 分开：页面要能区分「从未录入过」与「录入过一次、开着/关着」。
-   * 与 `updatedAt` 同口径（同一个设置行的更新时刻）。
-   */
+  /** 恒为 false。 */
   enabledConfigured: boolean;
   updatedBy: string;
   updatedAt: string | null;
-}
-
-export interface SetAgentUplinkCommand {
-  host: string;
-  port: number;
-  /**
-   * 部署级启用开关。**必填**：表单总是显式给出当前值。
-   *
-   * 后端对缺失值是「按 false 处理」（兼容老前端），所以这里不能依赖它 ——
-   * 编辑地址时把开关忘了带上去，会被读成「关掉」而不是「不动」。
-   */
-  enabled: boolean;
-  requestedBy?: string;
 }
 
 /**
@@ -1950,30 +1929,6 @@ export async function resolveCosPath(
 
 export async function fetchAgentUplink(): Promise<AgentUplink> {
   const payload = await requestJson<unknown>("/api/v1/admin/agent/uplink");
-  return normalizeAgentUplink(payload);
-}
-
-/**
- * 设置 Agent 的数据面上送目标与启用开关（管理面）。
- *
- * 主机不能为空，端口必须是 1–65535 的整数；不符合要求时后端返回 400 纯文本。
- *
- * 它是**运行期**值：网关在 `uplink:poll` 上现算上送授权，所以保存后对**已在网**的 Agent
- * 下一个 poll（≤30s）就生效，不需要重装、也不需要重跑安装脚本。只有网关签发的初始配置
- * 始终是待命（安装脚本是死数据，开关必须是运行期的）。
- */
-export async function setAgentUplink(
-  command: SetAgentUplinkCommand,
-): Promise<AgentUplink> {
-  const payload = await requestJson<unknown>("/api/v1/admin/agent/uplink", {
-    method: "POST",
-    body: JSON.stringify({
-      host: command.host,
-      port: command.port,
-      enabled: command.enabled,
-      requested_by: command.requestedBy,
-    }),
-  });
   return normalizeAgentUplink(payload);
 }
 
